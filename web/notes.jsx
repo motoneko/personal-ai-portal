@@ -4,6 +4,10 @@ import { Button, Card, Input, Tag } from "animal-island-ui";
 import { BookOpenIcon, RefreshIcon, LeafIcon } from "naive-icons";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
+import ReaderSettings, {
+  useReaderSettings,
+  readerStyle,
+} from "./reader-settings.jsx";
 
 // Links stay within the read-only notes API. Never load remote images or embedded HTML.
 function renderNote(content, currentPath) {
@@ -150,6 +154,8 @@ export default function Notes({ api }) {
   const article = useRef(null);
   const modeButton = useRef(null);
   const [reading, setReading] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [display, setDisplay, displaySaved] = useReaderSettings();
   const [expanded, setExpanded] = useState(() => new Set(["vllm-learning"]));
   useEffect(() => {
     document.body.classList.toggle("notes-reading-mode", reading);
@@ -239,7 +245,7 @@ export default function Notes({ api }) {
       article.current?.scrollIntoView({ behavior: "smooth" });
   }
   return (
-    <div className="notes-page">
+    <div className="notes-page" style={readerStyle(display)}>
       <div className="page-heading">
         <div>
           <Tag color="app-green" size="small">
@@ -360,21 +366,43 @@ export default function Notes({ api }) {
                       <Button onClick={toggleReading} aria-pressed={reading}>
                         {reading ? "退出阅读模式" : "进入阅读模式"}
                       </Button>
+                      <Button
+                        aria-expanded={showSettings}
+                        aria-controls="reader-settings"
+                        onClick={() => setShowSettings((value) => !value)}
+                      >
+                        {showSettings ? "收起显示设置" : "显示设置"}
+                      </Button>
                       {reading && <span className="muted">Esc 退出</span>}
                     </div>
-                    <div className="note-meta">
-                      <span>{note.path}</span>
-                      <span>
-                        文件更新于{" "}
-                        {new Date(note.updated * 1000).toLocaleString("zh-CN")}
-                      </span>
+                    {showSettings && (
+                      <ReaderSettings
+                        settings={display}
+                        setSettings={setDisplay}
+                        saved={displaySaved}
+                      />
+                    )}
+                    <div
+                      className="reader-surface"
+                      data-theme={display.theme}
+                      data-wrap-code={display.wrapCode}
+                    >
+                      <div className="note-meta">
+                        <span>{note.path}</span>
+                        <span>
+                          文件更新于{" "}
+                          {new Date(note.updated * 1000).toLocaleString(
+                            "zh-CN",
+                          )}
+                        </span>
+                      </div>
+                      <h2>{note.title}</h2>
+                      <MarkdownNote key={note.path} rendered={rendered} />
+                      <p className="note-footnote">
+                        只读副本 ·
+                        暂不展示附件和嵌入内容；文件更新时间不代表最近同步时间。
+                      </p>
                     </div>
-                    <h2>{note.title}</h2>
-                    <MarkdownNote key={note.path} rendered={rendered} />
-                    <p className="note-footnote">
-                      只读副本 ·
-                      暂不展示附件和嵌入内容；文件更新时间不代表最近同步时间。
-                    </p>
                   </>
                 ) : (
                   <div className="notes-empty">
