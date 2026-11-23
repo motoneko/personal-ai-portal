@@ -1561,3 +1561,11 @@ textarea {
     padding: 8px 12px;
   }
 }
+/* The article is a programmatic focus target, not an interactive control. */
+.note-reader article:focus {
+  outline: none;
+}
+.note-code-block pre:focus-visible {
+  outline: 3px solid var(--animal-primary-color);
+  outline-offset: -3px;
+}
