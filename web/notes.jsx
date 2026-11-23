@@ -2,101 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, Card, Input, Tag } from "animal-island-ui";
 import { BookOpenIcon, RefreshIcon, LeafIcon } from "naive-icons";
-import { marked } from "marked";
-import DOMPurify from "dompurify";
+import { renderNote } from "./note-markdown.js";
 import ReaderSettings, {
   useReaderSettings,
   readerStyle,
 } from "./reader-settings.jsx";
-
-// Links stay within the read-only notes API. Never load remote images or embedded HTML.
-function renderNote(content, currentPath) {
-  const clean = DOMPurify.sanitize(marked.parse(content, { async: false }), {
-    ALLOWED_TAGS: [
-      "p",
-      "br",
-      "hr",
-      "h1",
-      "h2",
-      "h3",
-      "h4",
-      "h5",
-      "h6",
-      "strong",
-      "em",
-      "del",
-      "blockquote",
-      "pre",
-      "code",
-      "ul",
-      "ol",
-      "li",
-      "table",
-      "thead",
-      "tbody",
-      "tr",
-      "th",
-      "td",
-      "a",
-    ],
-    ALLOWED_ATTR: ["href", "title", "class"],
-  });
-  const doc = new DOMParser().parseFromString(clean, "text/html");
-  for (const a of doc.querySelectorAll("a")) {
-    const href = a.getAttribute("href") || "";
-    if (/^https?:\/\//i.test(href)) {
-      a.target = "_blank";
-      a.rel = "noreferrer noopener";
-    } else if (
-      !href.startsWith("/") &&
-      !href.includes(":") &&
-      /\.md(?:#.*)?$/i.test(href)
-    ) {
-      try {
-        const relative = new URL(
-          href,
-          "https://notes.invalid/" +
-            currentPath.split("/").map(encodeURIComponent).join("/"),
-        );
-        a.href =
-          "/notes/?note=" +
-          encodeURIComponent(decodeURIComponent(relative.pathname.slice(1)));
-      } catch {
-        a.removeAttribute("href");
-      }
-    } else {
-      a.removeAttribute("href");
-    }
-  }
-  const languages = new Map();
-  for (const code of doc.querySelectorAll("pre > code")) {
-    languages.set(
-      code,
-      (
-        code.className.match(/(?:^|\s)language-([\w+#.-]+)/)?.[1] || "text"
-      ).slice(0, 32),
-    );
-  }
-  for (const el of doc.querySelectorAll("[class]")) el.removeAttribute("class");
-  const blocks = [];
-  for (const [code, language] of languages) {
-    const pre = code.parentElement;
-    const frame = doc.createElement("figure");
-    frame.className = "note-code-block";
-    const toolbar = doc.createElement("figcaption");
-    const label = doc.createElement("span");
-    label.textContent = language;
-    const slot = doc.createElement("span");
-    slot.dataset.codeSlot = String(blocks.length);
-    toolbar.append(label, slot);
-    pre.replaceWith(frame);
-    frame.append(toolbar, pre);
-    pre.tabIndex = 0;
-    pre.setAttribute("aria-label", language + " 代码");
-    blocks.push(code.textContent);
-  }
-  return { html: doc.body.innerHTML, blocks };
-}
 
 function CodeCopy({ code }) {
   const [label, setLabel] = useState("复制代码");
@@ -116,11 +26,62 @@ function CodeCopy({ code }) {
     </Button>
   );
 }
+function DiagramPreview({ code }) {
+  const [image, setImage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <div className="note-diagram">
+      <Button
+        size="small"
+        disabled={busy}
+        onClick={async () => {
+          if (image) {
+            setImage("");
+            return;
+          }
+          setBusy(true);
+          setError("");
+          try {
+            const moduleURL = "/portal-assets/note-diagrams.js";
+            const { renderDiagram } = await import(moduleURL);
+            setImage(await renderDiagram(code));
+          } catch {
+            setError(
+              "图表暂无法预览（语法、大小或自定义配置限制），可继续阅读源码。",
+            );
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {busy ? "正在绘制…" : image ? "收起图表" : "预览 Mermaid 图表"}
+      </Button>
+      {error && <p role="status">{error}</p>}
+      {image && (
+        <div className="note-diagram-scroll">
+          <img src={image} alt="Mermaid 图表预览" />
+        </div>
+      )}
+    </div>
+  );
+}
 function MarkdownNote({ rendered }) {
   const root = useRef(null);
   const [slots, setSlots] = useState([]);
+  const [diagrams, setDiagrams] = useState([]);
   useEffect(() => {
     setSlots([...root.current.querySelectorAll("[data-code-slot]")]);
+    setDiagrams([...root.current.querySelectorAll("[data-diagram-slot]")]);
+    try {
+      const id = decodeURIComponent(location.hash.slice(1));
+      if (id)
+        [...root.current.querySelectorAll("[id]")]
+          .find((el) => el.id === id)
+          ?.scrollIntoView();
+    } catch {
+      /* malformed fragment */
+    }
   }, [rendered]);
   return (
     <>
@@ -129,9 +90,18 @@ function MarkdownNote({ rendered }) {
         className="markdown-note"
         dangerouslySetInnerHTML={{ __html: rendered.html }}
       />
+      {diagrams.map((slot) =>
+        createPortal(
+          <DiagramPreview
+            code={rendered.blocks[Number(slot.dataset.diagramSlot)]?.code || ""}
+          />,
+          slot,
+          slot.dataset.diagramSlot,
+        ),
+      )}
       {slots.map((slot, i) =>
         createPortal(
-          <CodeCopy code={rendered.blocks[i] || ""} />,
+          <CodeCopy code={rendered.blocks[i]?.code || ""} />,
           slot,
           String(i),
         ),
@@ -143,6 +113,7 @@ function MarkdownNote({ rendered }) {
 export default function Notes({ api }) {
   const [query, setQuery] = useState("");
   const [catalog, setCatalog] = useState(null);
+  const [linkCatalog, setLinkCatalog] = useState([]);
   const [selected, setSelected] = useState(
     new URLSearchParams(location.search).get("note") || "",
   );
@@ -193,7 +164,10 @@ export default function Notes({ api }) {
     setError("");
     const timer = setTimeout(() => {
       api("notes?q=" + encodeURIComponent(query), { signal: controller.signal })
-        .then(setCatalog)
+        .then((data) => {
+          setCatalog(data);
+          if (!query) setLinkCatalog(data.notes || []);
+        })
         .catch((e) => {
           if (!controller.signal.aborted) setError(e.message);
         })
@@ -224,8 +198,8 @@ export default function Notes({ api }) {
     return () => controller.abort();
   }, [selected, revision]);
   const rendered = useMemo(
-    () => (note ? renderNote(note.content, note.path) : ""),
-    [note],
+    () => (note ? renderNote(note.content, note.path, linkCatalog) : ""),
+    [note, linkCatalog],
   );
   const groups = useMemo(() => {
     const result = new Map();
@@ -400,7 +374,7 @@ export default function Notes({ api }) {
                       <MarkdownNote key={note.path} rendered={rendered} />
                       <p className="note-footnote">
                         只读副本 ·
-                        暂不展示附件和嵌入内容；文件更新时间不代表最近同步时间。
+                        附件尚未同步；嵌入笔记以链接展示。文件更新时间不代表最近同步时间。
                       </p>
                     </div>
                   </>
