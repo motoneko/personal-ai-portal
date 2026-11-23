@@ -17,15 +17,31 @@ def spoken_text(text):
 
 def sentences(text):
     # Keep inference memory bounded even when the lecture omits punctuation.
-    for part in re.findall(r'[^。！？；\n]+[。！？；\n]?', text):
-        for start in range(0, len(part), 70):
-            yield part[start:start + 70]
+    for part in re.findall(r'[^。！？；，、\n]+[。！？；，、\n]?', text):
+        for start in range(0, len(part), 30):
+            yield part[start:start + 30]
 
 def phonemes(text):
     from piper.phonemize_chinese import ChinesePhonemizer
     p = ChinesePhonemizer(MODEL / 'g2pW')
-    p.g2p.batch_size = 4
+    p.g2p.batch_size = 1
     return [s for part in sentences(spoken_text(text)) for s in p.phonemize(part)]
+
+def voice_chunks(items):
+    # A character bound alone is insufficient: number expansion and phonemes
+    # change duration, which determines VITS activation memory. Bound complete
+    # pinyin syllables as well, without cutting an initial/final/tone group.
+    for sentence in items:
+        chunk, syllables = [], 0
+        for phoneme in sentence:
+            chunk.append(phoneme)
+            if phoneme in {'1', '2', '3', '4', '5'}:
+                syllables += 1
+            if syllables >= 28:
+                yield chunk
+                chunk, syllables = [], 0
+        if chunk:
+            yield chunk
 
 def speak(items, output):
     import numpy as np
@@ -44,7 +60,7 @@ def speak(items, output):
         wav.setsampwidth(2)
         wav.setframerate(config.sample_rate)
         total = 0
-        for sentence in items:
+        for sentence in voice_chunks(items):
             if not sentence:
                 continue
             audio = voice.phoneme_ids_to_audio(voice.phonemes_to_ids(sentence), SynthesisConfig())
