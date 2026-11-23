@@ -45,6 +45,12 @@ assert.ok(
     .evaluate((el) => el.getBoundingClientRect().width)) <= 1160,
 );
 await page.goto(base + "/tools/");
+assert.equal(
+  await page
+    .locator(".page-tools")
+    .evaluate((el) => el.getBoundingClientRect().width),
+  1440,
+);
 await page.locator("#json-input").fill('{"test":1}');
 await page.locator("#json-format").click();
 assert.match(await page.locator("#json-output").innerText(), /"test": 1/);
@@ -196,9 +202,119 @@ assert.equal(
   (await page.evaluate(() => navigator.clipboard.readText())).trimEnd(),
   sampleCode,
 );
+assert.equal(
+  await page
+    .locator(".page-notes")
+    .evaluate((el) => el.getBoundingClientRect().width),
+  1440,
+);
+await page.getByRole("button", { name: "显示设置", exact: true }).click();
+for (const [id, value] of [
+  ["fontSize", "24"],
+  ["lineHeight", "2.2"],
+  ["width", "760"],
+  ["padding", "32"],
+  ["paragraphGap", "30"],
+  ["letterSpacing", "1"],
+  ["codeSize", "20"],
+  ["codeLineHeight", "2"],
+])
+  await page.locator("#reader-" + id).fill(value);
+await page.getByRole("combobox", { name: "正文字体", exact: true }).click();
+await page.getByRole("option", { name: "衬线阅读字体", exact: true }).click();
+await page.getByRole("combobox", { name: "阅读主题", exact: true }).click();
+await page.getByRole("option", { name: "深色阅读", exact: true }).click();
+await page
+  .getByRole("switch", { name: "代码长行自动换行", exact: true })
+  .click();
+assert.equal(
+  await page
+    .locator(".markdown-note")
+    .evaluate((el) => getComputedStyle(el).fontSize),
+  "24px",
+);
+assert.equal(
+  await page
+    .locator(".markdown-note p")
+    .first()
+    .evaluate((el) => getComputedStyle(el).lineHeight),
+  "52.8px",
+);
+assert.equal(
+  await page
+    .locator(".reader-surface")
+    .evaluate((el) => getComputedStyle(el).maxWidth),
+  "760px",
+);
+assert.equal(
+  await page.locator(".reader-surface").getAttribute("data-theme"),
+  "night",
+);
+assert.equal(
+  await page
+    .locator(".note-code-block pre")
+    .first()
+    .evaluate((el) => getComputedStyle(el).whiteSpace),
+  "pre-wrap",
+);
+assert.equal(
+  await page
+    .locator(".note-code-block pre")
+    .first()
+    .evaluate((el) => getComputedStyle(el).fontSize),
+  "20px",
+);
+await page.screenshot({
+  path: "test-results/reader-settings-desktop.png",
+  fullPage: true,
+});
+await page.reload();
+await page.locator(".markdown-note").waitFor();
+assert.equal(
+  await page
+    .locator(".markdown-note")
+    .evaluate((el) => getComputedStyle(el).fontSize),
+  "24px",
+);
+assert.equal(
+  await page.locator(".reader-surface").getAttribute("data-theme"),
+  "night",
+);
+await page.getByRole("button", { name: "显示设置", exact: true }).click();
+await page.setViewportSize({ width: 390, height: 844 });
+assert.equal(
+  await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+  false,
+);
+await page.screenshot({
+  path: "test-results/reader-settings-mobile.png",
+  fullPage: true,
+});
+await page.getByRole("button", { name: "恢复默认", exact: true }).click();
+await page.waitForFunction(
+  () => document.querySelector("#reader-fontSize")?.value === "18",
+);
+assert.equal(await page.locator("#reader-fontSize").inputValue(), "18");
+assert.equal(
+  await page.locator(".reader-surface").getAttribute("data-theme"),
+  "island",
+);
+await page.getByRole("button", { name: "收起显示设置", exact: true }).click();
+await page.setViewportSize({ width: 1440, height: 1100 });
 await page.getByRole("button", { name: "进入阅读模式", exact: true }).click();
 assert.equal(await page.locator(".notes-directory").isVisible(), false);
 assert.equal(await page.locator(".module-nav").isVisible(), false);
+await page.getByRole("button", { name: "显示设置", exact: true }).click();
+await page.locator("#reader-fontSize").fill("22");
+assert.equal(
+  await page
+    .locator(".markdown-note")
+    .evaluate((el) => getComputedStyle(el).fontSize),
+  "22px",
+);
+await page.getByRole("button", { name: "恢复默认", exact: true }).click();
+await page.getByRole("button", { name: "收起显示设置", exact: true }).click();
+
 await page.screenshot({
   path: "test-results/notes-reading-desktop.png",
   fullPage: true,
@@ -243,6 +359,33 @@ assert.equal(
   false,
 );
 await page.setViewportSize({ width: 1440, height: 1100 });
+await page.evaluate(() =>
+  localStorage.setItem(
+    "portal.reader.display.v1",
+    JSON.stringify({
+      fontSize: 999,
+      width: -1,
+      theme: "unexpected",
+      font: "url(https://invalid)",
+      wrapCode: "yes",
+    }),
+  ),
+);
+await page.reload();
+await page.locator(".markdown-note").waitFor();
+assert.equal(
+  await page
+    .locator(".markdown-note")
+    .evaluate((el) => getComputedStyle(el).fontSize),
+  "32px",
+);
+assert.equal(
+  await page.locator(".reader-surface").getAttribute("data-theme"),
+  "island",
+);
+await page.getByRole("button", { name: "显示设置", exact: true }).click();
+await page.getByRole("button", { name: "恢复默认", exact: true }).click();
+await page.getByRole("button", { name: "收起显示设置", exact: true }).click();
 await page.route("**/portal-api/status", (r) =>
   r.fulfill({
     json: {
@@ -257,6 +400,12 @@ await page.route("**/portal-api/status", (r) =>
 );
 await page.goto(base + "/status/");
 await page.locator(".status-item").waitFor();
+assert.equal(
+  await page
+    .locator(".page-status")
+    .evaluate((el) => el.getBoundingClientRect().width),
+  1440,
+);
 await page.route("**/portal-api/quota", (r) =>
   r.fulfill({
     json: {
@@ -276,6 +425,12 @@ await page.route("**/portal-api/quota", (r) =>
 );
 await page.goto(base + "/quota/");
 await page.locator(".quota-card").waitFor();
+assert.equal(
+  await page
+    .locator(".page-quota")
+    .evaluate((el) => el.getBoundingClientRect().width),
+  1440,
+);
 assert.match(await page.locator(".quota-card").innerText(), /75.0%/);
 await page.setViewportSize({ width: 390, height: 844 });
 await page.goto(base);
