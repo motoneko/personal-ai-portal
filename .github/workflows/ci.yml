@@ -59,4 +59,4 @@ jobs:
       - run: docker build -t portal-voice:ci deploy/tts
       - name: Offline Chinese speech within production resource limits
         run: |
-          docker run --rm --network none --memory 384m --memory-swap 512m --cpus 0.5 --pids-limit 64 --read-only --tmpfs /tmp:size=96m,nosuid,noexec --entrypoint python portal-voice:ci -c 'from pathlib import Path; import tempfile; from server import render; d=tempfile.TemporaryDirectory(); b=render("输入矩阵有八行，每行代表一个词元。每个词元用四千零九十六个数表示。",Path(d.name)); assert len(b)>1000; print("Offline Chinese MP3 generated:",len(b),"bytes")'
+          docker run --rm --network none --memory 384m --memory-swap 512m --cpus 0.5 --pids-limit 64 --read-only --tmpfs /tmp:size=96m,nosuid,noexec -v "$PWD/deploy/tts/smoke.py:/app/smoke.py:ro" --entrypoint python portal-voice:ci /app/smoke.py
