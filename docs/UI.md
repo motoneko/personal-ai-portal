@@ -24,3 +24,9 @@ The landing page now contains four main destinations (Drawnix, quant research, O
 Drawnix runs in an authenticated same-origin frame at `/draw/editor`, inside the Animal Island shell at `/draw/`. Its upstream toolbar/icons retain Drawnix's original interface. The portal's navigation and save button use Animal Island components. Drawnix is MIT licensed; see `Drawnix-LICENSE`. The package is pinned to the upstream published `0.4.0-0` version, not the development branch. Its matching Plait dependencies are pinned to 0.89.2.
 
 Mermaid is kept on the compatible, patched 10.9.8 line: the converter calls APIs removed in Mermaid 11. DOMPurify, KaTeX and UUID transitive versions are overridden to patched versions. Browser integration coverage exercises real drawing, save failures/retry, server persistence, Mermaid/Markdown conversion, `.drawnix` export and mobile layout. `npm audit` reports no known vulnerabilities at this revision.
+
+## 阅读与聊天布局
+
+聊天页单独放宽到 1440px，其余页面保持原有宽度。功能导航中 Obsidian 紧接量化工作台。笔记目录默认只展开 `vllm-learning`，其他目录可手动展开；搜索时自动展开结果目录。
+
+正文可切换专注阅读模式，隐藏外围导航和目录，放大行距与字号；通过固定可见的退出按钮或 Esc 返回。Markdown 围栏代码块展示语言标签、复制按钮和等宽原文，保留缩进，长行仅在代码块内滚动。未知语言仍以原文展示，不执行代码或自动加载外部内容。

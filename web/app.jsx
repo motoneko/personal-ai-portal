@@ -58,6 +58,15 @@ const modules = [
     Icon: ActivityIcon,
   },
   {
+    id: "notes",
+    title: "Obsidian 笔记",
+    short: "岛屿图书馆",
+    desc: "翻开自己的知识库，让积累的想法再次相遇。",
+    hint: "目录浏览 · 全文搜索 · 只读",
+    color: "app-green",
+    Icon: BookOpenIcon,
+  },
+  {
     id: "draw",
     title: "Drawnix 白板",
     short: "创作白板",
@@ -83,15 +92,6 @@ const modules = [
     hint: "本地处理 · 即开即用",
     color: "app-yellow",
     Icon: WrenchIcon,
-  },
-  {
-    id: "notes",
-    title: "Obsidian 笔记",
-    short: "岛屿图书馆",
-    desc: "翻开自己的知识库，让积累的想法再次相遇。",
-    hint: "目录浏览 · 全文搜索 · 只读",
-    color: "app-green",
-    Icon: BookOpenIcon,
   },
   {
     id: "status",
