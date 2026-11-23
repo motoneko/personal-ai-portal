@@ -5,6 +5,8 @@ services:
     container_name: personal-ai-portal
     restart: unless-stopped
     env_file: .env
+    environment:
+      QUANT_URL: http://quant-platform:8501
     ports:
       - "127.0.0.1:8090:8090"
     volumes:

@@ -147,6 +147,10 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 	p := r.URL.Path
+	if p == "/quant" || strings.HasPrefix(p, "/quant/") {
+		a.quantProxy(w, r)
+		return
+	}
 	if !strings.HasPrefix(p, "/portal-api/") {
 		a.static(w, r)
 		return

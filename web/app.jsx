@@ -50,6 +50,7 @@ import QRCode from "qrcode";
 import { diffLines } from "diff";
 
 const modules = [
+  { id: "quant", title: "量化工作台", short: "量化研究室", desc: "行情、回测与估值研究。", hint: "研究与实验", color: "app-blue", Icon: ActivityIcon },
   {
     id: "draw",
     title: "Drawnix 白板",
@@ -614,7 +615,7 @@ function Login() {
     setError("");
     try {
       await api("login", { method: "POST", body: { password } });
-      go(pageID === "portal-login" ? "/" : location.pathname);
+      go(pageID === "portal-login" ? (new URLSearchParams(location.search).get("next") === "quant" ? "/quant/" : "/") : location.pathname);
     } catch (e) {
       setError(e.message);
       setBusy(false);
