@@ -1832,3 +1832,116 @@ textarea {
   vertical-align: middle;
   padding: 2px 0;
 }
+.ios-install {
+  padding: 28px 0;
+}
+.ios-install h1 {
+  font-size: clamp(30px, 4vw, 44px);
+  margin: 20px 0;
+}
+.ios-intro {
+  max-width: 720px;
+  font-size: 18px;
+}
+.ios-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+  margin: 32px 0;
+}
+.ios-options h2 {
+  font-size: 24px;
+}
+.ios-options li {
+  margin: 12px 0;
+  line-height: 1.8;
+}
+.ios-options a {
+  color: var(--animal-primary-color-active);
+  text-decoration: underline;
+}
+.ios-note {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  max-width: 900px;
+  color: var(--animal-text-color-secondary);
+}
+.ios-note svg {
+  flex-shrink: 0;
+  margin-top: 20px;
+}
+@media (max-width: 700px) {
+  .ios-options {
+    grid-template-columns: 1fr;
+  }
+}
+
+.note-listening {
+  margin: 18px 0 26px;
+}
+.listening-panel,
+.listening-player {
+  padding: 20px;
+  margin-top: 14px;
+  border: 1px solid var(--animal-border-color);
+  border-radius: var(--animal-border-radius-lg);
+  background: var(--animal-bg);
+  overflow-wrap: anywhere;
+}
+.listening-panel > * + * {
+  margin-top: 14px;
+}
+.listening-panel label {
+  display: block;
+  font-weight: 700;
+}
+.listening-panel h2 {
+  margin: 0;
+  font-size: 23px;
+}
+.listening-panel p,
+.listening-player p {
+  line-height: 1.75;
+}
+.listening-title,
+.listening-actions,
+.listening-speed {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.listening-title {
+  margin-bottom: 16px;
+}
+.listening-player audio {
+  display: block;
+  width: 100%;
+  margin: 14px 0;
+}
+.listening-speed > :last-child {
+  width: 130px;
+}
+.listening-script {
+  margin: 18px 0;
+}
+.listening-script summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.listening-script p {
+  white-space: pre-wrap;
+  max-height: 480px;
+  overflow-y: auto;
+}
+.listening-panel[hidden],
+.listening-player [hidden] {
+  display: none;
+}
+@media (max-width: 700px) {
+  .listening-panel,
+  .listening-player {
+    padding: 16px;
+  }
+}

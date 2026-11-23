@@ -3,8 +3,29 @@ services:
   portal:
     environment:
       PORTAL_NOTES_DIR: /notes
+      PORTAL_TTS_URL: http://note-voice:8092
+    networks: [upstream, voice]
     volumes:
       - obsidian-vault:/notes:ro
+  note-voice:
+    build: ./deploy/tts
+    image: personal-ai-portal-voice:local
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=96m,nosuid,noexec
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 384m
+    memswap_limit: 512m
+    cpus: 0.5
+    pids_limit: 64
+    networks: [voice]
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "2"
   obsidian-sync:
     build: ./deploy/obsidian
     image: personal-ai-portal-obsidian:local
@@ -30,3 +51,7 @@ services:
 volumes:
   obsidian-config:
   obsidian-vault:
+
+networks:
+  voice:
+    internal: true

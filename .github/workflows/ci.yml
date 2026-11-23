@@ -19,7 +19,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node --test deploy/obsidian/guard.test.cjs
-      - run: go test ./...
+      - run: CGO_ENABLED=1 go test -race ./...
+      - run: python3 -m unittest discover -s deploy/tts -p "test_*.py"
       - run: python3 -m unittest discover -s deploy/security -p "test_*.py"
       - run: go build -o /tmp/portal .
       - run: npx playwright install --with-deps chromium
@@ -32,6 +33,7 @@ jobs:
           done
           npm run test:ui
           npm run test:markdown
+          npm run test:listening
           npm run test:drawing
           PORTAL_DB=/tmp/portal-test.db node tests/recovery.mjs
 
@@ -48,3 +50,13 @@ jobs:
             echo "Unconfigured sync must not start"
             exit 1
           fi
+
+  voice-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t portal-voice:ci deploy/tts
+      - name: Offline Chinese speech within production resource limits
+        run: |
+          docker run --rm --network none --memory 384m --memory-swap 512m --cpus 0.5 --pids-limit 64 --read-only --tmpfs /tmp:size=96m,nosuid,noexec --entrypoint python portal-voice:ci -c 'from pathlib import Path; import tempfile; from server import render; d=tempfile.TemporaryDirectory(); b=render("输入矩阵有八行，每行代表一个词元。每个词元用四千零九十六个数表示。",Path(d.name)); assert len(b)>1000; print("Offline Chinese MP3 generated:",len(b),"bytes")'

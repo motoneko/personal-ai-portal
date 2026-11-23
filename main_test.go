@@ -224,3 +224,16 @@ func TestDrawingRequiresSessionAndPersists(t *testing.T) {
 		t.Fatal("portal framing protection changed")
 	}
 }
+
+func TestPWAEntrypoints(t *testing.T) {
+	a := testApp(t)
+	for _, path := range []string{"/ios/", "/portal-sw.js", "/portal-assets/manifest.webmanifest", "/portal-assets/island-app-icon.png"} {
+		response := request(a, "GET", path, "", nil, "")
+		if response.Code != 200 {
+			t.Fatalf("%s: %d", path, response.Code)
+		}
+		if path == "/portal-sw.js" && !strings.Contains(response.Header().Get("Content-Type"), "javascript") {
+			t.Fatal("service worker MIME")
+		}
+	}
+}

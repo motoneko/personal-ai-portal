@@ -14,8 +14,11 @@ if 'backend personal_ai_portal' not in source:
 def extend(match):
     line = match.group(0)
     prefix = 'path_beg' in line
-    route = '/notes/' if prefix else '/notes'
-    return line if route in line.split() else line + ' ' + route
+    routes = ['/notes/', '/ios/'] if prefix else ['/notes', '/ios', '/portal-sw.js']
+    for route in routes:
+        if route not in line.split():
+            line += ' ' + route
+    return line
 updated = re.sub(r'^\s*acl portal_path path(?:_beg)? [^\n]+', extend, source, flags=re.M)
 if updated == source:
     print('Obsidian routes already configured.')

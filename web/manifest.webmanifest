@@ -1,0 +1,31 @@
+{
+  "name": "栖站 · 我的 AI 小岛",
+  "short_name": "栖站",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f3df",
+  "theme_color": "#f7f3df",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/portal-assets/island-app-icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/portal-assets/island-app-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/portal-assets/island-app-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
