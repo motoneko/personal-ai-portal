@@ -67,6 +67,15 @@ await page
   );
 await page.locator("#login-form button").click();
 await page.locator("#chat-input").waitFor();
+assert.ok(
+  await page
+    .locator(".page-chat")
+    .evaluate((el) => el.getBoundingClientRect().width > 1160),
+);
+assert.deepEqual(
+  (await page.locator(".module-nav button").allTextContents()).slice(1, 3),
+  ["量化工作台", "Obsidian 笔记"],
+);
 // Model calls are mocked for UI coverage; production smoke tests use the real upstream separately.
 await page.route("**/portal-api/models", (r) =>
   r.fulfill({ json: { data: [{ id: "test-model" }] } }),
@@ -96,6 +105,10 @@ for (const retired of ["read", "lab"]) {
   assert.equal(new URL(page.url()).pathname, "/notes/");
 }
 // The real file/search boundary is covered by Go tests; deterministic notes exercise the reader UI.
+const sampleCode =
+  'def example():\n    print("<script>window.CODE_XSS=true</script>")\n    return "' +
+  "long_value_".repeat(45) +
+  '"';
 const noteTitle =
   "long_unbroken_notebook_title_for_mobile_reading_regression_2026";
 await page.route("**/portal-api/notes*", (r) => {
@@ -103,11 +116,14 @@ await page.route("**/portal-api/notes*", (r) => {
   if (u.searchParams.has("path"))
     return r.fulfill({
       json: {
-        path: "研究/" + noteTitle + ".md",
+        path: "vllm-learning/" + noteTitle + ".md",
         title: noteTitle,
         updated: 1700000000,
         content:
-          '# 阅读验收\n\n**安静地研究**。\n\n<script>window.XSS=true</script><img src="https://external.invalid/track.png" onerror="window.XSS=true">\n\n[外部链接](https://example.com) [下一篇](next.md) [恶意](javascript:alert(1))',
+          '# 阅读验收\n\n**安静地研究**。\n\n<script>window.XSS=true</script><img src="https://external.invalid/track.png" onerror="window.XSS=true">\n\n[外部链接](https://example.com) [下一篇](next.md) [恶意](javascript:alert(1))' +
+          "\n\n```python\n" +
+          sampleCode +
+          "\n```\n\n```unknown-lang\nraw <tag> & value\n```",
       },
     });
   return r.fulfill({
@@ -118,16 +134,36 @@ await page.route("**/portal-api/notes*", (r) => {
           ? []
           : [
               {
-                path: "研究/" + noteTitle + ".md",
+                path: "vllm-learning/" + noteTitle + ".md",
                 title: noteTitle,
                 updated: 1700000000,
                 excerpt: u.searchParams.get("q") ? "安静地研究" : undefined,
+              },
+              {
+                path: "研究/extra.md",
+                title: "其他目录笔记",
+                updated: 1700000000,
               },
             ],
     },
   });
 });
 await page.reload();
+await page.locator(".notes-folder").first().waitFor();
+assert.equal(
+  (await page
+    .locator(".notes-folder")
+    .filter({ has: page.locator("summary", { hasText: "vllm-learning" }) })
+    .getAttribute("open")) !== null,
+  true,
+);
+assert.equal(
+  await page
+    .locator(".notes-folder")
+    .filter({ has: page.locator("summary", { hasText: "研究" }) })
+    .getAttribute("open"),
+  null,
+);
 await page.getByRole("button", { name: noteTitle, exact: true }).click();
 await page.getByRole("heading", { name: "阅读验收" }).waitFor();
 assert.equal(
@@ -139,10 +175,64 @@ assert.equal(
 assert.equal(await page.evaluate(() => window.XSS), undefined);
 assert.equal(
   await page.getByRole("link", { name: "下一篇" }).getAttribute("href"),
-  "/notes/?note=" + encodeURIComponent("研究/next.md"),
+  "/notes/?note=" + encodeURIComponent("vllm-learning/next.md"),
 );
+assert.equal(await page.locator(".note-code-block").count(), 2);
+assert.match(
+  await page.locator(".note-code-block figcaption").first().innerText(),
+  /python/,
+);
+assert.equal(
+  (await page.locator(".note-code-block code").first().textContent()).trimEnd(),
+  sampleCode,
+);
+assert.equal(await page.evaluate(() => window.CODE_XSS), undefined);
+await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+await page
+  .getByRole("button", { name: "复制代码", exact: true })
+  .first()
+  .click();
+assert.equal(
+  (await page.evaluate(() => navigator.clipboard.readText())).trimEnd(),
+  sampleCode,
+);
+await page.getByRole("button", { name: "进入阅读模式", exact: true }).click();
+assert.equal(await page.locator(".notes-directory").isVisible(), false);
+assert.equal(await page.locator(".module-nav").isVisible(), false);
+await page.screenshot({
+  path: "test-results/notes-reading-desktop.png",
+  fullPage: true,
+});
+await page.keyboard.press("Escape");
+await page.getByRole("button", { name: "进入阅读模式", exact: true }).waitFor();
+assert.equal(await page.locator(".notes-directory").isVisible(), true);
+await page.setViewportSize({ width: 390, height: 844 });
+await page.getByRole("button", { name: "进入阅读模式", exact: true }).click();
+assert.equal(
+  await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+  false,
+);
+assert.equal(
+  await page
+    .locator(".note-code-block pre")
+    .first()
+    .evaluate((el) => getComputedStyle(el).whiteSpace),
+  "pre",
+);
+assert.ok(
+  await page
+    .locator(".note-code-block pre")
+    .first()
+    .evaluate((el) => el.scrollWidth > el.clientWidth),
+);
+await page.screenshot({
+  path: "test-results/notes-reading-mobile.png",
+  fullPage: true,
+});
+await page.getByRole("button", { name: "退出阅读模式", exact: true }).click();
+await page.setViewportSize({ width: 1440, height: 1100 });
 await page.locator("#notes-search").fill("研究");
-await page.locator(".note-excerpt").waitFor();
+await page.locator(".note-excerpt").first().waitFor();
 await page.locator("#notes-search").fill("无结果");
 await page
   .getByText("没有找到匹配的笔记，换个关键词试试。", { exact: true })

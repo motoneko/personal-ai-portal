@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button, Card, Input, Tag } from "animal-island-ui";
 import { BookOpenIcon, RefreshIcon, LeafIcon } from "naive-icons";
 import { marked } from "marked";
@@ -34,7 +35,7 @@ function renderNote(content, currentPath) {
       "td",
       "a",
     ],
-    ALLOWED_ATTR: ["href", "title"],
+    ALLOWED_ATTR: ["href", "title", "class"],
   });
   const doc = new DOMParser().parseFromString(clean, "text/html");
   for (const a of doc.querySelectorAll("a")) {
@@ -63,7 +64,76 @@ function renderNote(content, currentPath) {
       a.removeAttribute("href");
     }
   }
-  return doc.body.innerHTML;
+  const languages = new Map();
+  for (const code of doc.querySelectorAll("pre > code")) {
+    languages.set(
+      code,
+      (
+        code.className.match(/(?:^|\s)language-([\w+#.-]+)/)?.[1] || "text"
+      ).slice(0, 32),
+    );
+  }
+  for (const el of doc.querySelectorAll("[class]")) el.removeAttribute("class");
+  const blocks = [];
+  for (const [code, language] of languages) {
+    const pre = code.parentElement;
+    const frame = doc.createElement("figure");
+    frame.className = "note-code-block";
+    const toolbar = doc.createElement("figcaption");
+    const label = doc.createElement("span");
+    label.textContent = language;
+    const slot = doc.createElement("span");
+    slot.dataset.codeSlot = String(blocks.length);
+    toolbar.append(label, slot);
+    pre.replaceWith(frame);
+    frame.append(toolbar, pre);
+    pre.tabIndex = 0;
+    pre.setAttribute("aria-label", language + " 代码");
+    blocks.push(code.textContent);
+  }
+  return { html: doc.body.innerHTML, blocks };
+}
+
+function CodeCopy({ code }) {
+  const [label, setLabel] = useState("复制代码");
+  return (
+    <Button
+      size="small"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(code);
+          setLabel("已复制");
+        } catch {
+          setLabel("复制失败，请手动选择");
+        }
+      }}
+    >
+      {label}
+    </Button>
+  );
+}
+function MarkdownNote({ rendered }) {
+  const root = useRef(null);
+  const [slots, setSlots] = useState([]);
+  useEffect(() => {
+    setSlots([...root.current.querySelectorAll("[data-code-slot]")]);
+  }, [rendered]);
+  return (
+    <>
+      <div
+        ref={root}
+        className="markdown-note"
+        dangerouslySetInnerHTML={{ __html: rendered.html }}
+      />
+      {slots.map((slot, i) =>
+        createPortal(
+          <CodeCopy code={rendered.blocks[i] || ""} />,
+          slot,
+          String(i),
+        ),
+      )}
+    </>
+  );
 }
 
 export default function Notes({ api }) {
@@ -78,6 +148,39 @@ export default function Notes({ api }) {
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const article = useRef(null);
+  const modeButton = useRef(null);
+  const [reading, setReading] = useState(false);
+  const [expanded, setExpanded] = useState(() => new Set(["vllm-learning"]));
+  useEffect(() => {
+    document.body.classList.toggle("notes-reading-mode", reading);
+    const escape = (e) => {
+      if (e.key === "Escape") {
+        setReading(false);
+        requestAnimationFrame(() =>
+          modeButton.current
+            ?.querySelector("button")
+            ?.focus({ preventScroll: true }),
+        );
+      }
+    };
+    if (reading) {
+      document.addEventListener("keydown", escape);
+      article.current?.focus({ preventScroll: true });
+    }
+    return () => {
+      document.body.classList.remove("notes-reading-mode");
+      document.removeEventListener("keydown", escape);
+    };
+  }, [reading]);
+  function toggleReading() {
+    setReading((value) => !value);
+    if (reading)
+      requestAnimationFrame(() =>
+        modeButton.current
+          ?.querySelector("button")
+          ?.focus({ preventScroll: true }),
+      );
+  }
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -216,7 +319,21 @@ export default function Notes({ api }) {
                 </p>
               )}
               {groups.map(([folder, notes]) => (
-                <details key={folder} open className="notes-folder">
+                <details
+                  key={folder}
+                  open={query.trim() ? true : expanded.has(folder)}
+                  className="notes-folder"
+                  onToggle={(e) => {
+                    if (query.trim()) return;
+                    const open = e.currentTarget.open;
+                    setExpanded((previous) => {
+                      if (previous.has(folder) === open) return previous;
+                      const next = new Set(previous);
+                      open ? next.add(folder) : next.delete(folder);
+                      return next;
+                    });
+                  }}
+                >
                   <summary>{folder}</summary>
                   {notes.map((n) => (
                     <div key={n.path} className="note-item">
@@ -234,11 +351,17 @@ export default function Notes({ api }) {
               ))}
             </aside>
             <Card className="note-reader">
-              <article ref={article} aria-label="笔记正文">
+              <article ref={article} tabIndex={-1} aria-label="笔记正文">
                 {noteError ? (
                   <p role="alert">{noteError}</p>
                 ) : note ? (
                   <>
+                    <div ref={modeButton} className="note-reading-controls">
+                      <Button onClick={toggleReading} aria-pressed={reading}>
+                        {reading ? "退出阅读模式" : "进入阅读模式"}
+                      </Button>
+                      {reading && <span className="muted">Esc 退出</span>}
+                    </div>
                     <div className="note-meta">
                       <span>{note.path}</span>
                       <span>
@@ -247,10 +370,7 @@ export default function Notes({ api }) {
                       </span>
                     </div>
                     <h2>{note.title}</h2>
-                    <div
-                      className="markdown-note"
-                      dangerouslySetInnerHTML={{ __html: rendered }}
-                    />
+                    <MarkdownNote key={note.path} rendered={rendered} />
                     <p className="note-footnote">
                       只读副本 ·
                       暂不展示附件和嵌入内容；文件更新时间不代表最近同步时间。
