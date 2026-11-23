@@ -61,7 +61,21 @@ await frame.getByRole("button", { name: "应用菜单", exact: true }).click();
 await frame.getByRole("button", { name: "应用菜单", exact: true }).click();
 await frame.getByRole("button", { name: "更多工具", exact: true }).click();
 await frame.getByText("Mermaid 到 Drawnix", { exact: true }).click();
+// Insertion uses the last completed asynchronous preview, not the textarea.
+// Wait for the default preview first so this also exercises replacement of it.
+await frame
+  .locator(".ttd-dialog-output-canvas-container")
+  .getByText("Christmas", { exact: true })
+  .waitFor();
 await frame.locator("textarea").fill("flowchart TD\n A[Start] --> B[Finish]");
+await frame
+  .locator(".ttd-dialog-output-canvas-container")
+  .getByText("Start", { exact: true })
+  .waitFor();
+await frame
+  .locator(".ttd-dialog-output-canvas-container")
+  .getByText("Finish", { exact: true })
+  .waitFor();
 await frame.getByRole("button", { name: /插入/ }).click();
 await frame.locator("textarea").waitFor({ state: "hidden", timeout: 5000 });
 await frame.locator("#save-drawing").click();
@@ -70,9 +84,19 @@ const afterMermaid = await page.evaluate(
   async () => await (await fetch("/portal-api/records?kind=drawing")).json(),
 );
 assert.match(afterMermaid[0].body, /Start/);
+assert.match(afterMermaid[0].body, /Finish/);
+assert.doesNotMatch(afterMermaid[0].body, /Christmas/);
 await frame.getByRole("button", { name: "更多工具", exact: true }).click();
 await frame.getByText("Markdown 到 Drawnix", { exact: true }).click();
 await frame.locator("textarea").fill("# Ideas\n## First\n## Second");
+await frame
+  .locator(".ttd-dialog-output-canvas-container")
+  .getByText("Ideas", { exact: true })
+  .waitFor();
+await frame
+  .locator(".ttd-dialog-output-canvas-container")
+  .getByText("Second", { exact: true })
+  .waitFor();
 await frame.getByRole("button", { name: /插入/ }).click();
 await frame.locator("textarea").waitFor({ state: "hidden", timeout: 20000 });
 await frame.locator("#save-drawing").click();
