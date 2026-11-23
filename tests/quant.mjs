@@ -30,7 +30,11 @@ try {
  await page.getByText('数据管理',{exact:true}).click();
  await page.getByRole('textbox',{name:'数据来源说明',exact:true}).fill('部署验收：人工示例CSV');
  await page.getByRole('textbox',{name:'导入标的代码',exact:true}).fill('QASMOKE');
+ const uploadResponse = page.waitForResponse(r => r.url().includes('/upload_file/') && r.request().method() === 'PUT');
  await page.locator('input[type=file]').setInputFiles('../quant-platform/data/SYNTHETIC.csv');
+ const upload = await uploadResponse;
+ assert.ok(upload.ok(), 'upload HTTP ' + upload.status());
+ await page.getByTestId('stFileChipName').filter({hasText:'SYNTHETIC.csv'}).waitFor();
  await page.getByRole('button',{name:'校验并导入',exact:true}).click();
  await page.getByText('导入成功：',{exact:false}).waitFor();
  console.log('PASS authenticated CSV upload');
@@ -43,4 +47,8 @@ try {
  assert.equal((await context.request.get(base+'/portal-api/health')).status(),200);
  assert.deepEqual(errors,[]);
  console.log('PASS homepage entry and no JavaScript exceptions');
+} catch (e) {
+ await page.screenshot({path:'test-results/quant-failure.png',fullPage:true}).catch(()=>{});
+ console.log((await page.locator('[data-testid=stAlert]').allTextContents()).join('\n'));
+ throw e;
 } finally {await browser.close();}
