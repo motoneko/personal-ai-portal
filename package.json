@@ -2,9 +2,10 @@
   "name": "personal-ai-portal",
   "private": true,
   "scripts": {
-    "build": "node -e \"require('node:fs').rmSync('web/dist',{recursive:true,force:true})\" && esbuild web/app.jsx --bundle --minify --outfile=web/dist/app.js --public-path=/portal-assets --loader:.woff2=file --loader:.woff=file --loader:.ttf=file --loader:.svg=file --loader:.png=file && cp node_modules/naive-icons/svg/leaf.svg web/dist/favicon.svg && esbuild web/drawing.jsx --bundle --minify --format=esm --splitting --outdir=web/dist --public-path=/portal-assets --loader:.woff2=file --loader:.woff=file --loader:.ttf=file --loader:.svg=file --loader:.png=file",
+    "build": "node -e \"require('node:fs').rmSync('web/dist',{recursive:true,force:true})\" && esbuild web/app.jsx --bundle --minify --outfile=web/dist/app.js --public-path=/portal-assets --loader:.woff2=file --loader:.woff=file --loader:.ttf=file --loader:.svg=file --loader:.png=file && cp node_modules/naive-icons/svg/leaf.svg web/dist/favicon.svg && esbuild web/drawing.jsx --bundle --minify --format=esm --splitting --outdir=web/dist --public-path=/portal-assets --loader:.woff2=file --loader:.woff=file --loader:.ttf=file --loader:.svg=file --loader:.png=file && esbuild web/note-diagrams.js --bundle --minify --format=esm --splitting --outdir=web/dist --public-path=/portal-assets",
     "test:ui": "node tests/browser.mjs",
-    "test:drawing": "node tests/drawing.mjs"
+    "test:drawing": "node tests/drawing.mjs",
+    "test:markdown": "node tests/markdown.mjs"
   },
   "dependencies": {
     "@drawnix/drawnix": "0.4.0-0",
@@ -18,7 +19,13 @@
     "animal-island-ui": "^4.0.1",
     "classnames": "2.5.1",
     "diff": "^8.0.2",
+    "dompurify": "3.4.18",
+    "katex": "^0.18.10",
     "laser-pen": "1.0.1",
+    "marked": "18.2.1",
+    "marked-footnote": "1.4.0",
+    "marked-katex-extension": "5.1.13",
+    "mermaid": "10.9.8",
     "naive-icons": "^1.16.1",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
@@ -27,9 +34,7 @@
     "slate": "0.116.0",
     "slate-dom": "0.116.0",
     "slate-history": "0.115.0",
-    "slate-react": "0.116.0",
-    "dompurify": "3.4.18",
-    "marked": "18.2.1"
+    "slate-react": "0.116.0"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
@@ -38,8 +43,8 @@
   },
   "overrides": {
     "dompurify": "$dompurify",
-    "katex": "^0.18.2",
-    "mermaid": "10.9.8",
+    "katex": "$katex",
+    "mermaid": "$mermaid",
     "uuid": "^11.1.0"
   }
 }
