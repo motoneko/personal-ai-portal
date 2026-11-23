@@ -5,10 +5,15 @@ let serial = Promise.resolve();
 export function renderDiagram(source) {
   const run = serial.then(async () => {
     if (source.length > 30000) throw Error("图表过大，请查看源码");
+    // Permit Mermaid's ordinary label line breaks/emphasis, but no embedded resources.
+    const checkedSource = source.replace(
+      /<br\s*\/?>|<\/?(?:b|strong|i|em)>/gi,
+      "",
+    );
     // Per-note initialization/CSS can change security and trigger network requests.
     if (
       /%%\s*\{|^\s*---|(?:https?:|data:|javascript:|url\s*\(|@import)|<\s*[a-z!/]/im.test(
-        source,
+        checkedSource,
       )
     )
       throw Error("图表自定义配置暂不支持，请查看源码");

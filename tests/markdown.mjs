@@ -94,7 +94,7 @@ $\includegraphics{https://external.invalid/math.png}$
 
 $\notARealCommand{x}$
 ` +
-  '\n\n`$inline_code$ [[literal]] ==literal==`\n\n```python\n$not_math$\n[[not_a_link]]\n%% keep code %%\n```\n\n```mermaid\nflowchart LR\n  A[输入] --> B[输出]\n```\n\n```mermaid\nnot a diagram\n```\n\n```mermaid\n%%{init: {"securityLevel": "loose"}}%%\nflowchart LR\n A-->B\n```';
+  '\n\n`$inline_code$ [[literal]] ==literal==`\n\n```python\n$not_math$\n[[not_a_link]]\n%% keep code %%\n```\n\n```mermaid\nflowchart LR\n  A[输入<br/>张量] --> B[输出]\n```\n\n```mermaid\nnot a diagram\n```\n\n```mermaid\n%%{init: {"securityLevel": "loose"}}%%\nflowchart LR\n A-->B\n```';
 const notes = [
   { path: "vllm-learning/tensor.md", title: "张量与维度", updated: 1700000000 },
   { path: "研究/其他目录笔记.md", title: "其他目录笔记", updated: 1700000000 },

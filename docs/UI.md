@@ -56,6 +56,6 @@ Mermaid is kept on the compatible, patched 10.9.8 line: the converter calls APIs
 | `details/summary`、`sup/sub`、`kbd` | 安全 HTML 子集 |
 | Mermaid 围栏 | 点击预览，本地按需加载，保留源码和复制；错误时显示说明 |
 
-范围说明：这是只读 Markdown 浏览器，不是 Obsidian 插件运行环境。Dataview/脚本、自定义插件指令、Canvas、音视频/PDF/图片附件、递归嵌入不执行或加载；图片显示未同步提示，笔记嵌入变为链接。外链只在点击后新窗口打开。Mermaid 自定义初始化、HTML/远程资源和超过限额的图表保留源码；预览使用清洗后的 SVG 图片，不绑定点击回调。KaTeX 禁止信任命令，限制宏展开/尺寸，无法排版的公式保留原文。
+范围说明：这是只读 Markdown 浏览器，不是 Obsidian 插件运行环境。Dataview/脚本、自定义插件指令、Canvas、音视频/PDF/图片附件、递归嵌入不执行或加载；图片显示未同步提示，笔记嵌入变为链接。外链只在点击后新窗口打开。Mermaid 标签支持普通换行和强调；自定义初始化、HTML 嵌入资源/远程资源和超过限额的图表保留源码；预览使用清洗后的 SVG 图片，不绑定点击回调。KaTeX 禁止信任命令，限制宏展开/尺寸，无法排版的公式保留原文。
 
 渲染依赖与行为依据：[KaTeX](https://katex.org/docs/options.html)、[Marked 扩展](https://marked.js.org/using_advanced)、[Mermaid](https://mermaid.js.org/config/schema-docs/config.html)。公式和图形资源均本地打包，不向第三方发送笔记内容。`npm run test:markdown` 覆盖表格公式、常见扩展、恶意输入、代码隔离、图表成功/失败回退、深色与移动端布局，并纳入 CI。
