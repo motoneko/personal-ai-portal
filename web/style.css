@@ -1,4 +1,8 @@
-:root { --animal-font-size-sm:14px; --animal-font-size-base:16px; --animal-font-size-lg:18px; }
+:root {
+  --animal-font-size-sm: 14px;
+  --animal-font-size-base: 16px;
+  --animal-font-size-lg: 18px;
+}
 * {
   box-sizing: border-box;
 }
@@ -50,9 +54,9 @@ main {
 }
 .island-shell {
   width: 100%;
-  max-width: none;
+  max-width: 1160px;
   margin: auto;
-  padding: 0 clamp(16px, 3vw, 56px);
+  padding: 0 28px;
 }
 .island-header {
   display: flex;
@@ -1076,56 +1080,72 @@ textarea:disabled {
 body {
   font-size: 16px;
 }
+/* A centered island landing page, with a quiet hierarchy of destinations. */
 .home-content {
-  padding: 38px 0 20px;
+  padding: 0 0 18px;
 }
-.home-start {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 40px;
+.home-content .welcome {
+  grid-template-columns: 1.2fr 1fr;
+  padding: 40px 0 46px;
+  gap: 32px;
 }
-.home-start h1 {
-  font-size: clamp(30px, 3vw, 48px);
-  margin: 22px 0 10px;
+.home-content .welcome h1 {
+  font-size: clamp(32px, 3.3vw, 44px);
+  line-height: 1.45;
+  margin: 20px 0 16px;
 }
-.home-start p {
-  font-size: 18px;
+.home-content .welcome p {
+  font-size: 16px;
   margin: 0;
-  color: var(--animal-text-color-secondary);
+}
+.home-content .island-scene {
+  height: 280px;
+}
+.home-content .hero-buttons {
+  margin-top: 22px;
+}
+.home-content .section-heading h2 {
+  font-size: 24px;
 }
 .home-content .cards {
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 20px;
+  gap: 16px;
 }
 .home-content .destination-card {
   min-height: 230px;
-  padding: 28px;
+  padding: 22px !important;
 }
 .home-content .destination-top {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 22px;
+  margin: 0;
+}
+.home-content .destination-caption {
+  font-size: 14px;
+  color: var(--animal-text-color-secondary);
 }
 .home-content .destination h3 {
-  font-size: 22px;
+  font-size: 20px;
+  margin: 22px 0 10px;
 }
 .home-content .destination p {
   font-size: 16px;
+  margin-bottom: 16px;
 }
-.home-content h2 {
-  font-size: 23px;
-  margin: 0;
+.home-content .destination .muted {
+  margin-top: auto;
+  font-size: 14px;
 }
 .home-recent {
-  margin-top: 36px;
+  margin-top: 32px;
+}
+.home-recent h2 {
+  font-size: 21px;
+  margin: 0;
 }
 .recent-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
 }
 .recent-grid a {
   min-width: 0;
@@ -1135,28 +1155,163 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 .recent-grid span {
   font-size: 14px;
   color: var(--animal-text-color-secondary);
 }
-.recent-empty {
-  margin: 0;
-  padding: 10px;
-  color: var(--animal-text-color-secondary);
-}
 .home-utilities {
   display: flex;
-  gap: 24px;
+  gap: 28px;
   flex-wrap: wrap;
-  margin-top: 30px;
+  margin-top: 24px;
+  padding: 12px 0;
+  border-top: 1px dashed var(--animal-border-color);
 }
 .home-utilities a {
   display: flex;
   gap: 10px;
   align-items: center;
-  padding: 12px 0;
+  padding: 10px 0;
+  font-size: 15px;
+}
+.home-content #explore {
+  scroll-margin-top: 24px;
+}
+.page-draw {
+  max-width: 1440px;
+}
+.notes-connect {
+  text-align: center;
+  padding: 48px 24px !important;
+}
+.notes-connect h2 {
+  margin-top: 24px;
+}
+.notes-connect .muted {
+  font-size: 14px;
+  margin: 24px 0;
+}
+.notes-toolbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.notes-workspace {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.notes-directory {
+  max-height: 70vh;
+  overflow: auto;
+  padding: 4px 12px 16px 0;
+}
+.notes-directory > label {
+  display: block;
+  margin: 0 0 10px;
+}
+.notes-directory > p {
+  font-size: 14px;
+  margin: 16px 0;
+}
+.notes-folder {
+  margin-bottom: 18px;
+}
+.notes-folder summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-size: 14px;
+  color: var(--animal-text-color-secondary);
+  overflow-wrap: anywhere;
+}
+.note-item {
+  min-width: 0;
+  margin: 6px 0;
+}
+.note-item button {
+  max-width: 100%;
+}
+.note-item button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.note-excerpt {
+  font-size: 14px;
+  padding: 0 8px;
+  margin: 4px 0 16px;
+  color: var(--animal-text-color-secondary);
+  overflow-wrap: anywhere;
+}
+.note-reader {
+  min-width: 0;
+  min-height: 480px;
+  padding: 30px !important;
+}
+.note-reader article {
+  scroll-margin-top: 20px;
+}
+.note-reader h2 {
+  font-size: 26px;
+}
+.note-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font-size: 14px;
+  color: var(--animal-text-color-secondary);
+  margin-bottom: 24px;
+  overflow-wrap: anywhere;
+}
+.notes-empty {
+  text-align: center;
+  padding: 90px 0;
+  color: var(--animal-text-color-secondary);
+}
+.notes-empty h2 {
+  margin-top: 24px;
+  font-size: 21px;
+}
+.markdown-note {
+  overflow-wrap: anywhere;
+  font-size: 17px;
+  line-height: 1.9;
+}
+.markdown-note pre {
+  white-space: pre-wrap;
+  background: var(--animal-bg-color-secondary);
+  padding: 16px;
+  border-radius: var(--animal-border-radius-md);
+}
+.markdown-note table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.markdown-note td,
+.markdown-note th {
+  border: 1px solid var(--animal-border-color);
+  padding: 8px 12px;
+}
+.markdown-note a[href] {
+  color: var(--animal-primary-color-active);
+  text-decoration: underline;
+}
+.markdown-note blockquote {
+  border-left: 3px solid var(--animal-primary-color);
+  margin: 20px 0;
+  padding-left: 20px;
+}
+.note-footnote {
+  font-size: 14px;
+  border-top: 1px dashed var(--animal-border-color);
+  margin-top: 32px;
+  padding-top: 20px;
+  color: var(--animal-text-color-secondary);
 }
 .page-heading {
   padding: 24px 0;
@@ -1210,23 +1365,39 @@ textarea {
 .page-draw > .animal-divider {
   display: none;
 }
-@media (max-width: 1100px) {
-  .home-content .cards,
-  .recent-grid {
+@media (max-width: 1000px) {
+  .home-content .cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .home-content .destination-card {
+    min-height: 200px;
+  }
+  .desktop-shortcuts {
+    gap: 18px;
   }
 }
 @media (max-width: 700px) {
   .island-shell {
-    padding: 0 16px;
+    padding: 0 18px;
   }
-  .home-content {
-    padding-top: 24px;
+  .home-content .welcome {
+    grid-template-columns: 1fr;
+    padding: 28px 0;
+    gap: 10px;
   }
-  .home-start {
-    align-items: flex-start;
-    flex-direction: column;
-    margin-bottom: 26px;
+  .home-content .welcome h1 {
+    font-size: 32px;
+  }
+  .home-content .island-scene {
+    height: 190px;
+    max-width: 290px;
+    margin: auto;
+  }
+  .home-content .section-heading {
+    align-items: start;
+  }
+  .home-content .section-heading > span {
+    display: none;
   }
   .home-content .cards,
   .recent-grid {
@@ -1234,21 +1405,42 @@ textarea {
   }
   .home-content .destination-card {
     min-height: 0;
-    padding: 22px;
+    padding: 22px !important;
   }
   .home-content .destination-top {
+    flex-direction: row;
+  }
+  .home-content .destination h3 {
+    margin: 16px 0 8px;
+  }
+  .home-content .destination p {
     margin-bottom: 12px;
   }
+  .home-utilities {
+    gap: 12px 20px;
+  }
   .home-recent .section-heading {
-    align-items: flex-start;
     gap: 10px;
     flex-direction: column;
+    align-items: start;
   }
-  .home-utilities {
-    gap: 16px;
-  }
-  .workspace {
+  .workspace,
+  .notes-workspace {
     grid-template-columns: 1fr;
+  }
+  .notes-directory {
+    max-height: 300px;
+    padding-right: 4px;
+  }
+  .note-reader {
+    padding: 22px !important;
+  }
+  .notes-toolbar {
+    align-items: start;
+  }
+  .notes-toolbar > span {
+    max-width: 55%;
+    font-size: 14px;
   }
   .page-chat .workspace {
     height: auto;
@@ -1267,22 +1459,8 @@ textarea {
   .brand small {
     display: none;
   }
-}
-.home-content .destination-top {
-  flex-direction: row;
-}
-@media (max-width: 700px) {
-  .home-content .destination-card {
-    padding: 20px !important;
-  }
-  .home-content .destination-top {
-    margin-bottom: 14px;
-  }
-  .home-content .destination h3 {
-    margin-bottom: 10px;
-  }
-  .home-content .destination p {
-    margin-bottom: 14px;
+  .module-nav {
+    margin-right: 0;
+    padding-right: 0;
   }
 }
-@media (max-width:700px) { .module-nav { margin-right:0; padding-right:0; } }

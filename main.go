@@ -198,6 +198,8 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.ServeFile(w, r, filepath.Join(filepath.Dir(env("PORTAL_DB", "portal.db")), "images", id+".png"))
+	case p == "/portal-api/notes":
+		a.notes(w, r)
 	case p == "/portal-api/models" && r.Method == "GET":
 		a.models(w, r)
 	case p == "/portal-api/generate" && r.Method == "POST":
@@ -221,6 +223,9 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 	file := ""
 	typ := "text/html; charset=utf-8"
 	switch p {
+	case "/read", "/read/", "/lab", "/lab/":
+		http.Redirect(w, r, "/notes/", http.StatusSeeOther)
+		return
 	case "/draw/editor":
 		if !a.authenticated(r) {
 			http.Redirect(w, r, "/portal-login/", 303)
@@ -229,7 +234,7 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		w.Header().Set("Content-Security-Policy", strings.ReplaceAll(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'", "frame-ancestors 'self'"))
 		file = "web/drawing.html"
-	case "/portal-login/recover/", "/", "/draw/", "/chat/", "/tools/", "/read/", "/lab/", "/status/", "/quota/", "/portal-login/":
+	case "/portal-login/recover/", "/", "/draw/", "/chat/", "/tools/", "/notes/", "/status/", "/quota/", "/portal-login/":
 		file = "web/index.html"
 	case "/portal-assets/style.css":
 		file = "web/style.css"
@@ -259,7 +264,7 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		for _, v := range []string{"draw", "chat", "tools", "read", "lab", "status", "quota", "portal-login"} {
+		for _, v := range []string{"draw", "chat", "tools", "notes", "status", "quota", "portal-login"} {
 			if p == "/"+v {
 				http.Redirect(w, r, p+"/", 308)
 				return

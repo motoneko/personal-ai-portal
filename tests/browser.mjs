@@ -21,11 +21,28 @@ await page.screenshot({
   path: "test-results/home-desktop.png",
   fullPage: true,
 });
-assert.equal(await page.locator('a[href="/draw/"]').count(), 1);
+for (const path of [
+  "draw",
+  "quant",
+  "notes",
+  "chat",
+  "tools",
+  "status",
+  "quota",
+]) {
+  assert.ok(
+    await page.locator(`a[href="/${path}/"]`).count(),
+    `missing ${path} entry`,
+  );
+}
+assert.equal(
+  await page.locator('a[href="/read/"], a[href="/lab/"]').count(),
+  0,
+);
 assert.ok(
   (await page
     .locator(".island-shell")
-    .evaluate((el) => el.getBoundingClientRect().width)) > 1400,
+    .evaluate((el) => el.getBoundingClientRect().width)) <= 1160,
 );
 await page.goto(base + "/tools/");
 await page.locator("#json-input").fill('{"test":1}');
@@ -72,20 +89,68 @@ assert.match(
 await page.locator("#chat-input").fill("my saved prompt");
 await page.locator("#save-prompt").click();
 await page.locator("[data-prompt]").first().waitFor();
-await page.goto(base + "/read/");
-await page.locator("#source").fill("A test article about software.");
-await page.locator("#generate").click();
-await page.waitForFunction(() =>
-  document.querySelector("#studio-result").textContent.includes("Browser test"),
+await page.goto(base + "/notes/");
+await page.getByText("等待连接笔记库", { exact: true }).waitFor();
+for (const retired of ["read", "lab"]) {
+  await page.goto(base + "/" + retired + "/");
+  assert.equal(new URL(page.url()).pathname, "/notes/");
+}
+// The real file/search boundary is covered by Go tests; deterministic notes exercise the reader UI.
+await page.route("**/portal-api/notes*", (r) => {
+  const u = new URL(r.request().url());
+  if (u.searchParams.has("path"))
+    return r.fulfill({
+      json: {
+        path: "研究/岛屿.md",
+        title: "岛屿",
+        updated: 1700000000,
+        content:
+          '# 阅读验收\n\n**安静地研究**。\n\n<script>window.XSS=true</script><img src="https://external.invalid/track.png" onerror="window.XSS=true">\n\n[外部链接](https://example.com) [下一篇](next.md) [恶意](javascript:alert(1))',
+      },
+    });
+  return r.fulfill({
+    json: {
+      state: "available",
+      notes:
+        u.searchParams.get("q") === "无结果"
+          ? []
+          : [
+              {
+                path: "研究/岛屿.md",
+                title: "岛屿",
+                updated: 1700000000,
+                excerpt: u.searchParams.get("q") ? "安静地研究" : undefined,
+              },
+            ],
+    },
+  });
+});
+await page.reload();
+await page.getByRole("button", { name: "岛屿", exact: true }).click();
+await page.getByRole("heading", { name: "阅读验收" }).waitFor();
+assert.equal(
+  await page
+    .locator(".markdown-note img, .markdown-note script, .markdown-note iframe")
+    .count(),
+  0,
 );
-await page.locator("#save-record").click();
-await page.locator("[data-record]").first().waitFor();
-await page.goto(base + "/lab/");
-await page.getByRole("combobox", { name: "选择生成方式" }).click();
-await page.getByRole("option", { name: "网页小作品" }).click();
-await page.locator("#source").fill("a webpage");
-await page.locator("#generate").click();
-await page.locator('iframe[sandbox="allow-scripts"]').waitFor();
+assert.equal(await page.evaluate(() => window.XSS), undefined);
+assert.equal(
+  await page.getByRole("link", { name: "下一篇" }).getAttribute("href"),
+  "/notes/?note=" + encodeURIComponent("研究/next.md"),
+);
+await page.locator("#notes-search").fill("研究");
+await page.locator(".note-excerpt").waitFor();
+await page.locator("#notes-search").fill("无结果");
+await page
+  .getByText("没有找到匹配的笔记，换个关键词试试。", { exact: true })
+  .waitFor();
+await page.setViewportSize({ width: 390, height: 844 });
+assert.equal(
+  await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+  false,
+);
+await page.setViewportSize({ width: 1440, height: 1100 });
 await page.route("**/portal-api/status", (r) =>
   r.fulfill({
     json: {
@@ -133,6 +198,6 @@ await page.goto(base + "/quota/");
 await page.locator("#password").waitFor();
 assert.deepEqual(errors, []);
 console.log(
-  "PASS: home, mobile, tools, login/logout, chat persistence, prompts, reading, sandbox preview, status, quota, XSS text escaping",
+  "PASS: home, mobile, tools, login/logout, chat persistence, prompts, notes search/read/XSS, retired routes, status, quota, XSS text escaping",
 );
 await browser.close();

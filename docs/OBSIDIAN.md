@@ -1,25 +1,47 @@
-# Obsidian Sync：只读接入方案（尚未启用）
+# Obsidian：私人只读笔记空间
 
-目标地址 `/notes/`，首页和功能导航均提供入口；必须登录私人空间后浏览和搜索。
+`/notes/` 已提供目录浏览、标题/全文搜索和 Markdown 阅读。首页与功能导航均有入口。AI 阅读助手和灵感实验室已下线，旧地址跳转至笔记页，旧数据库记录保留。
 
-官方 [Obsidian Headless](https://obsidian.md/help/sync/headless) 已支持在 Linux 服务器同步 Obsidian Sync，无需桌面应用持续在线。目前为 open beta，需要有效的 Sync 订阅。
+**页面可用不代表已连接云端。** 未设置 `PORTAL_NOTES_DIR` 时，页面显示“等待连接笔记库”。账号和库的连接需所有者在私密终端完成；不要将密码、token 或加密口令提交到仓库或聊天。
 
-建议的数据路径：Obsidian Sync → 独立 Headless 同步进程 → 服务器专用笔记目录 → Portal 只读挂载 → 目录浏览、Markdown 阅读、全文搜索。
+## 官方同步接入
 
-## 准备工作
+官方 [Obsidian Headless](https://obsidian.md/help/sync/headless) 支持 Linux 服务器同步 Obsidian Sync；目前为 open beta，需要有效 Sync 订阅。建议独立进程和全新目录，不与桌面客户端共用一个目录。
 
-1. 确定远程库名称和需要排除的私人目录。
-2. 在服务器终端完成 `ob login`，不在公开仓库、网页或聊天中存放登录密码、token、加密口令。
-3. 对全新专用目录执行 `ob sync-setup`。启用端到端加密的库需要在该设备输入加密口令。
-4. **首次运行同步之前**配置 `ob sync-config --mode mirror-remote`，使该目录只下载云端内容；关闭配置同步，并按需排除附件类型和目录。不要在已有桌面 Sync 的目录运行 Headless。
-5. 运行 `ob sync --continuous`，单独限制同步进程资源。Portal 用只读卷访问同步目录。
+1. 在受限同步环境安装官方客户端 `obsidian-headless@0.0.14`（Node.js 22+）。为客户端配置和笔记分别提供持久目录。
+2. 在私密终端交互执行 `ob login`，然后 `ob sync-list-remote` 确认库名。
+3. 在全新笔记目录执行 `ob sync-setup --vault "库名"`。加密口令由交互提示输入，不放在命令参数中。
+4. **首次同步前**执行以下设置。排除目录必须由所有者决定；`private` 仅是示例，不要照抄后假定其他目录自动隐藏。
 
-## 网页范围
+   ```sh
+   ob sync-config --mode mirror-remote --configs '' --file-types ''
+   ob sync-config --excluded-folders 'private'
+   ob sync-config
+   ```
 
-- 目录、标题和全文搜索，Markdown 只读展示，后续可支持双链跳转及图片。
-- 过滤 `.obsidian`、隐藏文件、路径穿越和指向库外的符号链接；笔记 HTML 必须净化，脚本禁用。
-- 笔记内容、搜索结果、附件均经过会话验证，禁止公开缓存。只有同步容器可写副本，Portal 没有写入接口。
-- 不自动发送笔记给 AI；不提供在线编辑，不回写官方云端。
-- 明确显示最后同步时间和错误状态，避免将旧副本误认为实时结果。
+5. 确认模式为 `mirror-remote` 后运行 `ob sync`，再启动 `ob sync --continuous`。同步进程需独立限制内存/CPU，Portal 不能取得 Obsidian 登录凭据。
+6. 通过独立 Compose override 把该笔记目录只读挂载到 Portal 并启用环境变量。例如（路径须替换为真实同步目录）：
 
-服务器将持有解密后的笔记副本，需要把它按私人数据管理。此文档仅为可行性方案，当前部署未安装同步客户端、未复制笔记、未添加虚假的 `/notes/` 入口。
+   ```yaml
+   services:
+     portal:
+       environment:
+         PORTAL_NOTES_DIR: /notes
+       volumes:
+         - /srv/obsidian/vault:/notes:ro
+   ```
+
+   Portal 运行用户为 UID 10001，须授予目录遍历和文件读取权限，不能授予写入权限。同步凭据目录不得挂载到 Portal。
+
+7. 已有反向代理运行 `sudo python3 deploy/enable-notes.py /etc/haproxy/haproxy.cfg` 增加 `/notes` 路由。它自动备份、验证并重载，不修改 `/v1`。
+
+## 当前支持范围与限制
+
+- 笔记、搜索结果都经过现有会话验证，`Cache-Control: no-store`；退出登录后不可访问。无编辑、上传、删除或回写接口。
+- 只读取 UTF-8 `.md` 文件；隐藏目录、隐藏文件和符号链接均不可读取，路径访问限制在配置的库中。`.obsidian` 等配置不会展示。
+- Markdown 经 DOMPurify 白名单净化；脚本、iframe、原始表单、图片等嵌入内容禁用。普通相对 `.md` 链接可跳转；外部 HTTP(S) 链接需用户点击。暂不渲染图片/PDF/双链/插件专属语法。
+- 单篇上限 1MiB；每次目录/搜索扫描最多 10,000 项、32MiB 文本、返回最多 2,000 篇。达到上限和跳过文件会在页面说明。较大库应缩小同步范围后使用。
+- “文件更新于”是文件时间，**不是同步成功时间**。“刷新副本”只重新读取服务器文件，不会触发同步。同步异常需检查独立同步进程；此版不声称提供实时同步状态。
+- 服务器保存解密后的笔记副本，应与门户数据库一样作为私人数据管理。用户尚未连接账号时不创建示例笔记冒充个人内容。
+
+测试使用隔离目录与人工笔记，覆盖未登录/退出后的拒绝访问、只读方法限制、路径穿越、隐藏文件、符号链接、超大文件、全文搜索、Markdown 脚本净化及手机布局。

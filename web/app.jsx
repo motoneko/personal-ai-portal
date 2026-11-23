@@ -26,7 +26,6 @@ import {
   ChatIcon,
   WrenchIcon,
   BookOpenIcon,
-  FlaskIcon,
   ActivityIcon,
   WalletIcon,
   ArrowRightIcon,
@@ -40,17 +39,24 @@ import {
   CompassIcon,
   BookmarkIcon,
   SettingsIcon,
-  SparklesIcon,
-  CoffeeIcon,
   SailboatIcon,
 } from "naive-icons";
 import "animal-island-ui/style";
 import "./style.css";
 import QRCode from "qrcode";
 import { diffLines } from "diff";
+import Notes from "./notes.jsx";
 
 const modules = [
-  { id: "quant", title: "量化工作台", short: "量化研究室", desc: "行情、回测与估值研究。", hint: "研究与实验", color: "app-blue", Icon: ActivityIcon },
+  {
+    id: "quant",
+    title: "量化工作台",
+    short: "量化研究室",
+    desc: "行情、回测与估值研究。",
+    hint: "研究与实验",
+    color: "app-blue",
+    Icon: ActivityIcon,
+  },
   {
     id: "draw",
     title: "Drawnix 白板",
@@ -79,22 +85,13 @@ const modules = [
     Icon: WrenchIcon,
   },
   {
-    id: "read",
-    title: "AI 阅读助手",
+    id: "notes",
+    title: "Obsidian 笔记",
     short: "岛屿图书馆",
-    desc: "把长长的文章，读成自己的小小收获。",
-    hint: "摘要 · 翻译 · 阅读收藏",
+    desc: "翻开自己的知识库，让积累的想法再次相遇。",
+    hint: "目录浏览 · 全文搜索 · 只读",
     color: "app-green",
     Icon: BookOpenIcon,
-  },
-  {
-    id: "lab",
-    title: "灵感实验室",
-    short: "灵感花园",
-    desc: "种下一个想法，让故事和作品慢慢生长。",
-    hint: "文字 · 网页 · 图片",
-    color: "app-pink",
-    Icon: FlaskIcon,
   },
   {
     id: "status",
@@ -162,8 +159,6 @@ function downloadText(content, name) {
   download(u, name);
   setTimeout(() => URL.revokeObjectURL(u), 1000);
 }
-const stripHTML = (s) =>
-  s.replace(/^\s*```(?:html)?\s*\n?/i, "").replace(/\n?```\s*$/, "");
 const bytes = (n) => (Number(n) / 1024 / 1024 / 1024).toFixed(1) + " GB";
 const date = (s) => {
   if (!s) return "暂无记录";
@@ -284,7 +279,7 @@ function App() {
               岛屿首页
             </a>
             <a href="/chat/">开始聊天</a>
-            <a href="/lab/">寻找灵感</a>
+            <a href="/notes/">翻翻笔记</a>
           </nav>
           <div className="header-actions">
             <Tag color="app-green" size="small">
@@ -353,8 +348,8 @@ function App() {
             <Tools />
           ) : pageID === "chat" ? (
             <Chat session={session} />
-          ) : pageID === "read" || pageID === "lab" ? (
-            <Studio key={pageID} kind={pageID} session={session} />
+          ) : pageID === "notes" ? (
+            <Notes api={api} />
           ) : pageID === "status" ? (
             <Status />
           ) : pageID === "quota" ? (
@@ -392,12 +387,50 @@ function App() {
     </Background>
   );
 }
+function Island() {
+  return (
+    <div className="island-scene" aria-hidden="true">
+      <div className="scene-sun">
+        <SunIcon size={66} />
+      </div>
+      <div className="scene-cloud cloud-one">
+        <CloudIcon size={80} />
+      </div>
+      <div className="scene-cloud cloud-two">
+        <CloudIcon size={55} />
+      </div>
+      <div className="island-sea"></div>
+      <div className="island-land"></div>
+      <div className="scene-tree">
+        <TreeIcon size={130} />
+      </div>
+      <div className="scene-home">
+        <HomeIcon size={116} />
+      </div>
+      <div className="scene-flower">
+        <FlowerIcon size={42} />
+      </div>
+      <div className="scene-flower second">
+        <FlowerIcon size={31} />
+      </div>
+      <div className="scene-boat">
+        <SailboatIcon size={58} />
+      </div>
+      <div className="scene-label">
+        <Tag color="app-teal" variant="solid">
+          <LeafIcon size={16} /> YOUR HAPPY PLACE
+        </Tag>
+      </div>
+    </div>
+  );
+}
+
 function Home({ session }) {
   const [recent, setRecent] = useState([]);
   useEffect(() => {
     if (!session.authenticated) return;
     Promise.all(
-      ["chat", "read", "lab", "drawing"].map((kind) =>
+      ["chat", "drawing"].map((kind) =>
         api("records?kind=" + kind + "&summary=1"),
       ),
     )
@@ -411,29 +444,54 @@ function Home({ session }) {
       )
       .catch(() => {});
   }, [session.authenticated]);
-  const primary = ["chat", "draw", "read", "lab"];
+  const primary = ["draw", "quant", "notes", "chat"];
   return (
     <div className="home-content">
-      <section className="home-start">
-        <div>
+      <section className="welcome">
+        <div className="welcome-copy">
           <Title color="app-yellow" size="small" variant="ribbon">
             你的小岛，你的节奏
           </Title>
-          <h1>今天，想做点什么？</h1>
-          <p>聊一个问题，画一张图，留住一个新想法。</p>
+          <h1>
+            留一点时间，
+            <br />
+            做点<span>喜欢的事。</span>
+          </h1>
+          <p>
+            画下想法，读读笔记，做一次小小的研究。
+            <br />
+            熟悉的工具，都在这座小岛上。
+          </p>
+          <div className="hero-buttons">
+            <Button
+              type="primary"
+              icon={<CompassIcon size={22} />}
+              onClick={() =>
+                document
+                  .getElementById("explore")
+                  .scrollIntoView({ behavior: "smooth" })
+              }
+            >
+              逛逛小岛
+            </Button>
+            <Button
+              type="text"
+              icon={<ChatIcon size={21} />}
+              onClick={() => go("/chat/")}
+            >
+              找 AI 聊聊
+            </Button>
+          </div>
         </div>
-        <Button
-          type="primary"
-          size="large"
-          icon={<PlusIcon size={24} />}
-          onClick={() => go("/chat/")}
-        >
-          开始新对话
-        </Button>
+        <Island />
       </section>
-      <section aria-label="常用功能">
+      <section id="explore" aria-label="常用功能">
         <div className="section-heading">
-          <h2>常用功能</h2>
+          <div>
+            <span className="eyebrow">YOUR ISLAND SPACES</span>
+            <h2>岛上的好去处</h2>
+          </div>
+          <span className="muted">创作、研究，也留一处安静阅读</span>
         </div>
         <div className="cards">
           {primary
@@ -443,7 +501,7 @@ function Home({ session }) {
                 <Card pattern={m.color} hoverable className="destination-card">
                   <div className="destination-top">
                     <m.Icon size={40} />
-                    <ArrowRightIcon size={22} />
+                    <span className="destination-caption">{m.short}</span>
                   </div>
                   <h3>{m.title}</h3>
                   <p>{m.desc}</p>
@@ -453,48 +511,50 @@ function Home({ session }) {
             ))}
         </div>
       </section>
-      <section className="home-recent">
-        <div className="section-heading">
-          <h2>最近的内容</h2>
-          <span className="muted">继续上次的想法</span>
-        </div>
-        {recent.length ? (
-          <div className="recent-grid">
-            {recent.map((r) => (
-              <a
-                key={r.id}
-                href={
-                  "/" +
-                  (r.kind === "drawing" ? "draw" : r.kind) +
-                  "/?record=" +
-                  encodeURIComponent(r.id)
-                }
-              >
-                <Card hoverable>
-                  <strong>{r.title}</strong>
-                  <span>
-                    {
-                      modules.find(
-                        (m) =>
-                          m.id === (r.kind === "drawing" ? "draw" : r.kind),
-                      )?.title
-                    }{" "}
-                    · {new Date(r.updated * 1000).toLocaleDateString("zh-CN")}
-                  </span>
-                </Card>
-              </a>
-            ))}
+      {recent.length > 0 && (
+        <section className="home-recent">
+          <div className="section-heading">
+            <h2>最近的内容</h2>
+            <span className="muted">继续上次的想法</span>
           </div>
-        ) : (
-          <Card type="dashed">
-            <p className="recent-empty">
-              {session.authenticated
-                ? "从一段对话或一张白板开始，保存的内容会出现在这里。"
-                : "登录后，在这里继续你的对话、阅读和创作。"}
-            </p>
-          </Card>
-        )}
-      </section>
+          {recent.length ? (
+            <div className="recent-grid">
+              {recent.map((r) => (
+                <a
+                  key={r.id}
+                  href={
+                    "/" +
+                    (r.kind === "drawing" ? "draw" : r.kind) +
+                    "/?record=" +
+                    encodeURIComponent(r.id)
+                  }
+                >
+                  <Card hoverable>
+                    <strong>{r.title}</strong>
+                    <span>
+                      {
+                        modules.find(
+                          (m) =>
+                            m.id === (r.kind === "drawing" ? "draw" : r.kind),
+                        )?.title
+                      }{" "}
+                      · {new Date(r.updated * 1000).toLocaleDateString("zh-CN")}
+                    </span>
+                  </Card>
+                </a>
+              ))}
+            </div>
+          ) : (
+            <Card type="dashed">
+              <p className="recent-empty">
+                {session.authenticated
+                  ? "从一段对话或一张白板开始，保存的内容会出现在这里。"
+                  : "登录后，在这里继续你的对话和白板。"}
+              </p>
+            </Card>
+          )}
+        </section>
+      )}
       <nav className="home-utilities" aria-label="其他入口">
         {modules
           .filter((m) => !primary.includes(m.id))
@@ -502,7 +562,6 @@ function Home({ session }) {
             <a key={m.id} href={"/" + m.id + "/"}>
               <m.Icon size={22} />
               {m.title}
-              <ArrowRightIcon size={17} />
             </a>
           ))}
       </nav>
@@ -615,7 +674,13 @@ function Login() {
     setError("");
     try {
       await api("login", { method: "POST", body: { password } });
-      go(pageID === "portal-login" ? (new URLSearchParams(location.search).get("next") === "quant" ? "/quant/" : "/") : location.pathname);
+      go(
+        pageID === "portal-login"
+          ? new URLSearchParams(location.search).get("next") === "quant"
+            ? "/quant/"
+            : "/"
+          : location.pathname,
+      );
     } catch (e) {
       setError(e.message);
       setBusy(false);
@@ -1163,293 +1228,6 @@ function Tools() {
           <p className="muted">纯本地生成，让小秘密留在小岛里。</p>
         </Card>
       </div>
-    </>
-  );
-}
-function Preview({ text }) {
-  const [url, setURL] = useState("");
-  useEffect(() => {
-    const restriction = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
-    const u = URL.createObjectURL(
-      new Blob([restriction + stripHTML(text)], { type: "text/html" }),
-    );
-    setURL(u);
-    return () => URL.revokeObjectURL(u);
-  }, [text]);
-  return (
-    <iframe
-      title="隔离的网页作品预览"
-      className="preview"
-      sandbox="allow-scripts"
-      src={url}
-    />
-  );
-}
-function Studio({ kind, session }) {
-  const read = kind === "read";
-  const [items, refresh] = useRecords(kind),
-    [current, setCurrent] = useState(null),
-    [source, setSource] = useState(""),
-    [mode, setMode] = useState(read ? "summary" : "story"),
-    [model, setModel] = useState(session.model),
-    [result, setResult] = useState(""),
-    [images, setImages] = useState([]),
-    [busy, setBusy] = useState(false),
-    [deleting, setDeleting] = useState(null);
-  const options = (
-    read
-      ? [
-          ["summary", "文章摘要"],
-          ["translate", "全文翻译"],
-          ["insights", "观点与证据"],
-        ]
-      : [
-          ["story", "短篇故事"],
-          ["copy", "创意文案"],
-          ["web", "网页小作品"],
-          ["image", "AI 图片"],
-        ]
-  ).map(([key, label]) => ({ key, label }));
-  const openedRecord = useRef(false);
-  useEffect(() => {
-    const id = new URLSearchParams(location.search).get("record");
-    const r = items.find((r) => r.id === id);
-    if (r && !openedRecord.current) {
-      openedRecord.current = true;
-      const data = JSON.parse(r.body);
-      setCurrent(r);
-      setSource(data.source || "");
-      setResult(data.text || "");
-      setImages(data.images || []);
-      setMode(data.mode || (read ? "summary" : "story"));
-    }
-  }, [items]);
-  function fresh() {
-    setCurrent(null);
-    setSource("");
-    setResult("");
-    setImages([]);
-  }
-  async function generate() {
-    if (!source.trim()) return inform("先放入一点内容吧");
-    setBusy(true);
-    try {
-      const d = await api("generate", {
-        method: "POST",
-        body: { model, mode, prompt: source },
-      });
-      setResult(d.text || "");
-      setImages(d.images || []);
-      inform("完成啦，记得收藏你的收获");
-    } catch (e) {
-      inform(e.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <>
-      <PageHeader
-        action={
-          <Button
-            id="new-record"
-            icon={<PlusIcon size={20} />}
-            disabled={busy}
-            onClick={fresh}
-          >
-            新建{read ? "阅读" : "作品"}
-          </Button>
-        }
-      />
-      {!session.aiConfigured && <Message>请先在服务器配置模型密钥。</Message>}
-      <div className="workspace">
-        <Card className="history">
-          <Title
-            size="small"
-            color={read ? "app-green" : "app-pink"}
-            variant="tab"
-          >
-            {read ? "我的阅读书架" : "我的灵感手帐"}
-          </Title>
-          <History
-            items={items}
-            active={current?.id}
-            kind={kind}
-            onSelect={(r) => {
-              if (busy) return;
-              try {
-                const d = JSON.parse(r.body);
-                setCurrent(r);
-                setSource(d.source);
-                setMode(d.mode);
-                setResult(d.text || "");
-                setImages(d.images || []);
-              } catch {
-                inform("记录格式无法识别");
-              }
-            }}
-          />
-        </Card>
-        <Card className="studio">
-          <div className="row spread">
-            <ModelPicker
-              session={session}
-              value={model}
-              onChange={setModel}
-              disabled={busy}
-            />
-            <div className="mode-picker" id="mode">
-              <Label>{read ? "阅读方式" : "创作方向"}</Label>
-              <Select
-                aria-label="选择生成方式"
-                options={options}
-                value={mode}
-                onChange={setMode}
-                disabled={busy}
-              />
-            </div>
-          </div>
-          <Label htmlFor="source">
-            {read ? "在这里放下文章" : "种下你的想法"}
-          </Label>
-          <textarea
-            id="source"
-            rows={9}
-            value={source}
-            onChange={(e) => setSource(e.target.value)}
-            disabled={busy}
-            placeholder={
-              read
-                ? "粘贴文章，读出新的收获…"
-                : "一个故事、一页小网页，或一张脑海里的画面…"
-            }
-          />
-          <div className="row spread">
-            <small className="muted">
-              {mode === "image"
-                ? "图片能力与额度由上游分组决定"
-                : "生成完成后，可收藏到你的手帐"}
-            </small>
-            <Button
-              id="generate"
-              type="primary"
-              loading={busy}
-              icon={
-                read ? <BookOpenIcon size={22} /> : <SparklesIcon size={22} />
-              }
-              onClick={generate}
-            >
-              {read ? "开始阅读" : "让灵感发芽"}
-            </Button>
-          </div>
-          <div id="studio-result">
-            {busy ? (
-              <Message>正在认真创作，可能需要一到三分钟…</Message>
-            ) : result ? (
-              <>
-                <div className="output">{result}</div>
-                {mode === "web" && <Preview text={result} />}
-              </>
-            ) : !images.length ? (
-              <Blank Icon={read ? BookOpenIcon : FlowerIcon}>
-                {read
-                  ? "你的阅读收获，会在这里慢慢展开。"
-                  : "每个奇妙的作品，都始于一个小念头。"}
-              </Blank>
-            ) : null}
-            {images.map((im, i) => {
-              const src = im.b64_json
-                ? "data:image/png;base64," + im.b64_json
-                : im.url;
-              return src &&
-                /^(https:\/\/|data:image\/|\/portal-api\/image\/)/.test(src) ? (
-                <img
-                  key={i}
-                  className="image-output"
-                  src={src}
-                  alt="AI 生成作品"
-                  referrerPolicy="no-referrer"
-                />
-              ) : null;
-            })}
-          </div>
-          <Divider type="hairline" />
-          <div className="row">
-            <Button
-              id="save-record"
-              disabled={busy}
-              icon={<BookmarkIcon size={20} />}
-              onClick={async () => {
-                if (!result && !images.length)
-                  return inform("先生成一份作品吧");
-                try {
-                  const r = await save(
-                    kind,
-                    source.slice(0, 40),
-                    { source, mode, text: result, images },
-                    current?.id || "",
-                  );
-                  setCurrent(r);
-                  refresh();
-                  inform("已放进你的收藏");
-                } catch (e) {
-                  inform(e.message);
-                }
-              }}
-            >
-              收藏{read ? "阅读" : "作品"}
-            </Button>
-            <Button
-              id="copy-result"
-              icon={<CopyIcon size={19} />}
-              onClick={() =>
-                result ? copy(result) : inform("暂无可复制的文本")
-              }
-            >
-              复制
-            </Button>
-            <Button
-              id="download-result"
-              icon={<DownloadIcon size={19} />}
-              onClick={() => {
-                if (result)
-                  downloadText(
-                    mode === "web" ? stripHTML(result) : result,
-                    mode === "web" ? "creation.html" : "result.txt",
-                  );
-                else if (images[0]?.url?.startsWith("/portal-api/"))
-                  download(images[0].url, "creation.png");
-                else if (images[0]?.b64_json)
-                  download(
-                    "data:image/png;base64," + images[0].b64_json,
-                    "creation.png",
-                  );
-                else inform("暂无可下载的内容");
-              }}
-            >
-              下载
-            </Button>
-            <Button
-              id="delete-record"
-              danger
-              type="text"
-              disabled={!current || busy}
-              icon={<TrashIcon size={19} />}
-              onClick={() => setDeleting(current)}
-            >
-              删除
-            </Button>
-          </div>
-        </Card>
-      </div>
-      <Confirm
-        record={deleting}
-        onClose={() => setDeleting(null)}
-        onDone={() => {
-          fresh();
-          refresh();
-        }}
-      />
     </>
   );
 }

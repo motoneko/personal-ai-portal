@@ -19,7 +19,7 @@ The frontend bundle is built at image build time. The running service remains a 
 
 ## 2026-11 layout revision
 
-The landing page now contains four main destinations, a recent-record list, and compact utility navigation. Body text is 16px, chat text 17–18px, and secondary text at least 14px. Workspaces use the available viewport width. The chat transcript scrolls within a viewport-sized workspace.
+The landing page now contains four main destinations (Drawnix, quant research, Obsidian and chat), a recent chat/whiteboard list when populated, and compact utility navigation. The original island illustration is restored without the old status/count panels. Body text is 16px, chat text 17–18px, and secondary text at least 14px. The shared shell is centered at a maximum of 1160px; the drawing canvas alone allows up to 1440px. The chat transcript scrolls within a viewport-sized workspace.
 
 Drawnix runs in an authenticated same-origin frame at `/draw/editor`, inside the Animal Island shell at `/draw/`. Its upstream toolbar/icons retain Drawnix's original interface. The portal's navigation and save button use Animal Island components. Drawnix is MIT licensed; see `Drawnix-LICENSE`. The package is pinned to the upstream published `0.4.0-0` version, not the development branch. Its matching Plait dependencies are pinned to 0.89.2.
 
