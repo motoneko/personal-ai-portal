@@ -1248,6 +1248,7 @@ body {
   overflow-wrap: anywhere;
 }
 .note-reader {
+  overflow-wrap: anywhere;
   min-width: 0;
   min-height: 480px;
   padding: 30px !important;

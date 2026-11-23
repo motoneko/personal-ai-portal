@@ -96,13 +96,15 @@ for (const retired of ["read", "lab"]) {
   assert.equal(new URL(page.url()).pathname, "/notes/");
 }
 // The real file/search boundary is covered by Go tests; deterministic notes exercise the reader UI.
+const noteTitle =
+  "long_unbroken_notebook_title_for_mobile_reading_regression_2026";
 await page.route("**/portal-api/notes*", (r) => {
   const u = new URL(r.request().url());
   if (u.searchParams.has("path"))
     return r.fulfill({
       json: {
-        path: "研究/岛屿.md",
-        title: "岛屿",
+        path: "研究/" + noteTitle + ".md",
+        title: noteTitle,
         updated: 1700000000,
         content:
           '# 阅读验收\n\n**安静地研究**。\n\n<script>window.XSS=true</script><img src="https://external.invalid/track.png" onerror="window.XSS=true">\n\n[外部链接](https://example.com) [下一篇](next.md) [恶意](javascript:alert(1))',
@@ -116,8 +118,8 @@ await page.route("**/portal-api/notes*", (r) => {
           ? []
           : [
               {
-                path: "研究/岛屿.md",
-                title: "岛屿",
+                path: "研究/" + noteTitle + ".md",
+                title: noteTitle,
                 updated: 1700000000,
                 excerpt: u.searchParams.get("q") ? "安静地研究" : undefined,
               },
@@ -126,7 +128,7 @@ await page.route("**/portal-api/notes*", (r) => {
   });
 });
 await page.reload();
-await page.getByRole("button", { name: "岛屿", exact: true }).click();
+await page.getByRole("button", { name: noteTitle, exact: true }).click();
 await page.getByRole("heading", { name: "阅读验收" }).waitFor();
 assert.equal(
   await page
