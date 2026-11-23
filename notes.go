@@ -11,8 +11,11 @@ import (
 	"unicode/utf8"
 )
 
-const noteLimit = 1 << 20
-const vaultScanLimit = 32 << 20
+const noteLimit = 8 << 20
+const vaultScanLimit = 256 << 20
+
+// Bound simultaneous scans independently of AI jobs on the small host.
+var notesScanSlot = make(chan struct{}, 1)
 
 type noteSummary struct {
 	Path    string `json:"path"`
@@ -89,6 +92,12 @@ func (a *app) notes(w http.ResponseWriter, r *http.Request) {
 		jsonOut(w, 200, map[string]any{"path": p, "title": strings.TrimSuffix(path.Base(p), path.Ext(p)), "content": string(b), "updated": info.ModTime().Unix()})
 		return
 	}
+	select {
+	case notesScanSlot <- struct{}{}:
+		defer func() { <-notesScanSlot }()
+	case <-r.Context().Done():
+		return
+	}
 	query := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 	if len(query) > 512 {
 		fail(w, 400, "搜索词过长")
@@ -120,6 +129,15 @@ func (a *app) notes(w http.ResponseWriter, r *http.Request) {
 			return nil
 		}
 		if d.IsDir() || d.Type()&os.ModeSymlink != 0 || !visibleNotePath(p) {
+			return nil
+		}
+		if query == "" {
+			info, err := root.Lstat(p)
+			if err != nil || !info.Mode().IsRegular() || info.Size() > noteLimit {
+				skipped++
+				return nil
+			}
+			notes = append(notes, noteSummary{Path: p, Title: strings.TrimSuffix(d.Name(), path.Ext(p)), Updated: info.ModTime().Unix()})
 			return nil
 		}
 		b, info, err := readNote(root, p)

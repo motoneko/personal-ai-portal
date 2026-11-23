@@ -18,6 +18,7 @@ jobs:
           go-version-file: go.mod
       - run: npm ci
       - run: npm run build
+      - run: node --test deploy/obsidian/guard.test.cjs
       - run: go test ./...
       - run: python3 -m unittest discover -s deploy/security -p "test_*.py"
       - run: go build -o /tmp/portal .
@@ -32,3 +33,17 @@ jobs:
           npm run test:ui
           npm run test:drawing
           PORTAL_DB=/tmp/portal-test.db node tests/recovery.mjs
+
+  obsidian-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t portal-obsidian:ci deploy/obsidian
+      - name: Official client and fail-closed startup
+        run: |
+          docker run --rm --entrypoint ob portal-obsidian:ci --version
+          if docker run --rm --read-only portal-obsidian:ci; then
+            echo "Unconfigured sync must not start"
+            exit 1
+          fi
