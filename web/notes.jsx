@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Button, Card, Input, Tag } from "animal-island-ui";
 import { BookOpenIcon, RefreshIcon, LeafIcon } from "naive-icons";
 import { renderNote } from "./note-markdown.js";
+import NoteListening from "./note-listening.jsx";
 import ReaderSettings, {
   useReaderSettings,
   readerStyle,
@@ -230,6 +231,7 @@ export default function Notes({ api }) {
         </div>
         <Tag color="app-green">只读空间</Tag>
       </div>
+      <NoteListening api={api} note={note} />
       {error ? (
         <Card>
           <p role="alert">{error}</p>

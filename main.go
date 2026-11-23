@@ -28,10 +28,11 @@ import (
 	"time"
 )
 
-//go:embed web/index.html web/drawing.html web/style.css web/dist/*
+//go:embed web/portal-sw.js web/index.html web/drawing.html web/style.css web/dist/*
 var files embed.FS
 
 type app struct {
+	listening                                       *listener
 	securityLog                                     *log.Logger
 	trustedProxies                                  []netip.Prefix
 	db                                              *sql.DB
@@ -108,6 +109,9 @@ func main() {
 	salt := token()
 	a := &app{db: db, origin: env("PORTAL_ORIGIN", "http://localhost:8090"), upstream: strings.TrimRight(env("UPSTREAM_URL", "http://localhost:8080"), "/"), quota: strings.TrimRight(env("QUOTA_URL", "http://localhost:18081"), "/"), key: os.Getenv("PORTAL_API_KEY"), model: env("PORTAL_MODEL", "gpt-6.1-sol"), imageModel: env("PORTAL_IMAGE_MODEL", "gpt-image-1"), salt: salt, password: passwordHash(password, salt), secure: env("PORTAL_SECURE_COOKIE", "true") != "false", client: &http.Client{Timeout: 180 * time.Second}, slots: make(chan struct{}, 2), attempts: map[string]attempt{}}
 	if err := a.configureSecurity(); err != nil {
+		log.Fatal(err)
+	}
+	if err := a.initListening(); err != nil {
 		log.Fatal(err)
 	}
 	srv := &http.Server{Addr: env("PORTAL_LISTEN", ":8090"), Handler: a, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 200 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
@@ -198,6 +202,8 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.ServeFile(w, r, filepath.Join(filepath.Dir(env("PORTAL_DB", "portal.db")), "images", id+".png"))
+	case p == "/portal-api/listen" || strings.HasPrefix(p, "/portal-api/listen/"):
+		a.listen(w, r)
 	case p == "/portal-api/notes":
 		a.notes(w, r)
 	case p == "/portal-api/models" && r.Method == "GET":
@@ -223,6 +229,9 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 	file := ""
 	typ := "text/html; charset=utf-8"
 	switch p {
+	case "/portal-sw.js":
+		file = "web/portal-sw.js"
+		typ = "text/javascript; charset=utf-8"
 	case "/read", "/read/", "/lab", "/lab/":
 		http.Redirect(w, r, "/notes/", http.StatusSeeOther)
 		return
@@ -234,7 +243,7 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		w.Header().Set("Content-Security-Policy", strings.ReplaceAll(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'", "frame-ancestors 'self'"))
 		file = "web/drawing.html"
-	case "/portal-login/recover/", "/", "/draw/", "/chat/", "/tools/", "/notes/", "/status/", "/quota/", "/portal-login/":
+	case "/portal-login/recover/", "/", "/draw/", "/chat/", "/tools/", "/notes/", "/status/", "/quota/", "/ios/", "/portal-login/":
 		file = "web/index.html"
 	case "/portal-assets/style.css":
 		file = "web/style.css"
@@ -264,7 +273,7 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		for _, v := range []string{"draw", "chat", "tools", "notes", "status", "quota", "portal-login"} {
+		for _, v := range []string{"draw", "chat", "tools", "notes", "status", "quota", "ios", "portal-login"} {
 			if p == "/"+v {
 				http.Redirect(w, r, p+"/", 308)
 				return

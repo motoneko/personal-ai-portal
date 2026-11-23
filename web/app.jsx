@@ -46,6 +46,7 @@ import "./style.css";
 import QRCode from "qrcode";
 import { diffLines } from "diff";
 import Notes from "./notes.jsx";
+import IOSInstall from "./ios.jsx";
 
 const modules = [
   {
@@ -338,6 +339,8 @@ function App() {
             <Login />
           ) : pageID === "home" ? (
             <Home session={session} />
+          ) : pageID === "ios" ? (
+            <IOSInstall />
           ) : pageID === "draw" ? (
             <iframe
               className="drawing-frame"
@@ -360,6 +363,9 @@ function App() {
         </main>
         <Divider type="ocean-wave" />
         <div className="footer-links">
+          <a href="/ios/">
+            <DownloadIcon size={17} /> 安装到手机
+          </a>
           <a href="/admin/dashboard">
             <SettingsIcon size={17} /> Sub2API 管理后台
           </a>
@@ -1451,3 +1457,9 @@ function Quota() {
   );
 }
 createRoot(document.getElementById("app")).render(<App />);
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () =>
+    navigator.serviceWorker.register("/portal-sw.js").catch(() => {}),
+  );
+}

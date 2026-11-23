@@ -44,6 +44,44 @@ assert.ok(
     .locator(".island-shell")
     .evaluate((el) => el.getBoundingClientRect().width)) <= 1160,
 );
+await page.getByRole("link", { name: "安装到手机", exact: true }).click();
+await page.getByRole("heading", { name: "把栖站放到主屏幕" }).waitFor();
+assert.equal(
+  await page.getByRole("button", { name: "通过 TestFlight 安装" }).count(),
+  0,
+);
+assert.ok(await page.getByText("在 iPhone 上安装", { exact: true }).count());
+const manifest = await page.evaluate(
+  async () => await (await fetch("/portal-assets/manifest.webmanifest")).json(),
+);
+assert.equal(manifest.display, "standalone");
+assert.equal(manifest.start_url, "/");
+assert.ok(manifest.icons.some((icon) => icon.sizes === "192x192"));
+assert.ok(manifest.icons.some((icon) => icon.sizes === "512x512"));
+await page.evaluate(() => navigator.serviceWorker.ready);
+await page.reload();
+await page.getByRole("heading", { name: "把栖站放到主屏幕" }).waitFor();
+assert.equal(
+  await page.evaluate(() => !!navigator.serviceWorker.controller),
+  true,
+);
+assert.deepEqual(await page.evaluate(() => caches.keys()), []);
+await context.setOffline(true);
+await page.goto(base + "/notes/");
+await page.getByRole("heading", { name: "小岛正在等待网络" }).waitFor();
+await context.setOffline(false);
+await page.goto(base + "/ios/");
+await page.getByRole("heading", { name: "把栖站放到主屏幕" }).waitFor();
+await page.setViewportSize({ width: 390, height: 844 });
+assert.equal(
+  await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+  false,
+);
+await page.screenshot({
+  path: "test-results/ios-install-mobile.png",
+  fullPage: true,
+});
+await page.setViewportSize({ width: 1440, height: 1100 });
 await page.goto(base + "/tools/");
 assert.equal(
   await page
