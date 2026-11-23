@@ -1,0 +1,32 @@
+# Opt in only after private account/vault setup. Merge with compose.yml.
+services:
+  portal:
+    environment:
+      PORTAL_NOTES_DIR: /notes
+    volumes:
+      - obsidian-vault:/notes:ro
+  obsidian-sync:
+    build: ./deploy/obsidian
+    image: personal-ai-portal-obsidian:local
+    container_name: personal-ai-portal-obsidian
+    restart: unless-stopped
+    volumes:
+      - obsidian-config:/config
+      - obsidian-vault:/vault
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,nosuid,noexec
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 192m
+    memswap_limit: 256m
+    cpus: 0.25
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: "2m"
+        max-file: "2"
+volumes:
+  obsidian-config:
+  obsidian-vault:
