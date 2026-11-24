@@ -4,7 +4,7 @@ import json
 import os
 import unittest
 from unittest.mock import patch
-from qwen import synthesize
+from qwen import synthesize, endpoint
 
 SETTINGS = dict(voice='Neil', mode='server_commit', language_type='Auto', response_format='pcm', sample_rate=24000)
 
@@ -49,11 +49,18 @@ class SpeechTests(unittest.TestCase):
         data = events(); data[1] = dict(type='session.updated', session={**SETTINGS, 'voice': 'Cherry'}); cases.append(data)
         data = events(); data[2]['delta'] = 'bad-base64!'; cases.append(data)
         cases += [events()[:-1], events()[:2] + [dict(type='session.finished')],
-                  [dict(type='error', error={'message': 'private-test-key transcript'})]]
+                  [dict(type='error', error={'message': 'private-test-key transcript'})],
+                  [dict(code='AccessDenied.Unpurchased', message='private-test-key')]]
         for data in cases:
             with self.subTest(data=data):
                 with self.assertRaisesRegex(ValueError, '^speech synthesis unavailable$'):
                     self.run_speech(data)
+
+    def test_workspace_endpoint_is_official_and_region_bound(self):
+        self.assertEqual(endpoint('beijing', 'ws-example'), 'wss://ws-example.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime')
+        self.assertEqual(endpoint('singapore', 'ws-example'), 'wss://ws-example.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/realtime')
+        for workspace in ['ws-x.evil.example', 'ws-x/path', 'ws-x@evil', 'https://evil']:
+            with self.assertRaises(ValueError): endpoint('beijing', workspace)
 
     def test_audio_bound(self):
         with patch('qwen.MAX_PCM', 100):

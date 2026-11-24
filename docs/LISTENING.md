@@ -43,6 +43,8 @@ CI 验证 Go 权限/CSRF/路径/源版本/缓存/Range/失败重试/取消；浏
 ```dotenv
 DASHSCOPE_API_KEY=你的百炼密钥
 DASHSCOPE_REGION=beijing
+# 新版业务空间密钥需要填写对应的 workspace ID：
+DASHSCOPE_WORKSPACE=ws-yourworkspace
 ```
 
 地域可选 `beijing` / `singapore`，必须与密钥对应。不要将文件、密钥或私密讲稿提交到 GitHub。通过 `python3 deploy/tts/configure.py` 在服务器终端隐藏输入密钥；此命令只保存配置，不重启生产。

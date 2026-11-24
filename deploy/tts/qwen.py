@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import re
 import time
 import uuid
 
@@ -9,6 +10,17 @@ ENDPOINTS = {
     'beijing': 'wss://dashscope.aliyuncs.com/api-ws/v1/realtime',
     'singapore': 'wss://dashscope-intl.aliyuncs.com/api-ws/v1/realtime',
 }
+def endpoint(region, workspace=''):
+    if region not in ENDPOINTS:
+        raise ValueError('invalid speech region')
+    if not workspace:
+        return ENDPOINTS[region]
+    if not re.fullmatch(r'ws-[a-z0-9]{1,64}', workspace):
+        raise ValueError('invalid speech workspace')
+    location = 'cn-beijing' if region == 'beijing' else 'ap-southeast-1'
+    return f'wss://{workspace}.{location}.maas.aliyuncs.com/api-ws/v1/realtime'
+
+
 MODEL = 'qwen3-tts-flash-realtime'
 MAX_PCM = 48_000 * 900
 
@@ -20,11 +32,12 @@ def synthesize(text, output, connect=None):
     region = os.environ.get('DASHSCOPE_REGION', '')
     if not key or region not in ENDPOINTS:
         raise ValueError('speech credentials or region missing')
+    url = endpoint(region, os.environ.get('DASHSCOPE_WORKSPACE', '').strip())
     if connect is None:
         from websockets.sync.client import connect
     # Never retry automatically: a failed request may already be billable.
     try:
-        with connect(ENDPOINTS[region] + '?model=' + MODEL,
+        with connect(url + '?model=' + MODEL,
                      additional_headers={'Authorization': 'Bearer ' + key},
                      open_timeout=20, close_timeout=5, max_size=2**20,
                      max_queue=4, proxy=None) as ws:
@@ -42,7 +55,7 @@ def stream(text, output, ws):
         if remaining <= 0:
             raise ValueError('speech deadline exceeded')
         event = json.loads(ws.recv(timeout=min(90, remaining)))
-        if not isinstance(event, dict) or event.get('type') == 'error':
+        if not isinstance(event, dict) or event.get('type') == 'error' or 'code' in event:
             raise ValueError('speech provider error')
         return event
 
