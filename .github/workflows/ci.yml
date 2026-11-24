@@ -57,6 +57,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t portal-voice:ci deploy/tts
-      - name: Offline Chinese speech within production resource limits
+      - name: Cloud speech protocol and MP3 encoding within production resource limits
         run: |
           docker run --rm --network none --memory 384m --memory-swap 512m --cpus 0.5 --pids-limit 64 --read-only --tmpfs /tmp:size=96m,nosuid,noexec -v "$PWD/deploy/tts/smoke.py:/app/smoke.py:ro" --entrypoint python portal-voice:ci /app/smoke.py

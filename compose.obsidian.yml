@@ -20,7 +20,8 @@ services:
     memswap_limit: 512m
     cpus: 0.5
     pids_limit: 64
-    networks: [voice]
+    networks: [voice, speech-egress]
+    env_file: .env.voice
     logging:
       driver: json-file
       options:
@@ -55,3 +56,5 @@ volumes:
 networks:
   voice:
     internal: true
+
+  speech-egress: {}

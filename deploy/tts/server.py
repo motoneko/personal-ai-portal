@@ -1,4 +1,4 @@
-"""Private Piper sidecar: one job, no persistence, no request-content logging."""
+"""Private Neil sidecar: one job, no persistence, no request-content logging."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
@@ -15,11 +15,11 @@ import threading
 slot = threading.BoundedSemaphore(1)
 
 def render(text, folder):
-    stage = [sys.executable, '/app/synthesize.py']
-    phonemes = subprocess.run(stage + ['phonemes'], input=json.dumps({'text': text}).encode(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=360, check=True).stdout
-    wav, mp3 = folder / 'audio.wav', folder / 'audio.mp3'
-    subprocess.run(stage + ['speak', str(wav)], input=phonemes, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600, check=True)
-    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(wav), '-codec:a', 'libmp3lame', '-b:a', '64k', '-threads', '1', str(mp3)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60, check=True)
+    from qwen import synthesize
+    pcm, mp3 = folder / 'audio.pcm', folder / 'audio.mp3'
+    with pcm.open('wb') as output:
+        synthesize(text, output)
+    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-f', 's16le', '-ar', '24000', '-ac', '1', '-i', str(pcm), '-codec:a', 'libmp3lame', '-b:a', '64k', '-threads', '1', str(mp3)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60, check=True)
     if not 1000 <= mp3.stat().st_size <= 12 * 1024 * 1024:
         raise ValueError('invalid audio size')
     return mp3.read_bytes()
@@ -73,7 +73,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError('synthesis failed')
                     data = (folder / 'result.mp3').read_bytes()
                 finally:
-                    # Includes phonemizer, voice inference and ffmpeg children.
+                    # Includes cloud connection and ffmpeg children.
                     try:
                         os.killpg(process.pid, signal.SIGKILL)
                     except ProcessLookupError:
