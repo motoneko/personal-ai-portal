@@ -265,8 +265,8 @@ export default function NoteListening({ api, note }) {
                 <p role="status">语音或 AI 服务暂未配置。</p>
               )}
               <p className="muted">
-                首次生成会使用你的 Sub2API
-                额度，可能需要几分钟。任务在服务器继续执行，可稍后回来；重复生成同一章节会复用结果。
+                讲稿使用你的 Sub2API 额度；新语音由 MiniMax 播报男声合成，单独计费。
+                生成可能需要几分钟，任务在服务器继续执行，可稍后回来；重复生成同一章节会复用结果。
               </p>
             </>
           ) : (
