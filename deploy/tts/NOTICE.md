@@ -1,9 +1,9 @@
 # Cloud speech adapter
 
-Speech is supplied by Alibaba Cloud Model Studio, using Qwen3-TTS-Flash-Realtime,
-voice Neil. The service requires a separate regional API key and is metered.
-No voice model weights are distributed with this image.
+Speech is supplied by MiniMax using speech-2.8-hd and the system voice
+Chinese (Mandarin)_Male_Announcer. The metered service requires a separate
+ordinary platform API key. No voice model weights are distributed.
 
-Runtime dependencies: Python (PSF license), websockets (BSD-3-Clause), Debian
-FFmpeg (see the Debian package copyright files for enabled codecs and licenses).
-The adapter converts provider PCM into MP3 using FFmpeg/libmp3lame.
+Runtime dependencies: Python (PSF license), Debian FFmpeg (see package copyright
+files for enabled codecs and licenses). FFmpeg validates and transcodes provider
+MP3 audio to the portal's stored MP3 format.

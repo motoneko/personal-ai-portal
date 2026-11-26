@@ -15,16 +15,16 @@
 
 按段落/标题分段，保持 fenced code 和独立 display math 连续，不截掉原文。特别长的单块（超过七万字节）明确禁用，请先拆分笔记。AI 提示词要求解释变量、维度、代码过程和小例子，缺失上下文必须注明。每章是讲解而非逐字朗读；可能有遗漏或错误，原文与讲稿可对照核验。不要把生成内容当作已验证结论。
 
-语音使用阿里云百炼 `qwen3-tts-flash-realtime` 的阿闻 `Neil`，以 `Auto` 语言模式朗读中英文混合讲稿。常见英文术语、缩写和变量保留原文，不转成中文名称或中文谐音。新缓存版本会重新生成讲稿与音频，已有录音保留。
+语音使用 MiniMax `speech-2.8-hd` 的播报男声 `Chinese (Mandarin)_Male_Announcer`，以 `auto` 语言模式朗读中英文混合讲稿。常见英文术语、缩写和变量保留原文，不转成中文名称或中文谐音。新缓存版本会重新生成讲稿与音频，已有录音保留。
 
 ## 实现与隐私
 
 - 单域名：安装 `/ios/`，受登录保护的任务 `/portal-api/listen`，音频 `/portal-api/listen/audio/{id}`，现有 `/v1` 不变。
 - 真实 MP3、HTTP Range、HTML audio、Media Session；支持时设置 Audio Session playback。没有依赖浏览器 speechSynthesis 的后台朗读。
 - Service worker 只做联网导航和离线提示，不缓存页面、API、笔记或音频。无自动刷新、无 `skipWaiting`；下一次打开取得新版本。离线不能读笔记/听音频。
-- Sub2API 只负责讲稿（`store:false`），语音侧车将讲稿发送到所选地域的阿里云百炼（单独计费），不发送 Sub2API 密钥。服务器读取同步的只读笔记副本；所有写入都在原 portal-data 卷的 `lessons` 子目录与数据库。
-- 模型构建时从固定版本下载；运行时语音容器只有私有内部网络，无宿主端口，不挂笔记、账号或 Sub2API 密钥。见 [语音组件来源](../deploy/tts/NOTICE.md)。
-- 单生成任务；读音与音频模型在不同子进程依次运行，退出即释放内存。读音分析每段最多三十字符、推理 batch 为一；语音阶段再按完整拼音音节限制为每段二十八音节，防止长句和数字展开使峰值超过内存限制。TTS 容器限制 384 MiB RAM、512 MiB RAM+swap、0.5 CPU、64 PID。缓存单文件上限十二 MiB，讲稿最多三千五百字，任务超时二十分钟。取消/断开语音请求终止整个子进程组。重启将未完成任务标为失败，允许手动重试。
+- Sub2API 只负责讲稿（`store:false`），语音侧车将讲稿发送到MiniMax 官方语音接口（单独计费），不发送 Sub2API 密钥。服务器读取同步的只读笔记副本；所有写入都在原 portal-data 卷的 `lessons` 子目录与数据库。
+- 语音侧车通过独立出网网络调用固定的 MiniMax HTTPS 地址，无宿主端口，不挂笔记、Obsidian 账号或 Sub2API 密钥。不再下载或加载本地语音模型。见 [语音组件来源](../deploy/tts/NOTICE.md)。
+- 单生成任务；云端返回的 MP3 经 FFmpeg 解码校验并压缩为 64 kbps MP3。TTS 容器限制 384 MiB RAM、512 MiB RAM+swap、0.5 CPU、64 PID。缓存单文件上限十二 MiB，讲稿最多三千五百字，任务超时二十分钟。取消/断开语音请求终止整个子进程组。重启将未完成任务标为失败，允许手动重试。
 - 生成失败不会在客户端或日志输出上游密钥、请求正文、讲稿或同步配置。
 
 ## 部署与回滚
@@ -33,22 +33,21 @@
 
 首次发布前备份代码、HAProxy、portal-data，保留原 Portal 镜像。回滚恢复旧代码/镜像/代理后，以两个 compose 文件重启，并单独停止本次新增的 voice 服务，保留所有卷。新增 lessons 表不影响旧程序；不要为了回滚删除用户记录或笔记卷。
 
-CI 验证 Go 权限/CSRF/路径/源版本/缓存/Range/失败重试/取消；浏览器验证真实音频事件、进度/倍速、切笔记和阅读模式、手机布局；语音容器在禁网和生产资源上限下使用模拟 WebSocket 响应验证 Neil 参数、英文保留和真实 MP3 编码；CI 不使用付费密钥，真实音色需部署前另行验证。iPhone 真机后台测试单独进行。
+CI 验证 Go 权限/CSRF/路径/源版本/缓存/Range/失败重试/取消；浏览器验证真实音频事件、进度/倍速、切笔记和阅读模式、手机布局；语音容器在禁网和生产资源上限下使用模拟 HTTP 响应验证 MiniMax 参数、英文保留、完整音频校验和真实 MP3 编码；CI 不使用付费密钥，真实音色需部署前另行验证。iPhone 真机后台测试单独进行。
 
 
-## Neil 私密配置
+## MiniMax 私密配置
 
-在服务器项目目录创建权限 `600` 的 `.env.voice`（已被 gitignore 忽略），仅挂给语音侧车：
+在服务器项目目录创建权限 `600` 的 `.env.voice`（已被 gitignore 和 dockerignore 忽略），仅交给语音侧车：
 
 ```dotenv
-DASHSCOPE_API_KEY=你的百炼密钥
-DASHSCOPE_REGION=beijing
-# 新版业务空间密钥需要填写对应的 workspace ID：
-DASHSCOPE_WORKSPACE=ws-yourworkspace
+MINIMAX_API_KEY=你的普通开放平台密钥
 ```
 
-地域可选 `beijing` / `singapore`，必须与密钥对应。不要将文件、密钥或私密讲稿提交到 GitHub。通过 `python3 deploy/tts/configure.py` 在服务器终端隐藏输入密钥；此命令只保存配置，不重启生产。
+通过 `python3 deploy/tts/configure.py` 在服务器终端隐藏输入密钥；此命令只保存配置，不重启生产。不要提交密钥、私密讲稿或配置文件到 GitHub。
 
-语音侧车有单独出网网络，仍不发布主机端口。端点固定为官方 HTTPS WebSocket 地址，密钥仅作为 Authorization 发送；响应体、密钥和讲稿不写日志。最多一任务，900 秒云端超时、15 分钟 PCM 上限、12 MiB MP3 上限，失败不自动重试以免重复计费。取消会关闭云端连接；已发生的调用仍可能计费。配置就绪后，先用不含私人信息的中英文短句验证声音，再通过两个 compose 文件发布。旧镜像应保留以便回滚。
+固定接口 `https://api.minimax.cn/v1/t2a_v2`，模型 `speech-2.8-hd`，音色 `Chinese (Mandarin)_Male_Announcer`。不使用发音替换字典，不将英文字母转成中文谐音。密钥只用于语音侧车的 Authorization，不传到浏览器或 Sub2API。禁止跟随重定向，云端读取超时 900 秒，子进程有整体截止时间，响应/音频均有体积上限。不自动重试，以免重复计费；用户取消不代表供应商退款。
 
-协议参考：https://help.aliyun.com/en/model-studio/qwen-tts-realtime-client-events
+先用公开中英文短句验证，再发布并验证真实章节。需要回滚时，同时恢复旧代码、Portal 镜像、语音镜像和 `.env.voice`，使用两个 compose 文件启动；保留所有数据卷和已有录音。
+
+协议参考：https://platform.minimax.cn/docs/api-reference/speech-t2a-http

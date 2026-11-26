@@ -1,40 +1,30 @@
-"""Offline transport fixture -> real ffmpeg MP3 under production resource caps."""
-import base64
+"""Offline provider fixture with real MP3 decode/re-encode under resource caps."""
+import io
 import json
-import math
 import os
 from pathlib import Path
-import struct
 import subprocess
 import tempfile
 from unittest.mock import patch
-import qwen
 import server
 
-pcm = b''.join(struct.pack('<h', int(2000 * math.sin(i * 2 * math.pi * 440 / 24000))) for i in range(24000 * 12))
-class Socket:
-    def __enter__(self): return self
-    def __exit__(self, *args): pass
-    def send(self, data):
-        event = json.loads(data)
-        if event['type'] == 'session.update': self.settings = event['session']
-        if event['type'] == 'input_text_buffer.append': assert 'attention' in event['text']
-    def recv(self, **kwargs): return next(self.events)
-    def __init__(self):
-        def events():
-            yield json.dumps({'type': 'session.created'})
-            yield json.dumps({'type': 'session.updated', 'session': self.settings})
-            yield json.dumps({'type': 'response.audio.delta', 'delta': base64.b64encode(pcm).decode()})
-            yield json.dumps({'type': 'response.done', 'response': {'status': 'completed'}})
-            yield json.dumps({'type': 'session.finished'})
-        self.events = events()
-
-os.environ.update(DASHSCOPE_API_KEY='fixture-only', DASHSCOPE_REGION='singapore')
+os.environ['MINIMAX_API_KEY'] = 'fixture-only'
 with tempfile.TemporaryDirectory() as directory:
     folder = Path(directory)
-    with patch('websockets.sync.client.connect', lambda *args, **kwargs: Socket()):
+    source = folder / 'fixture.mp3'
+    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=12', '-ar', '32000', '-ac', '1', '-codec:a', 'libmp3lame', '-b:a', '128k', str(source)], check=True)
+    audio = source.read_bytes()
+    class Response(io.BytesIO): status = 200
+    class Opener:
+        def open(self, request, **kwargs):
+            data = json.loads(request.data)
+            assert data['text'] == 'GPU attention 与 KV cache。'
+            assert data['model'] == 'speech-2.8-hd'
+            assert data['voice_setting']['voice_id'] == 'Chinese (Mandarin)_Male_Announcer'
+            return Response(json.dumps({'base_resp': {'status_code': 0}, 'data': {'status': 2, 'audio': audio.hex()}, 'extra_info': {'audio_format': 'mp3', 'audio_size': len(audio)}}).encode())
+    with patch('minimax.urllib.request.build_opener', return_value=Opener()):
         data = server.render('GPU attention 与 KV cache。', folder)
     assert len(data) > 1000
-    result = subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', str(folder / 'audio.mp3')])
-    assert float(result) >= 12
-    print('Neil protocol fixture, English preservation and real MP3 encoding passed')
+    duration = subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', str(folder / 'audio.mp3')])
+    assert float(duration) >= 12
+    print('MiniMax protocol, English preservation and real MP3 validation passed')

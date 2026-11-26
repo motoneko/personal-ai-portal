@@ -1,4 +1,4 @@
-"""Private Neil sidecar: one job, no persistence, no request-content logging."""
+"""Private MiniMax sidecar: one job, no persistence, no request-content logging."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
@@ -15,11 +15,11 @@ import threading
 slot = threading.BoundedSemaphore(1)
 
 def render(text, folder):
-    from qwen import synthesize
-    pcm, mp3 = folder / 'audio.pcm', folder / 'audio.mp3'
-    with pcm.open('wb') as output:
+    from minimax import synthesize
+    source, mp3 = folder / 'source.mp3', folder / 'audio.mp3'
+    with source.open('wb') as output:
         synthesize(text, output)
-    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-f', 's16le', '-ar', '24000', '-ac', '1', '-i', str(pcm), '-codec:a', 'libmp3lame', '-b:a', '64k', '-threads', '1', str(mp3)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60, check=True)
+    subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(source), '-codec:a', 'libmp3lame', '-b:a', '64k', '-threads', '1', str(mp3)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60, check=True)
     if not 1000 <= mp3.stat().st_size <= 12 * 1024 * 1024:
         raise ValueError('invalid audio size')
     return mp3.read_bytes()
