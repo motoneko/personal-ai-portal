@@ -86,6 +86,15 @@ const modules = [
     Icon: ChatIcon,
   },
   {
+    id: "codex",
+    title: "Codex 遥控台",
+    short: "随身工作室",
+    desc: "连接电脑上的 Codex，会话、进度与审批随时掌握。",
+    hint: "本机执行 · 远程协作",
+    color: "app-teal",
+    Icon: SettingsIcon,
+  },
+  {
     id: "tools",
     title: "个人工具箱",
     short: "万能工具铺",
@@ -682,9 +691,11 @@ function Login() {
       await api("login", { method: "POST", body: { password } });
       go(
         pageID === "portal-login"
-          ? new URLSearchParams(location.search).get("next") === "quant"
-            ? "/quant/"
-            : "/"
+          ? new URLSearchParams(location.search).get("next") === "codex"
+            ? "/codex/"
+            : new URLSearchParams(location.search).get("next") === "quant"
+              ? "/quant/"
+              : "/"
           : location.pathname,
       );
     } catch (e) {
