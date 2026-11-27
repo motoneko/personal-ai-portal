@@ -307,7 +307,11 @@ function App() {
               }
               onClick={async () => {
                 if (session.authenticated) {
-                  await api("logout", { method: "POST", body: {} });
+                  await api("logout", {
+                    method: "POST",
+                    body: {},
+                    keepalive: true,
+                  });
                   setSession({ ...session, authenticated: false });
                   go("/");
                 } else go("/portal-login/");

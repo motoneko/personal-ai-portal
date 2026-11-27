@@ -479,7 +479,25 @@ assert.equal(
   false,
 );
 await page.screenshot({ path: "test-results/home-mobile.png", fullPage: true });
+// Logout posts asynchronously and then navigates home. Wait for both before
+// starting another navigation; otherwise that navigation cancels the POST or
+// races the application's own redirect.
+const logoutResponse = page.waitForResponse(
+  (r) =>
+    r.url() === base + "/portal-api/logout" && r.request().method() === "POST",
+);
+const logoutNavigation = page.waitForNavigation({
+  url: base + "/",
+  waitUntil: "domcontentloaded",
+});
 await page.locator("#account").click();
+assert.equal((await logoutResponse).status(), 200);
+await logoutNavigation;
+assert.equal(
+  (await (await context.request.get(base + "/portal-api/session")).json())
+    .authenticated,
+  false,
+);
 await page.goto(base + "/quota/");
 await page.locator("#password").waitFor();
 assert.deepEqual(errors, []);
