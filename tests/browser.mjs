@@ -24,6 +24,7 @@ await page.screenshot({
 for (const path of [
   "draw",
   "quant",
+  "codex",
   "notes",
   "chat",
   "tools",
