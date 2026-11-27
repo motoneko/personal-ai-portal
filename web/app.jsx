@@ -50,15 +50,6 @@ import IOSInstall from "./ios.jsx";
 
 const modules = [
   {
-    id: "codex",
-    title: "Codex 遥控台",
-    short: "随身工作室",
-    desc: "连接电脑上的 Codex，会话、进度与审批随时掌握。",
-    hint: "本机执行 · 远程协作",
-    color: "app-teal",
-    Icon: SettingsIcon,
-  },
-  {
     id: "quant",
     title: "量化工作台",
     short: "量化研究室",
@@ -93,6 +84,15 @@ const modules = [
     hint: "多模型对话 · 历史记录",
     color: "app-teal",
     Icon: ChatIcon,
+  },
+  {
+    id: "codex",
+    title: "Codex 遥控台",
+    short: "随身工作室",
+    desc: "连接电脑上的 Codex，会话、进度与审批随时掌握。",
+    hint: "本机执行 · 远程协作",
+    color: "app-teal",
+    Icon: SettingsIcon,
   },
   {
     id: "tools",
