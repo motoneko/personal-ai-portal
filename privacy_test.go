@@ -12,18 +12,18 @@ import (
 func TestAnonymousSiteDoesNotDiscloseModules(t *testing.T) {
 	a := testApp(t)
 	t.Setenv("PORTAL_PRIVATE_UPSTREAM_UI", "true")
-	for _, p := range []string{"/", "/tools/", "/notes/", "/codex/", "/quant/", "/draw/editor", "/admin/dashboard", "/login", "/unknown-page"} {
+	for _, p := range []string{"/", "/tools/", "/notes/", "/codex/", "/quant/", "/draw/editor", "/draw/workspace", "/admin/dashboard", "/login", "/unknown-page"} {
 		w := request(a, "GET", p, "", nil, "")
 		if w.Code != 200 || !strings.Contains(w.Body.String(), "/portal-assets/access.js") {
 			t.Fatalf("generic login absent: %s %d", p, w.Code)
 		}
-		for _, private := range []string{"/portal-assets/app.js", "Codex", "Obsidian", "量化", "额度", "Drawnix", "AI Space"} {
+		for _, private := range []string{"/portal-assets/app.js", "Codex", "Obsidian", "量化", "额度", "Drawnix", "协作白板", "AI Space"} {
 			if strings.Contains(w.Body.String(), private) {
 				t.Fatalf("anonymous HTML exposed %s", private)
 			}
 		}
 	}
-	for _, p := range []string{"/portal-assets/app.js", "/portal-assets/app.css", "/portal-assets/drawing.js", "/codex/assets/app.js", "/portal-api/navigation", "/api/v1/settings/public", "/assets/app.js"} {
+	for _, p := range []string{"/portal-assets/app.js", "/portal-assets/app.css", "/portal-assets/drawing.js", "/board-assets/board.js", "/codex/assets/app.js", "/portal-api/navigation", "/api/v1/settings/public", "/assets/app.js"} {
 		if w := request(a, "GET", p, "", nil, ""); w.Code != 401 {
 			t.Fatalf("private resource exposed: %s %d", p, w.Code)
 		}

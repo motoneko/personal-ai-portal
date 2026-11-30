@@ -10,7 +10,7 @@ try {
   const context = await browser.newContext(),
     page = await context.newPage();
   const privateWords =
-    /Codex|Obsidian|量化|Drawnix|额度|AI 聊天|服务状态|访问与安全|工具箱/;
+    /Codex|Obsidian|量化|Drawnix|协作白板|额度|AI 聊天|服务状态|访问与安全|工具箱/;
   for (const path of [
     "/",
     "/codex/",
@@ -18,6 +18,7 @@ try {
     "/notes/",
     "/tools/",
     "/draw/editor",
+    "/draw/workspace",
     "/quota/",
     "/status/",
     "/security/",
@@ -33,6 +34,7 @@ try {
     "/portal-assets/app.js",
     "/portal-assets/app.css",
     "/portal-assets/drawing.js",
+    "/board-assets/board.js",
     "/codex/assets/app.js",
     "/portal-api/navigation",
     "/portal-api/models",

@@ -37,9 +37,32 @@ jobs:
           npm run test:markdown
           npm run test:listening
           npm run test:drawing
+          npm run test:boards
           node tests/security.mjs
           node tests/quota.mjs
           PORTAL_DB=/tmp/portal-test.db node tests/recovery.mjs
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: portal-browser-screenshots
+          path: test-results/
+
+  portal-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t personal-ai-portal:ci .
+      - name: Portal startup within production memory limit
+        run: |
+          docker run -d --name portal-test --network none --memory 160m --cpus 0.75 --pids-limit 64 --read-only --tmpfs /data:uid=10001,gid=10001 -e PORTAL_DB=/data/test.db -e PORTAL_PASSWORD=ci-only-password-not-for-production -e PORTAL_ORIGIN=https://portal.test personal-ai-portal:ci
+          for i in $(seq 1 30); do
+            if docker exec portal-test /usr/local/bin/portal healthcheck; then exit 0; fi
+            sleep 1
+          done
+          docker logs portal-test
+          exit 1
 
   obsidian-container:
     runs-on: ubuntu-latest
