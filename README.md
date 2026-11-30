@@ -174,3 +174,14 @@ Obsidian 官方同步的只读接入与部署见 [方案](docs/OBSIDIAN.md)。�
 地图使用 Leaflet（BSD-2-Clause）、world-atlas / Natural Earth（ISC / 公有领域）与 topojson-client（ISC）；底图随前端打包，不调用外部瓦片服务。IP 定位使用本地 DB-IP City Lite（CC BY 4.0，页面附署名链接），每月更新；地点为近似出口位置。数据库保存在 portal 数据卷的 `security/city.mmdb`，不提交仓库。无法定位的 IP 会保留在表格中。访问统计从采集启用后开始，可用的旧认证日志会一次性导入，无法补回未采集的历史访问。
 
 通过 `systemctl status portal-audit.timer portal-geoip.timer` 查看定时器；页面显示最近同步时间，便于发现采集停止。新增文件见 `deploy/security/{observatory_proxy.py,collect-audit.py,update-geoip.py,install-observatory.sh}`。
+
+
+## 额度 Reset 与次数
+
+额度看板 `/quota/` 支持通过 Sub2API `POST /api/v1/admin/openai/accounts/:id/reset-quota` 消耗 OpenAI OAuth 账号的 1 次 Reset credit，执行真实额度重置。每张卡片显示实时查询到的可用 Reset 次数，以及自本功能接入后从栖站成功执行的累计次数；该累计不包含在 ChatGPT 或 Sub2API 后台执行的历史重置。具体恢复窗口以上游返回为准。没有可用次数、查询失败或上次结果待确认时禁用按钮。
+
+在服务器私密 `.env` 配置 `PORTAL_QUOTA_ADMIN_KEY`。使用 Sub2API 的受限管理密钥，只授权 OpenAI OAuth 账户的 `openai.quota.read` 和 `openai.quota.reset`，建议限制为门户所在内网来源。密钥只在服务端使用；门户只返回额度、次数等白名单字段。已有只读额度服务仍用于列出账号，不增加数据库写权限。受限密钥的额度查询不会触发自动消耗 Reset 的任务。
+
+确认弹窗明确提示消耗 1 次，后端执行前重新核实可用次数。SQLite `quota_resets` 保存成功记录、请求编号和执行状态，重复请求不会再次消耗。同账号并发执行会被阻止。用户关闭页面不会中断已开始的操作。网络超时、异常成功响应或服务重启中的未完成操作标为结果待确认，暂停再次 Reset；需核对 Sub2API 的审计记录与实际额度后由维护人员确认，避免盲目重试。失败不计入成功次数，未知结果也不冒充成功。
+
+验证使用模拟上游接口，不消耗生产 Reset credit。生产部署使用 `compose.yml` 与 `compose.obsidian.yml`；替换门户前先停止 `portal-audit.timer` 并等待采集任务结束，健康检查通过后恢复定时器，避免主机采集程序与 SQLite 启停重叠。
