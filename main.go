@@ -37,6 +37,7 @@ type app struct {
 	trustedProxies                                  []netip.Prefix
 	db                                              *sql.DB
 	origin, upstream, quota, key, model, imageModel string
+	quotaAdminKey                                   string
 	password                                        []byte
 	salt                                            string
 	secure                                          bool
@@ -79,7 +80,7 @@ func openDB(path string) (*sql.DB, error) {
 	db.SetMaxOpenConns(1)
 	_, e = db.Exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS login_recovery (id TEXT PRIMARY KEY, ip TEXT NOT NULL, ban_expiry INTEGER NOT NULL, expires INTEGER NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS login_bans (ip TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, updated INTEGER NOT NULL);`)
 	if e == nil {
-		_, e = db.Exec(auditSchema)
+		_, e = db.Exec(auditSchema + quotaSchema)
 		if e == nil {
 			_, e = db.Exec("INSERT OR IGNORE INTO audit_meta VALUES('enabledAt',?)", strconv.FormatInt(time.Now().Unix(), 10))
 		}
@@ -112,8 +113,14 @@ func main() {
 		log.Fatal(e)
 	}
 	defer db.Close()
+	if _, err := db.Exec("UPDATE quota_resets SET status='uncertain' WHERE status='pending'"); err != nil {
+		log.Fatal("quota reset recovery failed")
+	}
 	salt := token()
-	a := &app{db: db, origin: env("PORTAL_ORIGIN", "http://localhost:8090"), upstream: strings.TrimRight(env("UPSTREAM_URL", "http://localhost:8080"), "/"), quota: strings.TrimRight(env("QUOTA_URL", "http://localhost:18081"), "/"), key: os.Getenv("PORTAL_API_KEY"), model: env("PORTAL_MODEL", "gpt-6.1-sol"), imageModel: env("PORTAL_IMAGE_MODEL", "gpt-image-1"), salt: salt, password: passwordHash(password, salt), secure: env("PORTAL_SECURE_COOKIE", "true") != "false", client: &http.Client{Timeout: 180 * time.Second}, slots: make(chan struct{}, 2), attempts: map[string]attempt{}}
+	a := &app{db: db, origin: env("PORTAL_ORIGIN", "http://localhost:8090"), upstream: strings.TrimRight(env("UPSTREAM_URL", "http://localhost:8080"), "/"), quota: strings.TrimRight(env("QUOTA_URL", "http://localhost:18081"), "/"), key: os.Getenv("PORTAL_API_KEY"), quotaAdminKey: os.Getenv("PORTAL_QUOTA_ADMIN_KEY"), model: env("PORTAL_MODEL", "gpt-6.1-sol"), imageModel: env("PORTAL_IMAGE_MODEL", "gpt-image-1"), salt: salt, password: passwordHash(password, salt), secure: env("PORTAL_SECURE_COOKIE", "true") != "false", client: &http.Client{Timeout: 180 * time.Second}, slots: make(chan struct{}, 2), attempts: map[string]attempt{}}
+	if a.quotaAdminKey != "" && !strings.HasPrefix(a.quotaAdminKey, "adm_sc_") {
+		log.Fatal("PORTAL_QUOTA_ADMIN_KEY must be a dedicated scoped admin key")
+	}
 	if err := a.configureSecurity(); err != nil {
 		log.Fatal(err)
 	}
@@ -227,6 +234,8 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.observatory(w, r)
 	case p == "/portal-api/status" && r.Method == "GET":
 		a.status(w, r)
+	case strings.HasPrefix(p, "/portal-api/quota/"):
+		a.quotaAccountAction(w, r)
 	case p == "/portal-api/quota" && r.Method == "GET":
 		a.quotaData(w, r)
 	default:
@@ -647,23 +656,6 @@ func (a *app) records(w http.ResponseWriter, r *http.Request) {
 	default:
 		fail(w, 405, "不支持此方法")
 	}
-}
-func (a *app) quotaData(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
-	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "GET", a.quota+"/api/accounts", nil)
-	resp, e := a.client.Do(req)
-	if e != nil {
-		fail(w, 502, "额度服务暂不可用")
-		return
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		fail(w, 502, "额度服务暂不可用")
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	io.Copy(w, io.LimitReader(resp.Body, 2<<20))
 }
 func (a *app) status(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"time": time.Now().UTC().Format(time.RFC3339)}

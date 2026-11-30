@@ -36,6 +36,7 @@ jobs:
           npm run test:listening
           npm run test:drawing
           node tests/security.mjs
+          node tests/quota.mjs
           PORTAL_DB=/tmp/portal-test.db node tests/recovery.mjs
 
   obsidian-container:

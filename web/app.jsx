@@ -1,4 +1,5 @@
 import Security from "./security";
+import QuotaReset from "./quota-reset";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -1408,12 +1409,14 @@ function QuotaLine({ label, value, reset }) {
 function Quota() {
   const [data, setData] = useState(null),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [refreshVersion, setRefreshVersion] = useState(0);
   async function refresh() {
     setBusy(true);
     setError("");
     try {
       setData(await api("quota"));
+      setRefreshVersion((v) => v + 1);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -1467,6 +1470,24 @@ function Quota() {
                   label="7 天能量"
                   value={a.sevenDayRemaining}
                   reset={a.sevenDayResetAt}
+                />
+                <QuotaReset
+                  account={a}
+                  configured={data.resetConfigured}
+                  refreshVersion={refreshVersion}
+                  api={api}
+                  notify={inform}
+                  onUpdated={(patch) =>
+                    setData(
+                      (current) =>
+                        current && {
+                          ...current,
+                          accounts: current.accounts.map((item) =>
+                            item.id === a.id ? { ...item, ...patch } : item,
+                          ),
+                        },
+                    )
+                  }
                 />
                 <Divider type="hairline" />
                 <small className="muted">
