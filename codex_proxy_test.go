@@ -40,7 +40,7 @@ func TestCodexProxySessionAndDeviceSeparation(t *testing.T) {
 			t.Fatal("unauthorized", p, w.Code)
 		}
 	}
-	if w := request(a, "GET", "/codex/", "", nil, ""); w.Code != 303 {
+	if w := request(a, "GET", "/codex/", "", nil, ""); w.Code != 200 || !strings.Contains(w.Body.String(), "/portal-assets/access.js") {
 		t.Fatal(w.Code)
 	}
 	c := loginCookie(t, a)

@@ -166,7 +166,7 @@ try {
   });
   await p.getByRole("button", { name: "取消", exact: true }).click();
   await p.getByRole("button", { name: "退出登录", exact: true }).click();
-  await p.getByRole("button", { name: "登录小岛", exact: true }).waitFor();
+  await p.getByRole("button", { name: "解锁小岛", exact: true }).waitFor();
   await p.goto(base + "/quota/");
   await p.getByLabel("空间密码").waitFor();
   assert.deepEqual(errors, []);

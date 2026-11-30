@@ -58,6 +58,8 @@ docker compose up -d --build
 
 ### HAProxy 集成
 
+启用全站私密入口时，在 `.env` 设置 `PORTAL_PRIVATE_UPSTREAM_UI=true`，先部署门户并确认健康，再执行 `sudo python3 deploy/security/private_site.py /etc/haproxy/haproxy.cfg`。脚本备份并验证现有配置，将此域名的网页交给门户认证后转发；`/v1`、`/v1/` API 和已有专用传输路由保持原后端。Sub2API 自身的登录验证继续保留。回滚时同时恢复环境配置和 HAProxy 备份，保留所有数据卷。其他代理布局须实现相同的路径排除，不能将 `/v1` 转到门户。
+
 先确认已有前端定义 `sub2api_host` ACL，并存在 `use_backend sub2api_app if sub2api_host`。检查脚本后执行：
 
 ```sh
@@ -88,7 +90,7 @@ sudo python3 deploy/configure-haproxy.py /etc/haproxy/haproxy.cfg
 
 ## 数据与安全
 
-- 首页和工具箱公开；聊天、收藏、图片、状态和额度接口必须登录。
+- 全站页面、模块导航和模块资源均需登录；匿名请求仅显示独立的通用登录页，session 接口只返回登录状态。登录页与私密应用分别打包，退出登录会清除其他标签页的模块展示。
 - PBKDF2-SHA256 验证空间密码，随机会话 token 只以哈希存储；Cookie 为 HttpOnly、Secure、SameSite=Strict，七天过期。
 - 写操作检查完整 Origin 和 JSON 内容类型；登录全局限制为每分钟十次，生成限并发。
 - 工具箱输入不上传；AI 输入会发到配置的上游。聊天在成功回复后自动保存。Obsidian 笔记不发送给 AI，不提供写入接口。

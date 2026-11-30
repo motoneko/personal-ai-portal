@@ -32,7 +32,7 @@ func TestQuantAuthenticationAndProxy(t *testing.T) {
 			t.Fatal("unauthenticated access", path, w.Code)
 		}
 	}
-	if w := request(a, "GET", "/quant/", "", nil, ""); w.Code != 303 {
+	if w := request(a, "GET", "/quant/", "", nil, ""); w.Code != 200 || !strings.Contains(w.Body.String(), "/portal-assets/access.js") {
 		t.Fatal(w.Code)
 	}
 	c := loginCookie(t, a)

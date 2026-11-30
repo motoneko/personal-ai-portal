@@ -75,7 +75,7 @@ func TestNotesConnectionAndRetiredRoutes(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 	for _, p := range []string{"/read", "/read/", "/lab", "/lab/"} {
-		w := request(a, "GET", p, "", nil, "")
+		w := request(a, "GET", p, "", c, "")
 		if w.Code != 303 || w.Header().Get("Location") != "/notes/" {
 			t.Fatal("retired route", p, w.Code)
 		}

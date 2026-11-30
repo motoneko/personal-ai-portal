@@ -261,9 +261,17 @@ function App() {
   useEffect(() => {
     inform = setToast;
     api("session")
-      .then(setSession)
-      .catch(() => setSession({ authenticated: false, model: "gpt-6.1-sol" }));
-    const expire = () => setSession((s) => ({ ...s, authenticated: false }));
+      .then((s) => {
+        if (!s.authenticated) location.replace("/");
+        else setSession(s);
+      })
+      .catch(() => location.replace("/"));
+    const expire = () => {
+      document.documentElement.style.visibility = "hidden";
+      setSession({ authenticated: false });
+      document.title = "栖站";
+      location.replace("/");
+    };
     window.addEventListener("portal-session-expired", expire);
     return () => window.removeEventListener("portal-session-expired", expire);
   }, []);
@@ -279,9 +287,7 @@ function App() {
         <Blank Icon={SailboatIcon}>正在驶向你的小岛…</Blank>
       </Background>
     );
-  const protectedPage = modules.some(
-    (m) => m.id === pageID && m.id !== "tools",
-  );
+  if (!session.authenticated) return null;
   return (
     <Background type="default" className="island-background">
       <div className={"island-shell page-" + pageID}>
@@ -323,8 +329,15 @@ function App() {
                     body: {},
                     keepalive: true,
                   });
-                  setSession({ ...session, authenticated: false });
-                  go("/");
+                  try {
+                    localStorage.setItem(
+                      "portal-auth-changed",
+                      String(Date.now()),
+                    );
+                  } catch {}
+                  setSession({ authenticated: false });
+                  document.title = "栖站";
+                  location.replace("/");
                 } else go("/portal-login/");
               }}
             >
@@ -356,12 +369,7 @@ function App() {
           </nav>
         )}
         <main>
-          {location.pathname === "/portal-login/recover/" ? (
-            <Recovery />
-          ) : pageID === "portal-login" ||
-            (protectedPage && !session.authenticated) ? (
-            <Login />
-          ) : pageID === "home" ? (
+          {pageID === "home" ? (
             <Home session={session} />
           ) : pageID === "ios" ? (
             <IOSInstall />
@@ -597,181 +605,6 @@ function Home({ session }) {
             </a>
           ))}
       </nav>
-    </div>
-  );
-}
-function Recovery() {
-  const token = useRef(location.hash.slice(1));
-  const [data, setData] = useState(null),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  async function inspect() {
-    try {
-      setData(
-        await api("recovery/inspect", {
-          method: "POST",
-          body: { token: token.current },
-        }),
-      );
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-  useEffect(() => {
-    inspect();
-  }, []);
-  useEffect(() => {
-    if (!data || !["pending", "processing"].includes(data.status) || error)
-      return;
-    const id = setInterval(inspect, 3000);
-    return () => clearInterval(id);
-  }, [data?.status, error]);
-  async function confirm() {
-    setBusy(true);
-    try {
-      setData(
-        await api("recovery/redeem", {
-          method: "POST",
-          body: { token: token.current },
-        }),
-      );
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <div className="login-wrap">
-      <Card className="login-card">
-        <Title color="app-yellow" size="small">
-          邮件解封确认
-        </Title>
-        <h1>恢复登录访问</h1>
-        {error ? (
-          <p role="alert">{error}</p>
-        ) : !data ? (
-          <p role="status">正在验证邮件链接…</p>
-        ) : (
-          <>
-            <p>
-              来源 IP：<strong>{data.ip}</strong>
-            </p>
-            {data.status === "ready" ? (
-              <>
-                <p>
-                  仅解除这个 IP
-                  当前的一次登录封禁，不修改密码或关闭防护。请确认这是你要恢复的来源。
-                </p>
-                <Button
-                  id="confirm-recovery"
-                  type="primary"
-                  loading={busy}
-                  onClick={confirm}
-                >
-                  确认解封此 IP
-                </Button>
-              </>
-            ) : ["pending", "processing"].includes(data.status) ? (
-              <p role="status">
-                解封申请已提交，通常在一分钟内完成，请保持此页面打开。
-              </p>
-            ) : data.status === "done" ? (
-              <>
-                <p role="status">
-                  已解除封禁，可以重新登录。后续异常尝试仍会触发防护。
-                </p>
-                <Button type="primary" onClick={() => go("/portal-login/")}>
-                  前往登录
-                </Button>
-              </>
-            ) : (
-              <p role="alert">
-                此申请已失效或未能完成。可通过 SSH 解封，或等待封禁自动到期。
-              </p>
-            )}
-          </>
-        )}
-      </Card>
-    </div>
-  );
-}
-function Login() {
-  const [password, setPassword] = useState(""),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  async function submit(e) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      await api("login", { method: "POST", body: { password } });
-      go(
-        pageID === "portal-login"
-          ? new URLSearchParams(location.search).get("next") === "codex"
-            ? "/codex/"
-            : new URLSearchParams(location.search).get("next") === "quant"
-              ? "/quant/"
-              : "/"
-          : location.pathname,
-      );
-    } catch (e) {
-      setError(e.message);
-      setBusy(false);
-    }
-  }
-  return (
-    <div className="login-wrap">
-      <Card pattern="app-teal" className="login-art">
-        <HomeIcon size={130} />
-        <Title color="app-yellow" variant="ribbon">
-          欢迎回家，岛主
-        </Title>
-        <p>
-          聊天、收藏与小岛的秘密，
-          <br />
-          都在这里等你回来。
-        </p>
-        <FlowerIcon size={45} />
-      </Card>
-      <Card className="login-card">
-        <Tag color="app-teal">PRIVATE ISLAND</Tag>
-        <h1>打开你的小岛</h1>
-        <p>输入空间密码，继续你的探索。</p>
-        <form id="login-form" onSubmit={submit}>
-          <Label htmlFor="password">空间密码</Label>
-          <Input
-            id="password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            minLength={10}
-            required
-            size="large"
-            prefix={<LockIcon size={22} />}
-            placeholder="只有你知道的登岛口令"
-          />
-          <Button
-            htmlType="submit"
-            type="primary"
-            block
-            size="large"
-            loading={busy}
-            icon={<ArrowRightIcon size={22} />}
-          >
-            解锁小岛
-          </Button>
-          {error && (
-            <div id="login-error" role="alert" className="error-text">
-              {error}
-            </div>
-          )}
-        </form>
-        <p className="muted">
-          只是来逛逛？<a href="/tools/">工具铺无需登录</a>。
-        </p>
-      </Card>
     </div>
   );
 }

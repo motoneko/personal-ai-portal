@@ -28,7 +28,7 @@ import (
 	"time"
 )
 
-//go:embed web/portal-sw.js web/index.html web/drawing.html web/style.css web/dist/*
+//go:embed web/portal-sw.js web/index.html web/access.html web/navigation.json web/drawing.html web/style.css web/dist/*
 var files embed.FS
 
 type app struct {
@@ -164,6 +164,13 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 	p := r.URL.Path
+	if a.anonymousGate(w, r) {
+		return
+	}
+	if privateUpstreamPath(p) {
+		a.upstreamWeb(w, r)
+		return
+	}
 	if p == "/codex" || strings.HasPrefix(p, "/codex/") {
 		a.codexProxy(w, r)
 		return
@@ -192,7 +199,11 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p == "/portal-api/session" && r.Method == "GET" {
-		jsonOut(w, 200, map[string]any{"authenticated": a.authenticated(r), "model": a.model, "imageModel": a.imageModel, "aiConfigured": a.key != ""})
+		if !a.authenticated(r) {
+			jsonOut(w, 200, map[string]bool{"authenticated": false})
+			return
+		}
+		jsonOut(w, 200, map[string]any{"authenticated": true, "model": a.model, "imageModel": a.imageModel, "aiConfigured": a.key != ""})
 		return
 	}
 	if p == "/portal-api/recovery/inspect" || p == "/portal-api/recovery/redeem" {
@@ -204,6 +215,14 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case p == "/portal-api/navigation" && r.Method == "GET":
+		b, e := files.ReadFile("web/navigation.json")
+		if e != nil {
+			fail(w, 503, "导航暂不可用")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(b)
 	case p == "/portal-api/logout" && r.Method == "POST":
 		c, _ := r.Cookie("portal_session")
 		a.db.Exec("DELETE FROM sessions WHERE id=?", digest(c.Value))

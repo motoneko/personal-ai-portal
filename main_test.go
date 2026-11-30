@@ -127,7 +127,7 @@ func TestLimitAndRoutes(t *testing.T) {
 	if w := request(a, "POST", "/portal-api/login", `{}`, nil, a.origin); w.Code != 429 {
 		t.Fatal("rate limit absent")
 	}
-	for _, p := range []string{"/", "/chat/", "/tools/", "/notes/", "/status/", "/quota/", "/portal-assets/app.js"} {
+	for _, p := range []string{"/", "/chat/", "/tools/", "/notes/", "/status/", "/quota/", "/portal-assets/access.js"} {
 		w := request(a, "GET", p, "", nil, "")
 		if w.Code != 200 {
 			t.Fatal(p, w.Code)
@@ -198,7 +198,7 @@ func TestGeneratedImagesArePrivateAndPersistent(t *testing.T) {
 
 func TestDrawingRequiresSessionAndPersists(t *testing.T) {
 	a := testApp(t)
-	if w := request(a, "GET", "/draw/editor", "", nil, ""); w.Code != 303 {
+	if w := request(a, "GET", "/draw/editor", "", nil, ""); w.Code != 200 || !strings.Contains(w.Body.String(), "/portal-assets/access.js") {
 		t.Fatal("editor must require login", w.Code)
 	}
 	c := loginCookie(t, a)
