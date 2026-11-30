@@ -537,6 +537,10 @@ wait:
 
 	if e != nil || status >= 400 {
 		code := 502
+		if status == http.StatusServiceUnavailable {
+			fail(w, http.StatusServiceUnavailable, "AI 服务暂不可用（HTTP 503），请稍后重试或检查 Sub2API 的账号状态与额度")
+			return
+		}
 		if status == 429 {
 			code = 429
 		}

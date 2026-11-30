@@ -122,6 +122,65 @@ assert.deepEqual(
   (await page.locator(".module-nav button").allTextContents()).slice(1, 3),
   ["量化工作台", "Obsidian 笔记"],
 );
+// A CDN error document must never reach JSON.parse or remove the user's draft.
+for (const scenario of [
+  {
+    status: 502,
+    contentType: "text/html",
+    body: "<!DOCTYPE html><html>gateway failure <script>window.API_XSS=true</script></html>",
+    message: "服务暂时不可用（HTTP 502）",
+  },
+  {
+    status: 200,
+    contentType: "text/html",
+    body: "<!DOCTYPE html><html>login page</html>",
+    message: "接口返回异常（HTTP 200）",
+  },
+  {
+    status: 200,
+    contentType: "application/json",
+    body: "{broken",
+    message: "接口返回异常（HTTP 200）",
+  },
+  {
+    status: 503,
+    contentType: "application/json",
+    body: JSON.stringify({ error: "AI 服务暂不可用，请检查账号状态" }),
+    message: "AI 服务暂不可用，请检查账号状态",
+  },
+  {
+    status: 502,
+    contentType: "application/json",
+    body: JSON.stringify({
+      error: { message: "<!doctype html>internal diagnostic" },
+    }),
+    message: "服务暂时不可用（HTTP 502）",
+  },
+]) {
+  let calls = 0;
+  const handler = (r) => {
+    calls++;
+    assert.equal(r.request().headers().accept, "application/json");
+    return r.fulfill(scenario);
+  };
+  await page.route("**/portal-api/generate", handler);
+  const draft = "失败后保留的输入 " + scenario.contentType + scenario.status;
+  await page.locator("#chat-input").fill(draft);
+  await page.locator("#send").click();
+  await page.getByText(scenario.message, { exact: false }).waitFor();
+  await page.waitForFunction(
+    (expected) => document.querySelector("#chat-input").value === expected,
+    draft,
+  );
+  assert.equal(await page.locator("#chat-input").inputValue(), draft);
+  assert.equal(await page.locator(".bubble.assistant").count(), 0);
+  assert.equal(calls, 1, "failed generation must not retry silently");
+  assert.equal(await page.evaluate(() => window.API_XSS), undefined);
+  assert.ok(
+    !(await page.locator("body").innerText()).includes("Unexpected token"),
+  );
+  await page.unroute("**/portal-api/generate", handler);
+}
 // Model calls are mocked for UI coverage; production smoke tests use the real upstream separately.
 await page.route("**/portal-api/models", (r) =>
   r.fulfill({ json: { data: [{ id: "test-model" }] } }),

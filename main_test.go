@@ -237,3 +237,20 @@ func TestPWAEntrypoints(t *testing.T) {
 		}
 	}
 }
+
+func TestAIUnavailablePreservesStatusWithoutExposingAccountDetails(t *testing.T) {
+	a := testApp(t)
+	a.key = "secret"
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		io.WriteString(w, `{"error":{"message":"private-account-token-expired"}}`)
+	}))
+	defer up.Close()
+	a.upstream = up.URL
+	c := loginCookie(t, a)
+	w := request(a, "POST", "/portal-api/generate", `{"prompt":"hi","mode":"chat"}`, c, a.origin)
+	var out map[string]string
+	if w.Code != http.StatusServiceUnavailable || json.Unmarshal(w.Body.Bytes(), &out) != nil || !strings.Contains(out["error"], "账号状态") || strings.Contains(w.Body.String(), "private-account") {
+		t.Fatalf("unavailable status or safe error lost: %d %s", w.Code, w.Body.String())
+	}
+}
