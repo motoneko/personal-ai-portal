@@ -30,7 +30,9 @@ async function scan(root) {
         `\n${key}\nLicense: ${typeof pkg.license === "string" ? pkg.license : JSON.stringify(pkg.license || pkg.licenses || "See package source")}\n`,
       );
       for (const filename of await readdir(dir)) {
-        if (/^(licen[sc]e|copying|notice)(\.[a-z0-9_-]+)?$/i.test(filename)) {
+        if (
+          /^(licen[sc]e|copying|notice)([._-][a-z0-9_-]+)?$/i.test(filename)
+        ) {
           try {
             notices.push(await readFile(path.join(dir, filename), "utf8"));
           } catch {}

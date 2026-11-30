@@ -162,7 +162,17 @@ func (p *boardPeer) send(data []byte) {
 		p.stop()
 	}
 }
-func boardMessage(v any) []byte { b, _ := json.Marshal(v); return b }
+func boardMessage(v any) []byte {
+	// WebSocket JSON is never embedded in HTML. Keep text containing <, > and &
+	// from expanding sixfold past the scene/queue budgets during serialization.
+	var b bytes.Buffer
+	encoder := json.NewEncoder(&b)
+	encoder.SetEscapeHTML(false)
+	if encoder.Encode(v) != nil {
+		return nil
+	}
+	return b.Bytes()
+}
 func (h *boardHub) disconnect(match func(*boardPeer) bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

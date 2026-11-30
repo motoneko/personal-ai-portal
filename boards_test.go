@@ -213,7 +213,10 @@ func TestBoardFullDuplexMergePersistenceAndDisconnect(t *testing.T) {
 		}
 	}
 	// Stale edits cannot resurrect deletion tombstones; equal versions converge by nonce.
-	room := a.boardManager().rooms[board]
+	hubCurrent := a.boardManager()
+	hubCurrent.mu.Lock()
+	room := hubCurrent.rooms[board]
+	hubCurrent.mu.Unlock()
 	owner := boardAccess{Owner: true, Session: digest(c.Value)}
 	for _, e := range []json.RawMessage{boardTestElement("from-owner", 2, 8, true), boardTestElement("from-owner", 1, 1, false), boardTestElement("from-guest", 2, 5, false), boardTestElement("from-guest", 2, 9, false)} {
 		if _, _, err := a.applyBoardPatch(room, []json.RawMessage{e}, owner); err != nil {
@@ -309,5 +312,18 @@ func TestBoardSlowPeerMemoryBudget(t *testing.T) {
 	}
 	if hub.queued.Load() != 0 {
 		t.Fatal("oversized queue leaked")
+	}
+}
+
+func TestBoardMessageKeepsTextWithinFrameBudget(t *testing.T) {
+	text := strings.Repeat("<>&", 100000)
+	raw := json.RawMessage(`{"id":"text","type":"text","version":1,"text":"` + text + `"}`)
+	payload := boardMessage(map[string]any{"type": "patch", "elements": []json.RawMessage{raw}})
+	if len(payload) > boardMaxFrame {
+		t.Fatal("valid text amplified beyond frame budget")
+	}
+	var decoded struct{ Elements []struct{ Text string } }
+	if json.Unmarshal(payload, &decoded) != nil || len(decoded.Elements) != 1 || decoded.Elements[0].Text != text {
+		t.Fatal("text changed during transport")
 	}
 }
