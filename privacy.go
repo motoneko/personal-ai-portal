@@ -25,7 +25,7 @@ func portalPage(p string) bool {
 			return true
 		}
 	}
-	return p == "/draw/editor" || p == "/portal-login/recover/"
+	return p == "/draw/editor" || p == "/draw/workspace" || p == "/portal-login/recover/"
 }
 func portalOwned(p string) bool {
 	if p == "/" || strings.HasPrefix(p, "/portal-") {

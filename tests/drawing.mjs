@@ -17,7 +17,7 @@ page.on("console", (m) => {
   if (m.type() === "error")
     console.log("Browser console:", m.text().slice(0, 300));
 });
-await page.goto(base + "/draw/");
+await page.goto(base + "/draw/?legacy=1");
 await page
   .locator("#password")
   .fill(

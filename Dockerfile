@@ -3,6 +3,7 @@ WORKDIR /src
 COPY package*.json ./
 RUN npm ci
 COPY web ./web
+COPY docs/Excalidraw-LICENSE docs/Excalidraw-FONT-LICENSES.txt docs/Gorilla-WebSocket-LICENSE ./docs/
 RUN npm run build
 FROM golang:1.27-alpine AS build
 WORKDIR /src
@@ -18,6 +19,7 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifica
 COPY --from=build --chown=10001:10001 /data /data
 COPY --from=build /portal /usr/local/bin/portal
 COPY THIRD_PARTY_MAP_LICENSES.txt /usr/share/doc/portal/THIRD_PARTY_MAP_LICENSES.txt
+COPY --from=frontend /src/web/dist/boards/licenses.txt /usr/share/doc/portal/THIRD_PARTY_WHITEBOARD_NOTICES.txt
 USER 10001:10001
 EXPOSE 8090
 ENV PORTAL_DB=/data/portal.db

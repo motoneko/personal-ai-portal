@@ -28,10 +28,12 @@ import (
 	"time"
 )
 
-//go:embed web/portal-sw.js web/index.html web/access.html web/navigation.json web/drawing.html web/style.css web/dist/*
+//go:embed web/portal-sw.js web/index.html web/access.html web/navigation.json web/drawing.html web/boards.html web/board-access.html web/board-access.js web/style.css web/dist/*
 var files embed.FS
 
 type app struct {
+	boardOnce                                       sync.Once
+	boardHub                                        *boardHub
 	listening                                       *listener
 	securityLog                                     *log.Logger
 	trustedProxies                                  []netip.Prefix
@@ -80,7 +82,7 @@ func openDB(path string) (*sql.DB, error) {
 	db.SetMaxOpenConns(1)
 	_, e = db.Exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS login_recovery (id TEXT PRIMARY KEY, ip TEXT NOT NULL, ban_expiry INTEGER NOT NULL, expires INTEGER NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS login_bans (ip TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, updated INTEGER NOT NULL);`)
 	if e == nil {
-		_, e = db.Exec(auditSchema + quotaSchema)
+		_, e = db.Exec(auditSchema + quotaSchema + boardSchema)
 		if e == nil {
 			_, e = db.Exec("INSERT OR IGNORE INTO audit_meta VALUES('enabledAt',?)", strconv.FormatInt(time.Now().Unix(), 10))
 		}
@@ -164,6 +166,9 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 	p := r.URL.Path
+	if a.whiteboardRoute(w, r) {
+		return
+	}
 	if a.anonymousGate(w, r) {
 		return
 	}
@@ -215,6 +220,8 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case strings.HasPrefix(p, "/portal-api/boards/"):
+		a.boardAPI(w, r, strings.TrimPrefix(p, "/portal-api/boards/"), boardAccess{Owner: true, Role: "edit", Name: "岛主"})
 	case p == "/portal-api/navigation" && r.Method == "GET":
 		b, e := files.ReadFile("web/navigation.json")
 		if e != nil {
@@ -270,6 +277,9 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 	file := ""
 	typ := "text/html; charset=utf-8"
 	switch p {
+	case "/draw/workspace":
+		a.boardHTML(w, r, "/board-assets/", "/portal-api/boards", true)
+		return
 	case "/portal-sw.js":
 		file = "web/portal-sw.js"
 		typ = "text/javascript; charset=utf-8"

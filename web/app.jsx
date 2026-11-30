@@ -72,10 +72,10 @@ const modules = [
   },
   {
     id: "draw",
-    title: "Drawnix 白板",
+    title: "协作白板",
     short: "创作白板",
-    desc: "思维导图、流程图和自由绘画，放开手去画。",
-    hint: "无限画布 · 导入导出",
+    desc: "把想法分成项目，邀请朋友一起画。",
+    hint: "多项目 · 实时协作 · 分享",
     color: "app-yellow",
     Icon: CompassIcon,
   },
@@ -373,11 +373,7 @@ function App() {
           ) : pageID === "ios" ? (
             <IOSInstall />
           ) : pageID === "draw" ? (
-            <iframe
-              className="drawing-frame"
-              title="Drawnix 白板编辑器"
-              src="/draw/editor"
-            />
+            <DrawingWorkspace />
           ) : pageID === "tools" ? (
             <Tools />
           ) : pageID === "chat" ? (
@@ -562,10 +558,9 @@ function Home({ session }) {
                 <a
                   key={r.id}
                   href={
-                    "/" +
-                    (r.kind === "drawing" ? "draw" : r.kind) +
-                    "/?record=" +
-                    encodeURIComponent(r.id)
+                    r.kind === "drawing"
+                      ? "/draw/?legacy=1"
+                      : "/" + r.kind + "/?record=" + encodeURIComponent(r.id)
                   }
                 >
                   <Card hoverable>
@@ -1341,5 +1336,36 @@ createRoot(document.getElementById("app")).render(<App />);
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () =>
     navigator.serviceWorker.register("/portal-sw.js").catch(() => {}),
+  );
+}
+
+function DrawingWorkspace() {
+  const ref = useRef(null);
+  const legacy = new URLSearchParams(location.search).get("legacy") === "1";
+  useEffect(() => {
+    const listener = (e) => {
+      if (
+        e.origin !== location.origin ||
+        e.source !== ref.current?.contentWindow ||
+        e.data?.type !== "qizhan-board-fullscreen"
+      )
+        return;
+      ref.current.classList.toggle(
+        "drawing-fullscreen",
+        e.data.active === true,
+      );
+    };
+    window.addEventListener("message", listener);
+    return () => window.removeEventListener("message", listener);
+  }, []);
+  return (
+    <iframe
+      ref={ref}
+      className="drawing-frame"
+      title={legacy ? "Drawnix 白板编辑器" : "协作白板工作区"}
+      src={legacy ? "/draw/editor" : "/draw/workspace"}
+      allow="fullscreen; clipboard-write"
+      allowFullScreen
+    />
   );
 }
