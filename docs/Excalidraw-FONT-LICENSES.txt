@@ -3,7 +3,7 @@ The full original license and copyright metadata remains embedded in each font.
 
 
 Assistant
-=========
+---------
 
 Copyright 2020 The Assistant Project Authors (https://github.com/hafontia/Assistant). Copyright 2010 The Source Sans Pro Authors (https://github.com/adobe-fonts/source-sans-pro), with Reserved Font Name 'Source'. Source is a trademark of Adobe Systems Incorporated in the United States and/or other countries.
 
@@ -15,7 +15,7 @@ http://scripts.sil.org/OFL
 
 
 Cascadia
-========
+--------
 
 © 2020 Microsoft Corporation. All Rights Reserved.
 
@@ -24,28 +24,28 @@ Saja Typeworks
 Aaron Bell
 
 Microsoft supplied font. You may use this font to create, display, and print content as permitted by the license terms or terms of use, of the Microsoft product, service, or content in which this font was included. You may only (i) embed this font in content as permitted by the embedding restrictions included in this font; and (ii) temporarily download this font to a printer or other output device to help print content. Any other use is prohibited.
- 
+
 The following license, based on the SIL Open Font license (https://scripts.sil.org/OFL), applies to this font. Additional license terms may be found on the GitHub repository for this font (https://github.com/microsoft/cascadia-code/blob/master/LICENSE).
- 
+
 Permission is hereby granted, free of charge, to any person obtaining a copy of the Font Software, to use, study, copy, merge, embed, modify, redistribute, and sell modified and unmodified copies of the Font Software, subject to the following conditions:
- 
+
 1) Neither the Font Software nor any of its individual components, in Original or Modified Versions, may be sold by itself.
- 
+
 2) Original or Modified Versions of the Font Software may be bundled, redistributed and/or sold with any software, provided that each copy contains the above copyright notice and this license. These can be included either as stand-alone text files, human-readable headers or in the appropriate machine-readable metadata fields within text or binary files as long as those fields can be easily viewed by the user.
- 
+
 3) No Modified Version of the Font Software may use the Reserved Font Name(s) unless explicit written permission is granted by the corresponding Copyright Holder. This restriction only applies to the primary font name as presented to the users.
- 
+
 4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font Software shall not be used to promote, endorse or advertise any Modified Version, except to acknowledge the contribution(s) of the Copyright Holder(s) and the Author(s) or with their explicit written permission.
- 
+
 5) The Font Software, modified or unmodified, in part or in whole, must be distributed entirely under this license, and must not be distributed under any other license. The requirement for fonts to remain under this license does not apply to any document created using the Font Software.
- 
+
 THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE.
 
 https://scripts.sil.org/OFL
 
 
 ComicShanns
-===========
+-----------
 
 MIT License
 
@@ -75,13 +75,13 @@ SOFTWARE.
 
 
 Excalifont
-==========
+----------
 
 Copyright (c) 2024 by Excalidraw. All rights reserved.
 
 
 Liberation
-==========
+----------
 
 Digitized data `2007 Ascender Corporation. All rights reserved.
 
@@ -95,7 +95,7 @@ http://www.ascendercorp.com/liberation.html
 
 
 Lilita
-======
+------
 
 Copyright (c) 2011 Juan Montoreano (juan@remolacha.biz), with Reserved Font Names "Lilita One"
 
@@ -103,7 +103,7 @@ http://scripts.sil.org/OFL
 
 
 Nunito
-======
+------
 
 Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
 
@@ -111,7 +111,7 @@ https://scripts.sil.org/OFL
 
 
 Virgil
-======
+------
 
 Copyright (c) 2011 by Your Own Font Foundry. All rights reserved.
 
@@ -137,7 +137,7 @@ with others.
 
 The OFL allows the licensed fonts to be used, studied, modified and
 redistributed freely as long as they are not sold by themselves. The
-fonts, including any derivative works, can be bundled, embedded, 
+fonts, including any derivative works, can be bundled, embedded,
 redistributed and/or sold with any software provided that any reserved
 names are not used by derivative works. The fonts and derivatives,
 however, cannot be released under any other type of license. The
@@ -215,6 +215,6 @@ http://scripts.sil.org/OFL
 
 
 Xiaolai
-=======
+-------
 
 Copyright © 2020 LXGW
