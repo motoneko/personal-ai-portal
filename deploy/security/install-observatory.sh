@@ -4,6 +4,13 @@ cd "$(dirname "$0")"
 install -d -m 755 /opt/personal-ai-portal-security
 install -m 755 collect-audit.py update-geoip.py /opt/personal-ai-portal-security/
 install -d -m 700 /var/lib/personal-ai-portal-security
+# Ubuntu drops rsyslog to syslog; /var/log may be root-owned and mode 0755.
+# Pre-create the private destination without truncating an existing audit log.
+if [ ! -e /var/log/portal-audit.log ]; then
+    install -o syslog -g adm -m 600 /dev/null /var/log/portal-audit.log
+fi
+chown syslog:adm /var/log/portal-audit.log
+chmod 600 /var/log/portal-audit.log
 cat > /etc/rsyslog.d/48-portal-audit.conf <<'CONF'
 if ($programname startswith 'haproxy') and ($msg contains 'portal_audit ') then {
   action(type="omfile" file="/var/log/portal-audit.log" fileCreateMode="0600")
