@@ -17,6 +17,7 @@ FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build --chown=10001:10001 /data /data
 COPY --from=build /portal /usr/local/bin/portal
+COPY THIRD_PARTY_MAP_LICENSES.txt /usr/share/doc/portal/THIRD_PARTY_MAP_LICENSES.txt
 USER 10001:10001
 EXPOSE 8090
 ENV PORTAL_DB=/data/portal.db

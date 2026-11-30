@@ -2,7 +2,10 @@ module personal-ai-portal
 
 go 1.27.0
 
-require modernc.org/sqlite v1.44.3
+require (
+	github.com/oschwald/maxminddb-golang v1.13.1
+	modernc.org/sqlite v1.44.3
+)
 
 require (
 	github.com/dustin/go-humanize v1.0.1 // indirect
