@@ -64,8 +64,12 @@ async function api(path, method = "GET", body, c = owner) {
   return r.json();
 }
 async function inputDialog(frame, title) {
-  await frame.getByRole("textbox", { name: "名称", exact: true }).fill(title);
+  const input = frame.getByRole("textbox", { name: "名称", exact: true });
+  await input.fill(title);
   await frame.getByRole("button", { name: "确认", exact: true }).click();
+  // Clicking starts an async mutation. Wait for its dialog to close before
+  // navigating, drawing, or deliberately cutting the network.
+  await input.waitFor({ state: "hidden" });
 }
 async function wire(frame, type, predicate) {
   await frame.waitForFunction(
@@ -84,7 +88,7 @@ async function wire(frame, type, predicate) {
 }
 async function stroke(page, frame, x = 450, y = 280) {
   await frame.locator(".excalidraw").waitFor();
-  await frame.locator(".excalidraw").click({ position: { x, y }, force: true });
+  await frame.locator(".excalidraw").click({ position: { x, y } });
   await page.keyboard.press("p");
   const canvas = frame.locator("canvas.interactive");
   const box = await canvas.boundingBox();
@@ -177,8 +181,17 @@ try {
     (n) => window.boardEvents.filter((m) => m.type === "patch").length > n,
     guestPatches,
   );
+  // Reproduce a slow nickname save: going offline before this completes used
+  // to leave the modal over the canvas and prevent the offline stroke entirely.
+  await gp.route("**/api/session", async (route) => {
+    if (route.request().method() === "PATCH")
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    await route.continue();
+  });
   await gp.getByRole("button", { name: "昵称：访客", exact: true }).click();
   await inputDialog(gp, "画友");
+  await gp.getByRole("button", { name: "昵称：画友", exact: true }).waitFor();
+  await gp.unroute("**/api/session");
   await f
     .locator(".collaborator-count")
     .filter({ hasText: "2 人在线" })
@@ -191,7 +204,10 @@ try {
     () => window.boardEvents.filter((m) => m.type === "patch").length,
   );
   await stroke(gp, gp, 650, 450);
-  await gp.getByRole("status").filter({ hasText: /离线/ }).waitFor();
+  await gp
+    .getByRole("status")
+    .filter({ hasText: /离线 · 修改暂存在当前页面/ })
+    .waitFor();
   await guest.setOffline(false);
   await waitSaved(gp);
   await f.waitForFunction(
