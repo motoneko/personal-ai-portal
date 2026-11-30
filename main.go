@@ -78,6 +78,12 @@ func openDB(path string) (*sql.DB, error) {
 	}
 	db.SetMaxOpenConns(1)
 	_, e = db.Exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS login_recovery (id TEXT PRIMARY KEY, ip TEXT NOT NULL, ban_expiry INTEGER NOT NULL, expires INTEGER NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS login_bans (ip TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, updated INTEGER NOT NULL);`)
+	if e == nil {
+		_, e = db.Exec(auditSchema)
+		if e == nil {
+			_, e = db.Exec("INSERT OR IGNORE INTO audit_meta VALUES('enabledAt',?)", strconv.FormatInt(time.Now().Unix(), 10))
+		}
+	}
 	return db, e
 }
 func main() {
@@ -165,6 +171,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != "GET" && r.Method != "HEAD" {
 		if r.Header.Get("Origin") != a.origin || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			a.securityEvent("origin_rejected", a.clientIP(r))
 			fail(w, 403, "来源校验失败")
 			return
 		}
@@ -216,6 +223,8 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.generate(w, r)
 	case p == "/portal-api/records":
 		a.records(w, r)
+	case p == "/portal-api/security" && r.Method == "GET":
+		a.observatory(w, r)
 	case p == "/portal-api/status" && r.Method == "GET":
 		a.status(w, r)
 	case p == "/portal-api/quota" && r.Method == "GET":
@@ -247,7 +256,7 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		w.Header().Set("Content-Security-Policy", strings.ReplaceAll(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'", "frame-ancestors 'self'"))
 		file = "web/drawing.html"
-	case "/portal-login/recover/", "/", "/draw/", "/chat/", "/tools/", "/notes/", "/status/", "/quota/", "/ios/", "/portal-login/":
+	case "/portal-login/recover/", "/", "/draw/", "/chat/", "/tools/", "/notes/", "/status/", "/security/", "/quota/", "/ios/", "/portal-login/":
 		file = "web/index.html"
 	case "/portal-assets/style.css":
 		file = "web/style.css"
@@ -277,7 +286,7 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		for _, v := range []string{"draw", "chat", "tools", "notes", "status", "quota", "ios", "portal-login"} {
+		for _, v := range []string{"draw", "chat", "tools", "notes", "status", "security", "quota", "ios", "portal-login"} {
 			if p == "/"+v {
 				http.Redirect(w, r, p+"/", 308)
 				return
@@ -305,6 +314,7 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if expires > time.Now().Unix() {
+		a.securityEvent("login_blocked", ip)
 		w.Header().Set("Retry-After", strconv.FormatInt(expires-time.Now().Unix(), 10))
 		fail(w, 429, "登录尝试异常，此来源暂时受限，请稍后重试")
 		return
@@ -347,6 +357,7 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, "无法创建会话")
 		return
 	}
+	a.securityEvent("login_success", ip)
 	http.SetCookie(w, &http.Cookie{Name: "portal_session", Value: s, Path: "/", MaxAge: 604800, HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteStrictMode})
 	jsonOut(w, 200, map[string]bool{"ok": true})
 }

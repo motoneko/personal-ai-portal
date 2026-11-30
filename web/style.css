@@ -1945,3 +1945,123 @@ textarea {
     padding: 16px;
   }
 }
+.island-shell.page-security {
+  max-width: 1440px;
+}
+.security-page {
+  display: grid;
+  gap: 24px;
+}
+.security-page h1 {
+  font-size: clamp(28px, 3vw, 38px);
+  margin: 6px 0;
+}
+.security-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.security-filters > * {
+  min-width: 130px;
+}
+.security-filters .security-ip-filter {
+  flex: 1;
+  min-width: 230px;
+  width: auto;
+}
+.security-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+.security-stats strong {
+  display: block;
+  font-size: 32px;
+  margin-top: 10px;
+}
+.security-map {
+  height: 460px;
+  border-radius: 20px;
+  background: var(--animal-bg-color);
+  z-index: 0;
+}
+.security-map .leaflet-control a {
+  border-radius: 12px;
+  color: var(--animal-text-color);
+}
+.security-popup {
+  white-space: pre-line;
+  color: var(--animal-text-color);
+  font-family: var(--animal-font-family);
+  line-height: 1.7;
+}
+.security-table-wrap {
+  overflow-x: auto;
+}
+.security-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 15px;
+}
+.security-table th,
+.security-table td {
+  padding: 14px 10px;
+  border-bottom: 1px solid var(--animal-border-color);
+}
+.security-table th {
+  white-space: nowrap;
+}
+.security-table td {
+  overflow-wrap: anywhere;
+  min-width: 100px;
+}
+.security-table td:first-child {
+  min-width: 160px;
+}
+.security-empty {
+  padding: 24px;
+  text-align: center;
+}
+.security-error {
+  color: var(--animal-error-color);
+}
+@media (max-width: 700px) {
+  .security-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .security-map {
+    height: 340px;
+  }
+  .security-filters > * {
+    max-width: 100%;
+  }
+}
+.security-page > * {
+  min-width: 0;
+}
+.security-table-wrap {
+  width: 100%;
+  max-width: 100%;
+}
+
+.security-page .section-heading {
+  gap: 16px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.security-page .section-heading > span {
+  display: block;
+}
+@media (max-width: 700px) {
+  .security-page {
+    gap: 18px;
+  }
+  .security-page > .section-heading > div {
+    width: 100%;
+  }
+  .security-filters .security-ip-filter {
+    flex-basis: 100%;
+  }
+}

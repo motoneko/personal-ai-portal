@@ -1,3 +1,4 @@
+import Security from "./security";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -102,6 +103,15 @@ const modules = [
     hint: "本地处理 · 即开即用",
     color: "app-yellow",
     Icon: WrenchIcon,
+  },
+  {
+    id: "security",
+    title: "访问与安全",
+    short: "小岛安全观察站",
+    desc: "访问来源、登录失败与安全事件，一眼看清。",
+    hint: "全球来源 · 记录查询",
+    color: "app-teal",
+    Icon: SettingsIcon,
   },
   {
     id: "status",
@@ -366,6 +376,8 @@ function App() {
             <Chat session={session} />
           ) : pageID === "notes" ? (
             <Notes api={api} />
+          ) : pageID === "security" ? (
+            <Security api={api} />
           ) : pageID === "status" ? (
             <Status />
           ) : pageID === "quota" ? (

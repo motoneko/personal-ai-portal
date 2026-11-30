@@ -164,3 +164,13 @@ Obsidian 官方同步的只读接入与部署见 [方案](docs/OBSIDIAN.md)。�
 ## 主屏幕版与听笔记
 
 `/ios/` 提供 PWA 安装指引，无需 Apple 开发者账号或定期续签。Obsidian 笔记支持按章节调用 Sub2API 生成讲稿，再由独立语音侧车调用MiniMax speech-2.8-hd 播报男声 并生成 MP3，保留英文技术术语（需另配MiniMax 密钥）。播放器支持进度记忆、倍速及兼容设备上的锁屏控制。详见 [使用、隐私、资源限制和部署](docs/LISTENING.md)；真实 iPhone 后台行为仍需真机验证。
+
+## 访问与安全记录
+
+`/security/` 提供仅登录后可用的访问、安全事件、登录验证记录与全球来源地图。访问记录来自 HAProxy 的专用脱敏日志，约每分钟同步；认证结果由应用直接写入。保留最近 30 天、最多 200,000 条，支持时间、事件类型、精确 IPv4/IPv6 筛选及分页。入口日志不保存原始 URI、查询参数、请求正文、Cookie、Authorization 或密码；未知入口只保留分类。登录限流与密码错误分开统计，疑似路径扫描不等同于已成功攻击。
+
+部署后在主机运行 `sudo sh deploy/security/install-observatory.sh`，会验证并追加 `/security/` 路由、可信 Cloudflare IP 解析规则、脱敏日志、采集与定位库更新定时器。须保留原先的 Cloudflare 网段文件和 portal 的可信代理配置。首次部署前通过 `haproxy -c` 验证完整配置，保留备份。仅接入当前域名；Cloudflare 在抵达源站前拦截的请求不在本页范围内。
+
+地图使用 Leaflet（BSD-2-Clause）、world-atlas / Natural Earth（ISC / 公有领域）与 topojson-client（ISC）；底图随前端打包，不调用外部瓦片服务。IP 定位使用本地 DB-IP City Lite（CC BY 4.0，页面附署名链接），每月更新；地点为近似出口位置。数据库保存在 portal 数据卷的 `security/city.mmdb`，不提交仓库。无法定位的 IP 会保留在表格中。访问统计从采集启用后开始，可用的旧认证日志会一次性导入，无法补回未采集的历史访问。
+
+通过 `systemctl status portal-audit.timer portal-geoip.timer` 查看定时器；页面显示最近同步时间，便于发现采集停止。新增文件见 `deploy/security/{observatory_proxy.py,collect-audit.py,update-geoip.py,install-observatory.sh}`。

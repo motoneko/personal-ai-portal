@@ -36,6 +36,7 @@ func (a *app) clientIP(r *http.Request) string {
 	return peer.String()
 }
 func (a *app) securityEvent(event, ip string) {
+	auditInsert(a.db, event, ip)
 	if a.securityLog != nil {
 		a.securityLog.Printf("portal_security event=%s ip=%s", event, ip)
 	}
@@ -95,6 +96,11 @@ func securityCommand() bool {
 	}
 	if err != nil {
 		log.Fatal("security database update failed")
+	}
+	if os.Args[1] == "security-unban" {
+		auditInsert(db, "unban", ip.Unmap().String())
+	} else {
+		auditInsert(db, "ban", ip.Unmap().String())
 	}
 	return true
 }
