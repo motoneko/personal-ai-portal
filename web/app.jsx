@@ -1,3 +1,4 @@
+import { readAPIResponse } from "./api-response";
 import Security from "./security";
 import QuotaReset from "./quota-reset";
 import React, { useState, useEffect, useRef } from "react";
@@ -142,14 +143,12 @@ async function api(route, options = {}) {
     opts.headers = { "Content-Type": "application/json" };
     opts.body = JSON.stringify(opts.body);
   }
+  opts.headers = { ...opts.headers, Accept: "application/json" };
   const r = await fetch("/portal-api/" + route, opts);
-  const d = await r.json();
-  if (!r.ok || d.error) {
-    if (r.status === 401 && route !== "login")
+  return readAPIResponse(r, () => {
+    if (route !== "login")
       window.dispatchEvent(new Event("portal-session-expired"));
-    throw Error(d.error || "请求暂时失败，请稍后再试");
-  }
-  return d;
+  });
 }
 const list = (kind) => api("records?kind=" + kind);
 const save = (kind, title, body, id = "") =>

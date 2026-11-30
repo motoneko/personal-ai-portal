@@ -18,6 +18,7 @@ jobs:
           go-version-file: go.mod
       - run: npm ci
       - run: npm run build
+      - run: node --test tests/api-response.mjs
       - run: node --test deploy/obsidian/guard.test.cjs
       - run: CGO_ENABLED=1 go test -race ./...
       - run: python3 -m unittest discover -s deploy/tts -p "test_*.py"
