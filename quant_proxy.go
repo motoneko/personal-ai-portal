@@ -37,6 +37,7 @@ func (a *app) quantProxy(w http.ResponseWriter, r *http.Request) {
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
+			pr.Out.Header.Del("Accept-Encoding")
 			pr.Out.Host = pr.In.Host
 			pr.Out.Header.Del("Authorization")
 			pr.Out.Header.Del("X-Portal-Client-IP")
@@ -50,10 +51,7 @@ func (a *app) quantProxy(w http.ResponseWriter, r *http.Request) {
 			pr.Out.Header.Set("X-Forwarded-Proto", "https")
 			pr.Out.Header.Set("X-Forwarded-Host", pr.In.Host)
 		},
-		ModifyResponse: func(resp *http.Response) error {
-			resp.Header.Set("Cache-Control", "no-store")
-			return nil
-		},
+		ModifyResponse: guardPrivateHTML,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			fail(w, 502, "量化服务暂时不可用，请稍后重试")
 		},

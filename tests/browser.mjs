@@ -14,6 +14,14 @@ const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 await page.goto(base);
+await page
+  .locator("#password")
+  .fill(
+    process.env.PORTAL_TEST_PASSWORD ||
+      "preview-only-password-not-for-production",
+  );
+await page.locator("#login-form button").click();
+
 await page.locator(".cards .destination").first().waitFor();
 assert.equal(await page.locator(".cards .destination").count(), 4);
 fs.mkdirSync("test-results", { recursive: true });
@@ -104,13 +112,6 @@ await page.locator("#qr-input").fill("https://example.com");
 await page.locator("#qr-run").click();
 assert.equal(await page.locator("#qr-canvas").getAttribute("width"), "240");
 await page.goto(base + "/chat/");
-await page
-  .locator("#password")
-  .fill(
-    process.env.PORTAL_TEST_PASSWORD ||
-      "preview-only-password-not-for-production",
-  );
-await page.locator("#login-form button").click();
 await page.locator("#chat-input").waitFor();
 assert.ok(
   await page
