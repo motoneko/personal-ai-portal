@@ -102,6 +102,7 @@ export class BoardConnection {
       this.attempt = 0;
       this.ready = true;
       this.initialized = true;
+      this.blocked = false;
       this.inflight = null;
       this.apply(m.elements, true);
       this.report(
@@ -205,6 +206,7 @@ export class BoardConnection {
       }
     }
     if (changed) {
+      this.blocked = false;
       this.report(
         this.ready ? "正在同步…" : "离线 · 修改暂存在当前页面，请勿关闭",
       );
@@ -270,7 +272,13 @@ export class BoardConnection {
     if (!this.ready || this.closed || this.ws.readyState !== WebSocket.OPEN)
       return;
     const now = performance.now();
-    if (pointer && now - (this.lastPresence || 0) < 50) return;
+    if (
+      pointer &&
+      button === this.lastButton &&
+      now - (this.lastPresence || 0) < 50
+    )
+      return;
+    this.lastButton = button;
     this.lastPresence = now;
     this.ws.send(
       JSON.stringify({
@@ -278,7 +286,11 @@ export class BoardConnection {
         name: this.name,
         pointer,
         button,
-        selectedElementIds: selection,
+        selectedElementIds: Object.fromEntries(
+          Object.entries(selection)
+            .filter(([, selected]) => selected)
+            .slice(0, 100),
+        ),
       }),
     );
   }
