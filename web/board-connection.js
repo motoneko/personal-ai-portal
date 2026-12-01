@@ -1,11 +1,30 @@
-import { reconcileElements, CaptureUpdateAction } from "@excalidraw/excalidraw";
 const signature = (e) => `${e.version}:${e.versionNonce}`;
 const newer = (a, b) =>
   a.version > b.version ||
   (a.version === b.version && a.versionNonce < b.versionNonce);
 export class BoardConnection {
-  constructor({ api, request, base, id, name, onStatus, onFatal }) {
-    Object.assign(this, { api, request, base, id, name, onStatus, onFatal });
+  constructor({
+    api,
+    reconcileElements,
+    captureUpdate,
+    request,
+    base,
+    id,
+    name,
+    onStatus,
+    onFatal,
+  }) {
+    Object.assign(this, {
+      api,
+      reconcileElements,
+      captureUpdate,
+      request,
+      base,
+      id,
+      name,
+      onStatus,
+      onFatal,
+    });
     this.pending = new Map();
     this.observed = new Map();
     this.uploaded = new Set();
@@ -17,6 +36,7 @@ export class BoardConnection {
     this.offline = () => {
       this.ready = false;
       this.inflight = null;
+      this.cancelSend();
       clearTimeout(this.reconnect);
       const old = this.ws;
       this.ws = null;
@@ -47,6 +67,9 @@ export class BoardConnection {
       return;
     }
     const previous = this.ws;
+    this.ready = false;
+    this.inflight = null;
+    this.cancelSend();
     this.ws = null;
     previous?.close();
     const url = new URL(`${this.base}/boards/${this.id}/socket`, location.href);
@@ -70,6 +93,7 @@ export class BoardConnection {
       if (this.closed || ws !== this.ws) return;
       this.ready = false;
       this.inflight = null;
+      this.cancelSend();
       this.report(
         this.pending.size
           ? "离线 · 修改暂存在当前页面，请勿关闭"
@@ -113,16 +137,16 @@ export class BoardConnection {
             : "已同步 · 可一起绘画",
       );
       this.presence(null, "up");
-      this.flush();
+      this.scheduleSend();
     } else if (m.type === "patch") {
       this.apply(m.elements);
-      this.flush();
+      this.scheduleSend();
     } else if (m.type === "ack") {
       if (this.inflight?.id === m.id) {
         this.inflight = null;
         this.apply(m.elements);
         this.report(this.pending.size ? "正在同步…" : "已保存 · 实时协作中");
-        this.flush();
+        this.scheduleSend();
       }
     } else if (m.type === "presence") {
       const collaborators = new Map(
@@ -141,7 +165,7 @@ export class BoardConnection {
       );
       this.api.updateScene({
         collaborators,
-        captureUpdate: CaptureUpdateAction.NEVER,
+        captureUpdate: this.captureUpdate,
       });
       this.onStatus(null, this.pending.size > 0, m.peers || []);
     } else if (m.type === "error") {
@@ -160,11 +184,15 @@ export class BoardConnection {
       ? remote
       : this.api.getSceneElementsIncludingDeleted();
     const incoming = replace ? [...this.pending.values()] : remote;
-    const merged = reconcileElements(local, incoming, this.api.getAppState());
+    const merged = this.reconcileElements(
+      local,
+      incoming,
+      this.api.getAppState(),
+    );
     for (const e of merged) this.observed.set(e.id, signature(e));
     this.api.updateScene({
       elements: merged,
-      captureUpdate: CaptureUpdateAction.NEVER,
+      captureUpdate: this.captureUpdate,
     });
     this.loadFiles(merged);
   }
@@ -210,9 +238,35 @@ export class BoardConnection {
       this.report(
         this.ready ? "正在同步…" : "离线 · 修改暂存在当前页面，请勿关闭",
       );
-      clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.flush(), 50);
+      this.scheduleSend();
     }
+  }
+  cancelSend() {
+    clearTimeout(this.timer);
+    this.timer = null;
+  }
+  scheduleSend() {
+    if (
+      this.timer != null ||
+      this.closed ||
+      !this.ready ||
+      this.blocked ||
+      this.inflight ||
+      this.flushing ||
+      !this.pending.size ||
+      this.readOnly
+    )
+      return;
+    // Continuous pointer moves must not postpone an already scheduled send.
+    // Apply the same 20 Hz limit to ACK-driven sends; keep one batch in flight.
+    const delay = Math.max(
+      0,
+      50 - (performance.now() - (this.lastSent ?? -Infinity)),
+    );
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.flush();
+    }, delay);
   }
   async flush() {
     if (
@@ -225,6 +279,8 @@ export class BoardConnection {
       this.readOnly
     )
       return;
+    const socket = this.ws;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
     this.flushing = true;
     try {
       const elements = [];
@@ -255,17 +311,27 @@ export class BoardConnection {
         elements.push(e);
         bytes += size;
       }
-      if (!this.ready || this.closed) return;
+      if (
+        !this.ready ||
+        this.closed ||
+        this.ws !== socket ||
+        socket.readyState !== WebSocket.OPEN
+      )
+        return;
       const id = crypto.randomUUID();
       this.inflight = { id };
-      this.ws.send(JSON.stringify({ type: "patch", id, elements }));
+      socket.send(JSON.stringify({ type: "patch", id, elements }));
+      this.lastSent = performance.now();
     } catch (e) {
-      if (!this.closed) {
+      if (!this.closed && this.ws === socket && this.ready) {
+        this.inflight = null;
         this.blocked = true;
         this.report(e.message || "保存失败，请重试或导出备份。");
       }
     } finally {
       this.flushing = false;
+      // A reconnect may finish while an image upload from the old socket awaits.
+      this.scheduleSend();
     }
   }
   presence(pointer, button = "up", selection = {}) {
@@ -297,7 +363,7 @@ export class BoardConnection {
   retry() {
     this.blocked = false;
     this.loadFiles(this.api.getSceneElementsIncludingDeleted());
-    this.flush();
+    this.scheduleSend();
     if (!this.pending.size && this.ready)
       this.report(this.readOnly ? "只读 · 实时同步中" : "已同步 · 可一起绘画");
   }
@@ -305,7 +371,7 @@ export class BoardConnection {
     this.closed = true;
     window.removeEventListener("offline", this.offline);
     window.removeEventListener("online", this.online);
-    clearTimeout(this.timer);
+    this.cancelSend();
     clearTimeout(this.reconnect);
     this.ws?.close();
     this.pending.clear();

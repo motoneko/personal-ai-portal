@@ -1,6 +1,11 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
+import {
+  liveStroke,
+  uniformButtons,
+  viewportFullscreen,
+} from "./board-interaction.mjs";
 const base = process.env.PORTAL_TEST_URL || "http://127.0.0.1:8090";
 const browser = await chromium.launch({
   headless: true,
@@ -23,8 +28,13 @@ async function context(options = {}) {
   await c.addInitScript(() => {
     const Native = window.WebSocket;
     window.boardEvents = [];
+    window.boardSent = [];
     window.boardSockets = [];
     window.WebSocket = class extends Native {
+      send(data) {
+        window.boardSent.push(JSON.parse(data));
+        super.send(data);
+      }
       constructor(...args) {
         super(...args);
         window.boardSockets.push(this);
@@ -153,6 +163,13 @@ try {
     /Obsidian|量化工作台|额度看板|Codex/,
   );
   await wire(gp, "snapshot", "draw");
+  await uniformButtons(f);
+  await uniformButtons(gp);
+  const liveIDs = await Promise.all([
+    liveStroke(p, f, gp),
+    liveStroke(gp, gp, f, { x: 600, y: 420 }),
+  ]);
+  await Promise.all([waitSaved(f), waitSaved(gp)]);
   const before = await f.evaluate(
     () => window.boardEvents.filter((m) => m.type === "patch").length,
   );
@@ -231,6 +248,9 @@ try {
   await gp.getByRole("button", { name: "导出备份", exact: true }).click();
   const download = await downloaded;
   assert.match(download.suggestedFilename(), /\.excalidraw$/);
+  const exported = JSON.parse(await readFile(await download.path(), "utf8"));
+  for (const id of liveIDs)
+    assert.ok(exported.elements.some((e) => e.id === id && !e.isDeleted));
   // Project-level sharing grants access to future boards, but not unrelated projects.
   const shared = await api("shares", "POST", {
     scope: "project",
@@ -275,6 +295,7 @@ try {
   });
   await f.getByRole("button", { name: "全屏", exact: true }).click();
   await p.locator("iframe.drawing-fullscreen").waitFor();
+  await viewportFullscreen(p, f);
   await f.getByRole("button", { name: "退出全屏", exact: true }).click();
   await p.locator("iframe.drawing-fullscreen").waitFor({ state: "hidden" });
   await mkdir("test-results", { recursive: true });
@@ -283,13 +304,7 @@ try {
     fullPage: true,
   });
   await gp.setViewportSize({ width: 820, height: 1180 });
-  await gp.getByRole("button", { name: "手写笔模式", exact: true }).click();
-  assert.equal(
-    await gp
-      .getByRole("button", { name: "手写笔模式：开", exact: true })
-      .getAttribute("aria-pressed"),
-    "true",
-  );
+  await gp.getByRole("button", { name: "手写笔模式", exact: true }).waitFor();
   // Exercise real browser pen events and pressure through Chromium's input pipeline.
   const pen = await guest.newCDPSession(gp);
   const box = await gp.locator("canvas.interactive").boundingBox();
@@ -341,6 +356,50 @@ try {
       ),
     ),
   );
+  assert.equal(
+    await gp
+      .getByRole("button", { name: "手写笔模式：开", exact: true })
+      .getAttribute("aria-pressed"),
+    "true",
+    "native pen input must automatically enable the matching pen-mode control",
+  );
+  async function sceneSize() {
+    const pending = gp.waitForEvent("download");
+    await gp.getByRole("button", { name: "导出备份", exact: true }).click();
+    const data = JSON.parse(
+      await readFile(await (await pending).path(), "utf8"),
+    );
+    return data.elements.filter((e) => !e.isDeleted).length;
+  }
+  const beforeTouch = await sceneSize();
+  await pen.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: box.x + 400, y: box.y + 400, id: 1, radiusX: 25, radiusY: 25 },
+    ],
+  });
+  for (let i = 1; i <= 12; i++)
+    await pen.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        {
+          x: box.x + 400 + i * 5,
+          y: box.y + 400 + i * 3,
+          id: 1,
+          radiusX: 25,
+          radiusY: 25,
+        },
+      ],
+    });
+  await pen.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  assert.equal(
+    await sceneSize(),
+    beforeTouch,
+    "finger/palm touch must not add ink in pen mode",
+  );
   await gp.screenshot({
     path: "test-results/boards-tablet.png",
     fullPage: true,
@@ -369,7 +428,7 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
   console.log(
-    "PASS project/board management, share scopes, two-way live strokes, reconnect, export, read-only access, fullscreen/fallback, tablet pen pressure, mobile, revocation and local assets",
+    "PASS project/board management, share scopes, simultaneous growing strokes BEFORE pointerup, reconnect, export, read-only access, viewport fullscreen, uniform buttons, tablet pen pressure, mobile, revocation and local assets",
   );
 } finally {
   if (projectID)

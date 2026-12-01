@@ -1,11 +1,18 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { CompassIcon, LeafIcon } from "naive-icons";
-import { Button, Input, Modal, Select, Tag } from "animal-island-ui";
+import {
+  Button as IslandButton,
+  Input,
+  Modal,
+  Select,
+  Tag,
+} from "animal-island-ui";
 import {
   Excalidraw,
   MainMenu,
   CaptureUpdateAction,
+  reconcileElements,
   serializeAsJSON,
 } from "@excalidraw/excalidraw";
 import "animal-island-ui/style";
@@ -14,6 +21,15 @@ import "./board.css";
 import { BoardConnection } from "./board-connection";
 const base = document.body.dataset.api,
   owner = document.body.dataset.owner === "true";
+function Button({ className = "", ...props }) {
+  return (
+    <IslandButton
+      {...props}
+      size="middle"
+      className={`board-button ${className}`}
+    />
+  );
+}
 async function request(path, options = {}) {
   const r = await fetch(`${base}/${path}`, {
     ...options,
@@ -300,7 +316,6 @@ function App() {
         <div className="board-actions">
           {board && session?.scope !== "board" && (
             <Button
-              size="small"
               onClick={() => {
                 if (guard()) {
                   setBoard(null);
@@ -317,7 +332,6 @@ function App() {
           )}
           {owner && board && (
             <Button
-              size="small"
               onClick={() =>
                 setShare({
                   scope: "board",
@@ -331,7 +345,6 @@ function App() {
           )}
           {!owner && session && (
             <Button
-              size="small"
               onClick={() => {
                 setTitle(session.name);
                 setModal({ kind: "nickname" });
@@ -340,9 +353,7 @@ function App() {
               昵称：{session.name}
             </Button>
           )}
-          <Button size="small" onClick={fullscreen}>
-            {full ? "退出全屏" : "全屏"}
-          </Button>
+          <Button onClick={fullscreen}>{full ? "退出全屏" : "全屏"}</Button>
         </div>
       </header>
       {error && (
@@ -366,9 +377,7 @@ function App() {
             <div className="section-heading">
               <h2>{owner ? "我的项目" : "分享的项目"}</h2>
               {owner && (
-                <Button size="small" onClick={() => edit("project")}>
-                  新建项目
-                </Button>
+                <Button onClick={() => edit("project")}>新建项目</Button>
               )}
             </div>
             <div className="project-list">
@@ -407,9 +416,7 @@ function App() {
               </div>
               {project && (
                 <div className="board-actions">
-                  <Button size="small" onClick={() => openProject(project)}>
-                    刷新白板
-                  </Button>
+                  <Button onClick={() => openProject(project)}>刷新白板</Button>
                   {(owner || session.role === "edit") && (
                     <Button type="primary" onClick={() => edit("board")}>
                       新建白板
@@ -428,14 +435,10 @@ function App() {
                       >
                         分享项目
                       </Button>
-                      <Button
-                        size="small"
-                        onClick={() => edit("rename-project", project)}
-                      >
+                      <Button onClick={() => edit("rename-project", project)}>
                         重命名项目
                       </Button>
                       <Button
-                        size="small"
                         danger
                         onClick={() => edit("delete-project", project)}
                       >
@@ -463,7 +466,6 @@ function App() {
                     {owner && (
                       <div className="board-card-actions">
                         <Button
-                          size="small"
                           onClick={() =>
                             setShare({
                               scope: "board",
@@ -474,17 +476,10 @@ function App() {
                         >
                           分享
                         </Button>
-                        <Button
-                          size="small"
-                          onClick={() => edit("rename-board", b)}
-                        >
+                        <Button onClick={() => edit("rename-board", b)}>
                           重命名
                         </Button>
-                        <Button
-                          size="small"
-                          danger
-                          onClick={() => edit("delete-board", b)}
-                        >
+                        <Button danger onClick={() => edit("delete-board", b)}>
                           删除
                         </Button>
                       </div>
@@ -584,6 +579,8 @@ function Canvas({ board, session, onDirty, onFatal }) {
     if (!api) return;
     const c = new BoardConnection({
       api,
+      reconcileElements,
+      captureUpdate: CaptureUpdateAction.NEVER,
       request,
       base,
       id: board.id,
@@ -641,7 +638,6 @@ function Canvas({ board, session, onDirty, onFatal }) {
           </span>
           {!readOnly && (
             <Button
-              size="small"
               aria-pressed={pen}
               onClick={() => {
                 api?.updateScene({
@@ -654,12 +650,8 @@ function Canvas({ board, session, onDirty, onFatal }) {
               {pen ? "手写笔模式：开" : "手写笔模式"}
             </Button>
           )}
-          <Button size="small" onClick={() => connection.current?.retry()}>
-            重新同步
-          </Button>
-          <Button size="small" onClick={exportBoard}>
-            导出备份
-          </Button>
+          <Button onClick={() => connection.current?.retry()}>重新同步</Button>
+          <Button onClick={exportBoard}>导出备份</Button>
         </div>
       </div>
       <div
@@ -681,7 +673,10 @@ function Canvas({ board, session, onDirty, onFatal }) {
           isCollaborating={true}
           viewModeEnabled={readOnly || !connection.current?.initialized}
           validateEmbeddable={false}
-          onChange={(elements) => connection.current?.change(elements)}
+          onChange={(elements, state) => {
+            connection.current?.change(elements);
+            setPen(state.penMode);
+          }}
           onPointerUpdate={({ pointer, button }) =>
             connection.current?.presence(
               pointer,
@@ -836,7 +831,6 @@ function ShareDialog({ scope, target, title, onClose }) {
               </span>
               {!s.revoked && (
                 <Button
-                  size="small"
                   danger
                   onClick={async () => {
                     try {
