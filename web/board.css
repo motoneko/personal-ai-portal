@@ -77,7 +77,14 @@ h3 {
   gap: 8px;
   flex-wrap: wrap;
 }
-.board-actions .animal-button {
+.board-button {
+  height: 44px;
+  min-height: 44px;
+  min-width: 96px;
+  padding: 0 16px;
+  font-size: 14px;
+  line-height: 1.2;
+  flex-shrink: 0;
   white-space: nowrap;
 }
 .board-workspace {
@@ -205,7 +212,7 @@ h3 {
 }
 .board-card-actions {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   padding: 0 12px 14px;
   flex-wrap: wrap;
 }
@@ -289,6 +296,10 @@ h3 {
   height: 100dvh;
   min-height: 0;
   padding: 10px;
+  padding-top: max(10px, env(safe-area-inset-top));
+  padding-right: max(10px, env(safe-area-inset-right));
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+  padding-left: max(10px, env(safe-area-inset-left));
 }
 .share-content {
   display: grid;
@@ -346,7 +357,7 @@ h3 {
     font-size: 22px;
   }
   .board-header .board-actions {
-    gap: 5px;
+    gap: 8px;
   }
   .board-eyebrow {
     font-size: 11px;
@@ -397,13 +408,10 @@ h3 {
     gap: 5px;
   }
   .canvas-status .board-actions {
-    gap: 5px;
+    gap: 8px;
   }
   .board-heading h1 {
     max-width: 90vw;
-  }
-  .board-shell .animal-button {
-    min-height: 34px;
   }
   .collaborative-canvas {
     overscroll-behavior: none;
