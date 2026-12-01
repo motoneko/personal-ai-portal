@@ -76,3 +76,53 @@ func TestCodexProxySessionAndDeviceSeparation(t *testing.T) {
 		t.Fatal("unexpected upstream requests", hits)
 	}
 }
+
+func TestCodexStaticCacheCannotOutliveAuthentication(t *testing.T) {
+	a := testApp(t)
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-cache")
+		w.Header().Set("X-Portal-Cache", "immutable") // never trust upstream cache markers
+		w.Header().Set("ETag", `"asset"`)
+		if r.Header.Get("If-None-Match") == `"asset"` {
+			w.WriteHeader(304)
+			return
+		}
+		w.Write([]byte("asset"))
+	}))
+	defer backend.Close()
+	t.Setenv("CODEX_RELAY_URL", backend.URL)
+	t.Setenv("CODEX_GATEWAY_KEY", strings.Repeat("g", 64))
+	cookie := loginCookie(t, a)
+	for _, path := range []string{"/codex/assets/app-ABCD1234.js", "/codex/assets/nunito.1234-ABCD1234.woff2"} {
+		for _, conditional := range []bool{false, true} {
+			r := httptest.NewRequest("GET", path, nil)
+			r.AddCookie(cookie)
+			if conditional {
+				r.Header.Set("If-None-Match", `"asset"`)
+			}
+			w := httptest.NewRecorder()
+			a.ServeHTTP(w, r)
+			if w.Header().Get("Cache-Control") != "private, no-cache" || len(w.Header().Values("Cache-Control")) != 1 || w.Header().Get("X-Portal-Cache") != "revalidate" {
+				t.Fatal(w.Header())
+			}
+			if conditional && w.Code != 304 {
+				t.Fatal("conditional request lost")
+			}
+		}
+	}
+	for _, path := range []string{"/codex/", "/codex/api/events", "/codex/assets/app.js", "/codex/service-worker.js"} {
+		w := request(a, "GET", path, "", cookie, "")
+		if w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Portal-Cache") != "" {
+			t.Fatalf("private cache escaped: %s %v", path, w.Header())
+		}
+	}
+	request(a, "POST", "/portal-api/logout", "{}", cookie, a.origin)
+	r := httptest.NewRequest("GET", "/codex/assets/app-ABCD1234.js", nil)
+	r.AddCookie(cookie)
+	r.Header.Set("If-None-Match", `"asset"`)
+	w := httptest.NewRecorder()
+	a.ServeHTTP(w, r)
+	if w.Code != 401 || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("logged out asset revalidated")
+	}
+}
