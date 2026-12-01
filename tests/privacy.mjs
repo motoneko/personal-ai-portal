@@ -39,6 +39,7 @@ try {
     "/portal-api/navigation",
     "/portal-api/models",
     "/portal-api/notes",
+    "/portal-api/status/network",
   ]) {
     const response = await context.request.get(base + path);
     assert.equal(response.status(), 401, path);

@@ -1,6 +1,7 @@
 import { readAPIResponse } from "./api-response";
 import Security from "./security";
 import QuotaReset from "./quota-reset";
+import Bandwidth from "./bandwidth";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -1126,6 +1127,7 @@ function Status() {
         }
       />
       {error && <Message>{error}</Message>}
+      <Bandwidth api={api} />
       {!data ? (
         <Blank Icon={ActivityIcon}>正在聆听小岛的脉搏…</Blank>
       ) : (

@@ -17,7 +17,7 @@
 | `/quant/` | 已登录用户的量化研究工作台 |
 | `/notes/` | Obsidian 只读目录、全文搜索和 Markdown 阅读（云端账号需另行连接） |
 | `/read/`、`/lab/` | 已下线，跳转到 `/notes/`；历史记录保留 |
-| `/status/` | 内存、系统负载、运行时间、数据磁盘、服务健康与响应延迟 |
+| `/status/` | 实时上下行、带宽上限与占用比例、内存、负载、磁盘与服务健康 |
 | `/quota/` | 接入现有额度服务，显示账号 5 小时/7 天剩余额度 |
 | `/portal-login/` | 个人空间独立登录 |
 | `/portal-api/` | 个人站内部接口 |
@@ -53,8 +53,23 @@ docker compose up -d --build
 | `PORTAL_NETWORK` | 已存在的 Docker 网络名称 |
 | `PORTAL_SECURE_COOKIE` | 生产保持 `true`；本机 HTTP 开发可设为 `false` |
 | `PORTAL_DB` | SQLite 路径，容器默认 `/data/portal.db` |
+| `HOST_PROC` | 主机 `/proc` 的只读挂载路径，默认 `/host/proc` |
+| `PORTAL_NETWORK_INTERFACES` | 可选，逗号分隔的主网卡名称；默认选择 IPv4/IPv6 默认路由网卡 |
+| `PORTAL_NETWORK_PROFILE` | 可选规格参考，目前支持 `aws-t3.micro`；未设置时需在状态页填写实际带宽上限 |
 
 模型发现使用 `GET /v1/models`；文本生成使用 `POST /v1/responses`，发送 `store:false`；图片使用 `POST /v1/images/generations`。实际模型可用性、图片能力和计费由上游账号决定。前端展示完整生成结果，等待期间发送 JSON 空白心跳，避免代理空闲超时；最多同时执行两个生成任务。
+
+### 服务器带宽
+
+状态页每 2 秒更新服务器主网卡的接收/发送速率，显示 Mbps 与 KiB/s、MiB/s，按上下行各自的上限计算占用比例；提供最近 5 分钟趋势。采集在原 Portal 进程内完成，不增加容器，不主动测速。历史最多保留 150 点，重启后重新积累；页面隐藏或离开后停止轮询，采集失败和连接中断不会冒充零流量。
+
+使用已有只读 `/proc` 挂载读取 `/host/proc/1/net/dev` 和默认路由，避免 `/proc/net` 指向容器自身网络命名空间；Docker 网桥、veth、回环不重复计入。采集范围包含主网卡的公网与私网流量。网卡切换、计数器重置或采样间隔异常会重新建立基线，不产生异常峰值。[Linux 网络计数说明](https://man7.org/linux/man-pages/man5/proc_pid_net.5.html)
+
+带宽上限必须来自实例规格或实际套餐，不使用虚拟网卡连接速率、观测峰值冒充上限。未配置时显示「未设置」，不计算占用比例。已登录的主人可在状态页保存上下行上限（Mbps）或恢复实例规格；设置只影响展示计算，持久保存于 SQLite，不修改网络限速。接口为 `GET/PUT/DELETE /portal-api/status/network`，写入沿用来源校验，匿名请求无权读取。
+
+`PORTAL_NETWORK_PROFILE=aws-t3.micro` 明确选择已核实的 AWS t3.micro 规格：上下行各有 64 Mbps 基准、最高 5 Gbps 突发，页面同时显示占上限与占基准的比例。突发依赖网络 I/O 积分与网络条件，不能视为持续可用速度；调整实例或套餐后同步更新配置。此配置不访问 AWS 凭据或 CloudWatch。[AWS 实例规格](https://docs.aws.amazon.com/ec2/latest/instancetypes/gp.html#gp_network)、[上下行及突发规则](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-network-bandwidth.html)
+
+`go test -race ./...` 覆盖主机计数器选择、速率换算、重置/换卡、并发读取、历史上限、鉴权与配置持久化。CI 的 `node tests/bandwidth.mjs` 使用独立临时 `/proc` 样本，验证真实采集接口、占用比例、上限编辑、异常恢复、后台停轮询及手机布局。
 
 ### HAProxy 集成
 
