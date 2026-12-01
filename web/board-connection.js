@@ -176,13 +176,16 @@ export class BoardConnection {
   }
   apply(remote, replace = false) {
     if (!Array.isArray(remote)) throw Error("Invalid elements");
+    const scene = this.api.getSceneElementsIncludingDeleted();
+    // Excalidraw mutates elements before React calls onChange. Capture those
+    // edits before a remote patch/ACK advances observed signatures; otherwise
+    // a just-drawn point (including the final one) can be silently swallowed.
+    this.change(scene);
     for (const e of remote) {
       const p = this.pending.get(e.id);
       if (p && !newer(p, e)) this.pending.delete(e.id);
     }
-    const local = replace
-      ? remote
-      : this.api.getSceneElementsIncludingDeleted();
+    const local = replace ? remote : scene;
     const incoming = replace ? [...this.pending.values()] : remote;
     const merged = this.reconcileElements(
       local,

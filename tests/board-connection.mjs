@@ -60,9 +60,19 @@ function harness(t, { acknowledge = true, request = async () => ({}) } = {}) {
       addFiles: () => {},
     },
     // Canvas merging is covered with the actual Excalidraw API in browser tests.
-    reconcileElements: (local, incoming) => [
-      ...new Map([...local, ...incoming].map((e) => [e.id, e])).values(),
-    ],
+    reconcileElements: (local, incoming) => {
+      const merged = new Map(local.map((e) => [e.id, e]));
+      for (const e of incoming) {
+        const prior = merged.get(e.id);
+        if (
+          !prior ||
+          e.version > prior.version ||
+          (e.version === prior.version && e.versionNonce <= prior.versionNonce)
+        )
+          merged.set(e.id, e);
+      }
+      return [...merged.values()];
+    },
     captureUpdate: "NEVER",
     request,
     base: "/api",
@@ -86,7 +96,7 @@ function harness(t, { acknowledge = true, request = async () => ({}) } = {}) {
       now += ms;
       t.mock.timers.tick(ms);
     },
-    draw(version, extra = {}) {
+    draw(version, extra = {}, notify = true) {
       scene = [
         {
           id: "stroke",
@@ -96,7 +106,7 @@ function harness(t, { acknowledge = true, request = async () => ({}) } = {}) {
           ...extra,
         },
       ];
-      connection.change(scene);
+      if (notify) connection.change(scene);
     },
   };
 }
@@ -114,6 +124,48 @@ test("continuous 60 Hz drawing is sent before stopping, with a bounded rate and 
   h.tick(100);
   h.tick(100);
   assert.equal(h.sent.at(-1).elements[0].version, 60);
+  assert.equal(h.connection.pending.size, 0);
+});
+
+test("a remote update between a canvas mutation and onChange cannot swallow the final local point", (t) => {
+  const h = harness(t, { acknowledge: false });
+  h.draw(2, {
+    points: [
+      [0, 0],
+      [1, 1],
+    ],
+  });
+  h.tick(1);
+  // Excalidraw mutates its scene before React delivers onChange. A socket ACK
+  // can be processed in that gap, including on the final pointer movement.
+  h.draw(
+    3,
+    {
+      points: [
+        [0, 0],
+        [1, 1],
+        [2, 2],
+      ],
+    },
+    false,
+  );
+  h.sockets[0].ack(h.sent[0]);
+  h.draw(3, {
+    points: [
+      [0, 0],
+      [1, 1],
+      [2, 2],
+    ],
+  });
+  h.tick(50);
+  assert.equal(
+    h.sent.length,
+    2,
+    "the unreported local mutation must remain queued",
+  );
+  assert.equal(h.sent[1].elements[0].version, 3);
+  assert.equal(h.sent[1].elements[0].points.length, 3);
+  h.sockets[0].ack(h.sent[1]);
   assert.equal(h.connection.pending.size, 0);
 });
 
