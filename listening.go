@@ -96,16 +96,20 @@ type lesson struct {
 }
 
 type listener struct {
-	mu     sync.Mutex
-	active string
-	cancel context.CancelFunc
-	dir    string
-	tts    string
+	mu          sync.Mutex
+	active      string
+	cancel      context.CancelFunc
+	dir         string
+	tts         string
+	mailEnabled bool
 }
 
 func (a *app) initListening() error {
 	_, err := a.db.Exec(`CREATE TABLE IF NOT EXISTS lessons (id TEXT PRIMARY KEY, path TEXT NOT NULL, title TEXT NOT NULL, state TEXT NOT NULL, script TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL); UPDATE lessons SET state='failed',error='服务重启中断了生成，请重试' WHERE state IN ('writing','voicing');`)
 	if err != nil {
+		return err
+	}
+	if _, err = a.db.Exec(lessonMailSchema); err != nil {
 		return err
 	}
 	dir := filepath.Join(filepath.Dir(env("PORTAL_DB", "portal.db")), "lessons")
@@ -117,7 +121,7 @@ func (a *app) initListening() error {
 	for _, f := range files {
 		_ = os.Remove(f)
 	}
-	a.listening = &listener{dir: dir, tts: strings.TrimRight(os.Getenv("PORTAL_TTS_URL"), "/")}
+	a.listening = &listener{dir: dir, tts: strings.TrimRight(os.Getenv("PORTAL_TTS_URL"), "/"), mailEnabled: env("PORTAL_LISTEN_EMAIL_ENABLED", "false") == "true"}
 	return nil
 }
 func (a *app) getLesson(id string) (lesson, error) {
@@ -196,7 +200,7 @@ func (a *app) listen(w http.ResponseWriter, r *http.Request) {
 				fail(w, 404, "笔记不存在或无法读取")
 				return
 			}
-			jsonOut(w, 200, map[string]any{"source": hash, "parts": parts, "configured": manager.tts != "" && a.key != ""})
+			jsonOut(w, 200, map[string]any{"source": hash, "parts": parts, "configured": manager.tts != "" && a.key != "", "emailNotifications": manager.mailEnabled})
 			return
 		}
 		rows, e := a.db.Query("SELECT id,path,title,state,script,error,created FROM lessons ORDER BY created DESC LIMIT 30")
@@ -433,7 +437,7 @@ func (a *app) runLesson(ctx context.Context, id, source, script string) {
 	if e = os.Rename(file, filepath.Join(manager.dir, id+".mp3")); e != nil {
 		return
 	}
-	if _, e = a.db.Exec("UPDATE lessons SET state='ready',error='' WHERE id=?", id); e != nil {
+	if e = a.completeLesson(id, time.Now().Unix()); e != nil {
 		return
 	}
 	succeeded = true

@@ -1,0 +1,19 @@
+[Unit]
+Description=Send completed note explanation and audio notifications
+After=network-online.target docker.service
+Wants=network-online.target
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/personal-ai-portal/alerts.env
+ExecStart=/usr/bin/python3 /opt/personal-ai-portal-security/notify-lessons.py
+StateDirectory=personal-ai-portal-lesson-mail
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/personal-ai-portal-lesson-mail
+MemoryMax=64M
+CPUQuota=25%
+TimeoutStartSec=90

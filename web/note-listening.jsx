@@ -17,7 +17,12 @@ function readPosition(id) {
 }
 
 export default function NoteListening({ api, note }) {
-  const [open, setOpen] = useState(false);
+  const requestedLesson = useRef(
+    new URLSearchParams(location.search).get("listen") || "",
+  );
+  const [open, setOpen] = useState(() =>
+    /^[a-f0-9]{64}$/.test(requestedLesson.current),
+  );
   const [plan, setPlan] = useState(null);
   const [part, setPart] = useState(0);
   const [jobs, setJobs] = useState([]);
@@ -61,6 +66,11 @@ export default function NoteListening({ api, note }) {
         if (selected) {
           const update = next.find((j) => j.id === selected.id);
           if (update) setJob(update);
+        } else if (requestedLesson.current) {
+          const target = next.find((j) => j.id === requestedLesson.current);
+          if (target) setJob(target);
+          else setError("邮件对应的讲解已删除或暂不可用，可重新生成。");
+          requestedLesson.current = "";
         }
       } catch (e) {
         if (!stopped) setError(e.message);
@@ -265,9 +275,15 @@ export default function NoteListening({ api, note }) {
                 <p role="status">语音或 AI 服务暂未配置。</p>
               )}
               <p className="muted">
-                讲稿使用你的 Sub2API 额度；新语音由 MiniMax 播报男声合成，单独计费。
+                讲稿使用你的 Sub2API 额度；新语音由 MiniMax
+                播报男声合成，单独计费。
                 生成可能需要几分钟，任务在服务器继续执行，可稍后回来；重复生成同一章节会复用结果。
               </p>
+              {plan.emailNotifications && (
+                <p className="listen-email-notice">
+                  讲解与音频全部完成后，会发送邮件通知你，关闭页面也能收到。
+                </p>
+              )}
             </>
           ) : (
             <p>正在读取章节…</p>

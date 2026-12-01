@@ -184,6 +184,16 @@ try {
   assert.ok(
     await page.getByText("先看矩阵的行与列。", { exact: true }).isVisible(),
   );
+  // The completion email opens the exact saved recording without starting a new job.
+  await page.goto(
+    base + "/notes/?note=" + encodeURIComponent(note.path) + "&listen=" + id,
+  );
+  await page.locator("audio").waitFor();
+  assert.equal(
+    await page.locator("audio").getAttribute("src"),
+    "/portal-api/listen/audio/" + id,
+  );
+  assert.equal(submitted, 1, "email link must not generate or charge again");
   await page.getByRole("button", { name: "删除这篇讲解" }).click();
   await page.getByRole("button", { name: "确认", exact: true }).click();
   await audio.waitFor({ state: "detached" });

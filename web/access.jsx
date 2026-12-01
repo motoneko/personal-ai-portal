@@ -10,6 +10,7 @@ import {
 } from "naive-icons";
 import "animal-island-ui/style";
 import "./access.css";
+import ThemePicker from "./theme-picker.jsx";
 const go = (path) => location.assign(path);
 async function api(route, options = {}) {
   const response = await fetch("/portal-api/" + route, {
@@ -206,6 +207,7 @@ createRoot(document.getElementById("app")).render(
           <LeafIcon size={34} />
           <strong>栖站</strong>
         </a>
+        <ThemePicker />
       </header>
       {location.pathname === "/portal-login/recover/" ? (
         <Recovery />

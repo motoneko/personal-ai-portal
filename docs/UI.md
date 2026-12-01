@@ -1,5 +1,13 @@
 # Frontend design source
 
+## 网站外观
+
+顶部「外观」提供跟随系统、浅色和深色三种选项，默认跟随系统。iOS Safari/PWA 与桌面浏览器通过 `prefers-color-scheme` 实时切换，返回前台也会重新检查，无需刷新。选择保存在同源的 `portal.appearance.v1`，同步到其他标签页和白板 iframe；存储被禁用时支持本次页面临时切换。
+
+`theme.js` 在页面内容之前设置外观和浏览器主题色，`theme.css` 统一 Animal Island 颜色变量。已安装的 4.0.1 组件仍有硬编码颜色，`build-theme.mjs` 生成只替换颜色的变量兼容层，保留组件形状、尺寸和动画。匿名可用的主题资源没有模块名称或配置；遥控台/量化代理页的额外样式单独鉴权。原笔记纸张/深色阅读偏好保留，默认岛屿阅读主题跟随全站；白板的界面主题为本地偏好，不写入共享画作。
+
+CI 同时在 Chromium 和 WebKit 的 iPhone 模拟环境验证实时系统切换、手动覆盖、刷新与跨页同步、禁止存储回退、登录隐私、公式代码及手机布局。
+
 The frontend uses the actual React components from `animal-island-ui` and icons from `naive-icons`.
 
 Implementation follows the upstream skill:

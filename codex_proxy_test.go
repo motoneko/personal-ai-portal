@@ -1,11 +1,40 @@
 package main
 
 import (
+	"compress/gzip"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 )
+
+func TestCodexHTMLSharedAppearanceAndCompression(t *testing.T) {
+	a := testApp(t)
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("ETag", `"before-injection"`)
+		w.Header().Set("Content-Encoding", "gzip")
+		writer := gzip.NewWriter(w)
+		defer writer.Close()
+		writer.Write([]byte(`<html><head><script src="/portal-assets/session-guard.js"></script></head><body>console</body></html>`))
+	}))
+	defer backend.Close()
+	t.Setenv("CODEX_RELAY_URL", backend.URL)
+	t.Setenv("CODEX_GATEWAY_KEY", strings.Repeat("g", 64))
+	c := loginCookie(t, a)
+	r := httptest.NewRequest("GET", "/codex/", nil)
+	r.AddCookie(c)
+	r.Header.Set("Accept-Encoding", "br,gzip")
+	w := httptest.NewRecorder()
+	a.ServeHTTP(w, r)
+	if w.Code != 200 || w.Header().Get("Content-Encoding") != "" || w.Header().Get("ETag") != "" {
+		t.Fatal(w.Code, w.Header())
+	}
+	body := w.Body.String()
+	if strings.Count(body, "/portal-assets/session-guard.js") != 1 || !strings.Contains(body, "/portal-assets/theme.js") || !strings.Contains(body, "/portal-assets/theme.css") {
+		t.Fatal("missing or duplicate document integration")
+	}
+}
 
 func TestCodexProxySessionAndDeviceSeparation(t *testing.T) {
 	a := testApp(t)

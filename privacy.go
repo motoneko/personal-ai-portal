@@ -13,6 +13,8 @@ import (
 
 func publicPortalAsset(p string) bool {
 	switch p {
+	case "/portal-assets/theme.js", "/portal-assets/theme.css":
+		return true
 	case "/portal-assets/access.js", "/portal-assets/access.css", "/portal-assets/manifest.webmanifest", "/portal-assets/favicon.svg", "/portal-assets/island-app-icon.png", "/portal-assets/island-app-192.png", "/portal-assets/island-app-512.png":
 		return true
 	}
@@ -149,6 +151,9 @@ func rewritePrivateHTML(resp *http.Response, returnLink bool) error {
 	if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
 		return nil
 	}
+	if resp.Request != nil && resp.Request.Method == "HEAD" {
+		return nil
+	}
 	const limit = 8 << 20
 	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	resp.Body.Close()
@@ -158,9 +163,14 @@ func rewritePrivateHTML(resp *http.Response, returnLink bool) error {
 	if len(data) > limit {
 		return fmt.Errorf("private HTML too large")
 	}
-	scripts := `<script src="/portal-assets/session-guard.js"></script>`
+	scripts := ""
+	if !bytes.Contains(data, []byte(`/portal-assets/session-guard.js`)) {
+		scripts = `<script src="/portal-assets/session-guard.js"></script>`
+	}
 	if returnLink {
 		scripts += `<script defer src="/portal-assets/sub2api-return.js"></script>`
+	} else {
+		scripts += `<link rel="stylesheet" href="/portal-assets/theme.css"><link rel="stylesheet" href="/portal-assets/workspace-theme.css"><script src="/portal-assets/theme.js"></script>`
 	}
 	// Independent of the upstream SPA, routes and hashed bundle names. HTML
 	// tag names are case insensitive; fragments still get the guarded scripts.

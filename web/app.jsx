@@ -51,6 +51,7 @@ import QRCode from "qrcode";
 import { diffLines } from "diff";
 import Notes from "./notes.jsx";
 import IOSInstall from "./ios.jsx";
+import ThemePicker from "./theme-picker.jsx";
 
 const modules = [
   {
@@ -309,6 +310,7 @@ function App() {
             <a href="/notes/">翻翻笔记</a>
           </nav>
           <div className="header-actions">
+            <ThemePicker />
             <Tag color="app-green" size="small">
               {session.authenticated ? "岛民已归来" : "欢迎来做客"}
             </Tag>

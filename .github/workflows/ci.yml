@@ -34,6 +34,7 @@ jobs:
             sleep 1
           done
           node tests/privacy.mjs
+          node tests/theme.mjs
           node tests/sub2api-return.mjs
           npm run test:ui
           npm run test:markdown

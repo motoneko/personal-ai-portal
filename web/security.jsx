@@ -4,6 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import world from "world-atlas/countries-110m.json";
 import { feature } from "topojson-client";
+import { usePortalTheme } from "./theme-picker.jsx";
 // Keep dateline-crossing islands together instead of drawing a line across the world.
 const countries = feature(world, world.objects.countries);
 for (const country of countries.features) {
@@ -33,6 +34,7 @@ const names = {
 const clock = (t) =>
   t ? new Date(Number(t) * 1000).toLocaleString() : "尚未收到";
 export default function Security({ api }) {
+  const appearance = usePortalTheme();
   const [hours, setHours] = useState("24"),
     [kind, setKind] = useState("all"),
     [ip, setIP] = useState(""),
@@ -45,6 +47,7 @@ export default function Security({ api }) {
   const container = useRef(),
     map = useRef(),
     markers = useRef(),
+    land = useRef(),
     sequence = useRef(0),
     alive = useRef(true);
   async function load(before = 0) {
@@ -99,7 +102,7 @@ export default function Security({ api }) {
     }).setView([20, 0], 2);
     map.current = m;
     L.control.zoom({ position: "topright" }).addTo(m);
-    L.geoJSON(countries, {
+    land.current = L.geoJSON(countries, {
       style: {
         color: "#c6b998",
         weight: 0.8,
@@ -133,6 +136,13 @@ export default function Security({ api }) {
     };
   }, []);
   useEffect(() => {
+    land.current?.setStyle(
+      appearance.resolved === "dark"
+        ? { color: "#64765d", fillColor: "#354330" }
+        : { color: "#c6b998", fillColor: "#e9e2c9" },
+    );
+  }, [appearance.resolved]);
+  useEffect(() => {
     if (!markers.current) return;
     markers.current.clearLayers();
     for (const p of data?.points || []) {
@@ -143,7 +153,18 @@ export default function Security({ api }) {
       node.textContent = `${p.ip}\n${loc.country} ${loc.city}\n${p.count} 条记录 · ${p.failed} 次密码失败 · ${p.suspicious} 次安全事件\n点击圆点筛选此 IP`;
       L.circleMarker([loc.lat, loc.lon], {
         radius: Math.min(20, 5 + Math.log2(1 + p.count) * 2),
-        color: p.suspicious ? "#a64b3e" : p.failed ? "#a87328" : "#387c70",
+        color:
+          appearance.resolved === "dark"
+            ? p.suspicious
+              ? "#ffaca0"
+              : p.failed
+                ? "#f0cf7f"
+                : "#9ed8bd"
+            : p.suspicious
+              ? "#a64b3e"
+              : p.failed
+                ? "#a87328"
+                : "#387c70",
         fillOpacity: 0.7,
         weight: 2,
       })
@@ -154,7 +175,7 @@ export default function Security({ api }) {
         })
         .addTo(markers.current);
     }
-  }, [data]);
+  }, [data, appearance.resolved]);
   const s = data?.summary || {};
   return (
     <div className="security-page">

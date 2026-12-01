@@ -62,6 +62,9 @@ func (a *app) codexProxy(w http.ResponseWriter, r *http.Request) {
 	proxy := httputil.ReverseProxy{Rewrite: func(pr *httputil.ProxyRequest) {
 		pr.SetURL(target)
 		pr.Out.Host = target.Host
+		if path == "/codex/" {
+			pr.Out.Header.Del("Accept-Encoding")
+		}
 		for _, k := range []string{"X-Qizhan-Time", "X-Qizhan-Session", "X-Qizhan-Signature", "X-Forwarded-User", "X-Portal-Client-IP"} {
 			pr.Out.Header.Del(k)
 		}
@@ -85,6 +88,9 @@ func (a *app) codexProxy(w http.ResponseWriter, r *http.Request) {
 		pr.Out.Header.Set("X-Forwarded-Proto", "https")
 	}, ModifyResponse: func(resp *http.Response) error {
 		resp.Header.Del("X-Portal-Cache")
+		if !agent && path == "/codex/" {
+			return guardPrivateHTML(resp)
+		}
 		if (r.Method == "GET" || r.Method == "HEAD") && codexVersionedAsset.MatchString(path) && (resp.StatusCode == 200 || resp.StatusCode == 304) && resp.Header.Get("Cache-Control") == "private, no-cache" {
 			resp.Header.Set("X-Portal-Cache", "revalidate")
 		} else {
