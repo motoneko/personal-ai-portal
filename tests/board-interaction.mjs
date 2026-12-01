@@ -55,6 +55,17 @@ export async function liveStroke(
 }
 
 export async function uniformButtons(frame) {
+  // Animal Island modals enter with a scale animation. Measure settled touch
+  // targets, keeping the exact 44px assertion rather than accepting a smaller size.
+  await frame.waitForFunction(() => {
+    const buttons = [...document.querySelectorAll(".board-button")].filter(
+      (node) => node.getClientRects().length,
+    );
+    return (
+      buttons.length >= 2 &&
+      buttons.every((node) => node.getBoundingClientRect().height === 44)
+    );
+  });
   const buttons = await frame
     .locator(".board-button:visible")
     .evaluateAll((nodes) =>
