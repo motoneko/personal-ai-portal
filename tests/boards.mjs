@@ -2,7 +2,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import {
-  liveStroke,
+  simultaneousStrokes,
   uniformButtons,
   viewportFullscreen,
 } from "./board-interaction.mjs";
@@ -165,9 +165,9 @@ try {
   await wire(gp, "snapshot", "draw");
   await uniformButtons(f);
   await uniformButtons(gp);
-  const liveIDs = await Promise.all([
-    liveStroke(p, f, gp),
-    liveStroke(gp, gp, f, { x: 600, y: 420 }),
+  const liveIDs = await simultaneousStrokes([
+    { page: p, frame: f, observer: gp },
+    { page: gp, frame: gp, observer: f, x: 600, y: 420 },
   ]);
   await Promise.all([waitSaved(f), waitSaved(gp)]);
   const before = await f.evaluate(

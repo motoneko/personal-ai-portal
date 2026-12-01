@@ -2,17 +2,21 @@ import { webkit, devices } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import {
-  liveStroke,
+  simultaneousStrokes,
   uniformButtons,
   viewportFullscreen,
 } from "./board-interaction.mjs";
 
 const base = process.env.PORTAL_TEST_URL || "http://127.0.0.1:8090";
-const browser = await webkit.launch({ headless: true });
-const contexts = [],
+const browsers = [],
+  contexts = [],
   errors = [];
 let project;
 async function tablet() {
+  // Separate devices have independent input/focus state. Use separate browser
+  // processes too, rather than two tabs sharing WebKit's native input state.
+  const browser = await webkit.launch({ headless: true });
+  browsers.push(browser);
   const context = await browser.newContext({
     ...devices["iPad Pro 11"],
     ...(process.env.PORTAL_TEST_PROXY
@@ -118,9 +122,9 @@ try {
     .waitFor();
   await uniformButtons(f);
   await uniformButtons(gp);
-  const ids = await Promise.all([
-    liveStroke(page, f, gp, { x: 330, y: 270 }),
-    liveStroke(gp, gp, f, { x: 430, y: 450 }),
+  const ids = await simultaneousStrokes([
+    { page, frame: f, observer: gp, x: 330, y: 270 },
+    { page: gp, frame: gp, observer: f, x: 430, y: 450 },
   ]);
   await Promise.all([saved(f), saved(gp)]);
   for (const id of ids)
@@ -200,5 +204,5 @@ try {
     });
   } catch {}
   for (const context of contexts) await context.close();
-  await browser.close();
+  for (const browser of browsers) await browser.close();
 }

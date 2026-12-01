@@ -1,18 +1,65 @@
 import assert from "node:assert/strict";
 
+export async function simultaneousStrokes(endpoints) {
+  let prepared = 0,
+    release;
+  const start = new Promise((resolve) => {
+    release = resolve;
+  });
+  const ready = () => {
+    if (++prepared === endpoints.length) release();
+    return start;
+  };
+  const outcomes = await Promise.allSettled(
+    endpoints.map(({ page, frame, observer, ...options }) =>
+      liveStroke(page, frame, observer, { ...options, ready }).catch(
+        (error) => {
+          release();
+          throw error;
+        },
+      ),
+    ),
+  );
+  const failure = outcomes.find((result) => result.status === "rejected");
+  if (failure) throw failure.reason;
+  return outcomes.map((result) => result.value);
+}
+
 export async function liveStroke(
   page,
   frame,
   observer,
-  { x = 410, y = 260 } = {},
+  { x = 410, y = 260, ready = async () => {} } = {},
 ) {
   const penTool = frame.getByTestId("toolbar-freedraw");
   await penTool.locator("..").click();
   assert.equal(await penTool.isChecked(), true);
   const before = await frame.evaluate(() => window.boardSent.length);
+  await frame.evaluate(() => {
+    window.boardStrokeEvents = [];
+    window.boardStrokeController = new AbortController();
+    for (const type of [
+      "pointerdown",
+      "pointermove",
+      "pointerup",
+      "pointercancel",
+    ]) {
+      document.addEventListener(
+        type,
+        (event) => {
+          if (event.target.tagName === "CANVAS")
+            window.boardStrokeEvents.push({ type, buttons: event.buttons });
+        },
+        { capture: true, signal: window.boardStrokeController.signal },
+      );
+    }
+  });
   const box = await frame.locator("canvas.interactive").boundingBox();
   assert.ok(box);
   await page.mouse.move(box.x + x, box.y + y);
+  // Finish both toolbar interactions before either simulated user starts a
+  // stroke. A late tool click must not steal focus from the other held pointer.
+  await ready();
   await page.mouse.down();
   try {
     for (let i = 1; i <= 80; i++) {
@@ -46,11 +93,25 @@ export async function liveStroke(
     );
     assert.ok(
       versions >= 3,
-      "the other participant must see the stroke grow before pointerup",
+      `the other participant must see the stroke grow before pointerup: received ${versions} versions; sender ${JSON.stringify(
+        await frame.evaluate(
+          ([start, id]) => ({
+            visibility: document.visibilityState,
+            versions: window.boardSent
+              .slice(start)
+              .flatMap((m) => m.elements || [])
+              .filter((e) => e.id === id)
+              .map((e) => e.version),
+            pointerEvents: window.boardStrokeEvents,
+          }),
+          [before, id],
+        ),
+      )}; observer ${await observer.evaluate(() => document.visibilityState)}`,
     );
     return id;
   } finally {
     await page.mouse.up();
+    await frame.evaluate(() => window.boardStrokeController.abort());
   }
 }
 
@@ -82,6 +143,7 @@ export async function uniformButtons(frame) {
           rect = node.getBoundingClientRect();
         return {
           height: rect.height,
+          cssHeight: css.height,
           font: css.fontSize,
           padding: css.paddingInline,
           width: rect.width,
@@ -91,10 +153,11 @@ export async function uniformButtons(frame) {
   assert.ok(buttons.length >= 2);
   for (const button of buttons) {
     assert.equal(
-      button.height,
+      Math.round(button.height * 10000) / 10000,
       44,
       "all workspace action buttons use a 44px touch target",
     );
+    assert.equal(button.cssHeight, "44px");
     assert.equal(button.font, "14px");
     assert.equal(button.padding, "16px");
     assert.ok(button.width >= 96);
