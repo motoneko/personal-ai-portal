@@ -32,6 +32,7 @@ import (
 var files embed.FS
 
 type app struct {
+	network                                         *networkMonitor
 	boardOnce                                       sync.Once
 	boardHub                                        *boardHub
 	listening                                       *listener
@@ -82,7 +83,7 @@ func openDB(path string) (*sql.DB, error) {
 	db.SetMaxOpenConns(1)
 	_, e = db.Exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS login_recovery (id TEXT PRIMARY KEY, ip TEXT NOT NULL, ban_expiry INTEGER NOT NULL, expires INTEGER NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS login_bans (ip TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, updated INTEGER NOT NULL);`)
 	if e == nil {
-		_, e = db.Exec(auditSchema + quotaSchema + boardSchema)
+		_, e = db.Exec(auditSchema + quotaSchema + boardSchema + networkSchema)
 		if e == nil {
 			_, e = db.Exec("INSERT OR IGNORE INTO audit_meta VALUES('enabledAt',?)", strconv.FormatInt(time.Now().Unix(), 10))
 		}
@@ -129,6 +130,11 @@ func main() {
 	if err := a.initListening(); err != nil {
 		log.Fatal(err)
 	}
+	networkContext, stopNetwork := context.WithCancel(context.Background())
+	defer stopNetwork()
+	a.network = newNetworkMonitor(env("HOST_PROC", "/host/proc"), env("PORTAL_NETWORK_INTERFACES", ""))
+	a.network.sample(time.Now())
+	go a.network.run(networkContext)
 	srv := &http.Server{Addr: env("PORTAL_LISTEN", ":8090"), Handler: a, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 200 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
 	log.Printf("portal listening on %s", srv.Addr)
 	log.Fatal(srv.ListenAndServe())
@@ -260,6 +266,8 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.observatory(w, r)
 	case p == "/portal-api/status" && r.Method == "GET":
 		a.status(w, r)
+	case p == "/portal-api/status/network":
+		a.networkStatus(w, r)
 	case strings.HasPrefix(p, "/portal-api/quota/"):
 		a.quotaAccountAction(w, r)
 	case p == "/portal-api/quota" && r.Method == "GET":

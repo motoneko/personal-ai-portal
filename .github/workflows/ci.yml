@@ -28,7 +28,7 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
       - name: Browser integration tests
         run: |
-          PORTAL_DB=/tmp/portal-test.db PORTAL_LISTEN=127.0.0.1:8090 PORTAL_ORIGIN=http://127.0.0.1:8090 PORTAL_SECURE_COOKIE=false PORTAL_PASSWORD=preview-only-password-not-for-production /tmp/portal &
+          HOST_PROC=/tmp/portal-bandwidth-test-proc PORTAL_NETWORK_PROFILE=aws-t3.micro PORTAL_DB=/tmp/portal-test.db PORTAL_LISTEN=127.0.0.1:8090 PORTAL_ORIGIN=http://127.0.0.1:8090 PORTAL_SECURE_COOKIE=false PORTAL_PASSWORD=preview-only-password-not-for-production /tmp/portal &
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8090/portal-api/health; then break; fi
             sleep 1
@@ -41,6 +41,7 @@ jobs:
           npm run test:boards
           node tests/boards-tablet.mjs
           node tests/security.mjs
+          node tests/bandwidth.mjs
           node tests/quota.mjs
           PORTAL_DB=/tmp/portal-test.db node tests/recovery.mjs
 
