@@ -7,10 +7,13 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 )
+
+var codexVersionedAsset = regexp.MustCompile(`^/codex/assets/[A-Za-z0-9][A-Za-z0-9_.-]*-[A-Z0-9]{8}\.(js|css|woff2?|ttf|svg)$`)
 
 // Agent endpoints authenticate with their own single-use pairing/device tokens.
 // Every browser request is checked against the current portal session, including
@@ -80,9 +83,20 @@ func (a *app) codexProxy(w http.ResponseWriter, r *http.Request) {
 			pr.Out.Header.Set("X-Qizhan-Signature", hex.EncodeToString(h.Sum(nil)))
 		}
 		pr.Out.Header.Set("X-Forwarded-Proto", "https")
-	}, ModifyResponse: func(resp *http.Response) error { resp.Header.Set("Cache-Control", "no-store"); return nil }, ErrorHandler: func(w http.ResponseWriter, r *http.Request, e error) { fail(w, 502, "遥控台暂时不可用") }}
+	}, ModifyResponse: func(resp *http.Response) error {
+		resp.Header.Del("X-Portal-Cache")
+		if (r.Method == "GET" || r.Method == "HEAD") && codexVersionedAsset.MatchString(path) && (resp.StatusCode == 200 || resp.StatusCode == 304) && resp.Header.Get("Cache-Control") == "private, no-cache" {
+			resp.Header.Set("X-Portal-Cache", "revalidate")
+		} else {
+			resp.Header.Set("Cache-Control", "no-store")
+		}
+		return nil
+	}, ErrorHandler: func(w http.ResponseWriter, r *http.Request, e error) { fail(w, 502, "遥控台暂时不可用") }}
 	if strings.HasSuffix(path, "service-worker.js") {
 		w.Header().Set("Service-Worker-Allowed", "/codex/")
 	}
+	// The proxy response owns this header; avoid retaining ServeHTTP's
+	// default no-store alongside the authenticated revalidation policy.
+	w.Header().Del("Cache-Control")
 	proxy.ServeHTTP(w, r)
 }

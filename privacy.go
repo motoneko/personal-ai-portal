@@ -131,7 +131,7 @@ func (a *app) upstreamWeb(w http.ResponseWriter, r *http.Request) {
 		pr.Out.Header.Del("X-Portal-Client-IP")
 		pr.Out.Header.Del("X-Forwarded-User")
 		pr.Out.Header.Set("X-Forwarded-Proto", "https")
-	}, ModifyResponse: guardPrivateHTML, ErrorHandler: func(w http.ResponseWriter, r *http.Request, e error) { fail(w, 502, "服务暂不可用") }}
+	}, ModifyResponse: guardSub2APIHTML, ErrorHandler: func(w http.ResponseWriter, r *http.Request, e error) { fail(w, 502, "服务暂不可用") }}
 	w.Header().Set("Content-Security-Policy", "frame-ancestors 'self'; object-src 'none'; base-uri 'self'")
 	proxy.ServeHTTP(w, r)
 }
@@ -139,6 +139,12 @@ func (a *app) upstreamWeb(w http.ResponseWriter, r *http.Request) {
 // Standalone proxied pages also discard their UI after a portal logout.
 // Go's proxy transport decodes gzip when we leave negotiation to it.
 func guardPrivateHTML(resp *http.Response) error {
+	return rewritePrivateHTML(resp, false)
+}
+func guardSub2APIHTML(resp *http.Response) error {
+	return rewritePrivateHTML(resp, true)
+}
+func rewritePrivateHTML(resp *http.Response, returnLink bool) error {
 	resp.Header.Set("Cache-Control", "no-store")
 	if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
 		return nil
@@ -152,9 +158,17 @@ func guardPrivateHTML(resp *http.Response) error {
 	if len(data) > limit {
 		return fmt.Errorf("private HTML too large")
 	}
-	marker := []byte("</head>")
-	guard := []byte(`<script src="/portal-assets/session-guard.js"></script></head>`)
-	data = bytes.Replace(data, marker, guard, 1)
+	scripts := `<script src="/portal-assets/session-guard.js"></script>`
+	if returnLink {
+		scripts += `<script defer src="/portal-assets/sub2api-return.js"></script>`
+	}
+	// Independent of the upstream SPA, routes and hashed bundle names. HTML
+	// tag names are case insensitive; fragments still get the guarded scripts.
+	if index := bytes.Index(bytes.ToLower(data), []byte("</head>")); index >= 0 {
+		data = append(append(append([]byte{}, data[:index]...), scripts...), data[index:]...)
+	} else {
+		data = append([]byte(scripts), data...)
+	}
 	resp.Body = io.NopCloser(bytes.NewReader(data))
 	resp.ContentLength = int64(len(data))
 	resp.Header.Del("Content-Length")

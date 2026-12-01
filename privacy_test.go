@@ -86,3 +86,39 @@ func TestProxiedHTMLGetsLogoutGuard(t *testing.T) {
 		t.Fatal("proxied document not protected")
 	}
 }
+
+func TestUpstreamReturnLinkSurvivesDifferentHTMLVersions(t *testing.T) {
+	for _, doc := range []string{"<html><head></head><body><div id='app-v1'></div></body></html>", "<!DOCTYPE html><HTML><HEAD></HEAD><BODY id='version2'></BODY></HTML>", "<main>new upstream fragment</main>"} {
+		response := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/html; charset=utf-8"}, "ETag": {"upstream"}}, Body: io.NopCloser(strings.NewReader(doc))}
+		if err := guardSub2APIHTML(response); err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(response.Body)
+		for _, script := range []string{"/portal-assets/session-guard.js", "/portal-assets/sub2api-return.js"} {
+			if strings.Count(string(data), script) != 1 {
+				t.Fatal("missing/duplicate independent script", string(data))
+			}
+		}
+		if response.Header.Get("ETag") != "" || response.ContentLength != int64(len(data)) {
+			t.Fatal("rewritten representation retained validator")
+		}
+	}
+	for _, kind := range []string{"application/json", "text/event-stream", "application/javascript"} {
+		response := &http.Response{Header: http.Header{"Content-Type": {kind}}, Body: io.NopCloser(strings.NewReader("upstream bytes"))}
+		if err := guardSub2APIHTML(response); err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(response.Body)
+		if string(data) != "upstream bytes" {
+			t.Fatal("non-HTML changed")
+		}
+	}
+	response := &http.Response{Header: http.Header{"Content-Type": {"text/html"}}, Body: io.NopCloser(strings.NewReader("<head></head>"))}
+	if err := guardPrivateHTML(response); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := io.ReadAll(response.Body)
+	if strings.Contains(string(data), "sub2api-return") {
+		t.Fatal("return link injected into unrelated app")
+	}
+}

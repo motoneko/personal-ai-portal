@@ -224,3 +224,22 @@ Obsidian 官方同步的只读接入与部署见 [方案](docs/OBSIDIAN.md)。�
 确认弹窗明确提示消耗 1 次，后端执行前重新核实可用次数。SQLite `quota_resets` 保存成功记录、请求编号和执行状态，重复请求不会再次消耗。同账号并发执行会被阻止。用户关闭页面不会中断已开始的操作。网络超时、异常成功响应或服务重启中的未完成操作标为结果待确认，暂停再次 Reset；需核对 Sub2API 的审计记录与实际额度后由维护人员确认，避免盲目重试。失败不计入成功次数，未知结果也不冒充成功。
 
 验证使用模拟上游接口，不消耗生产 Reset credit。生产部署使用 `compose.yml` 与 `compose.obsidian.yml`；替换门户前先停止 `portal-audit.timer` 并等待采集任务结束，健康检查通过后恢复定时器，避免主机采集程序与 SQLite 启停重叠。
+
+### Sub2API return navigation and Codex asset revalidation
+
+When `PORTAL_PRIVATE_UPSTREAM_UI=true`, the existing authenticated proxy injects
+`/portal-assets/sub2api-return.js` into upstream HTML. Its small, accessible
+“返回栖站” link lives outside the Sub2API application root in a Shadow DOM,
+so SPA navigation, upstream CSS and replacing the upstream Docker image do not
+remove it. The portal owns this integration; no Sub2API source or image patch is
+needed. JSON, streaming/API responses and `/v1` routing are unchanged. The script
+requires a portal session and is absent from anonymous login pages.
+
+Content-hashed Codex assets may use `private, no-cache` and ETag revalidation
+through the gateway. Authentication still precedes every 304; documents, APIs,
+service workers and conversations stay `no-store`. After both portal and relay
+images pass CI, run `sudo python3 deploy/security/remote_cache.py` on the proxy
+host to permit this narrowly marked revalidation policy through HAProxy. It
+checks the existing three cache rules, makes a private backup, validates the
+configuration and gracefully reloads; failures restore the previous file.
+The existing public-font immutable policy and every routing rule are preserved.
