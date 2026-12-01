@@ -48,7 +48,11 @@ export async function liveStroke(
         type,
         (event) => {
           if (event.target.tagName === "CANVAS")
-            window.boardStrokeEvents.push({ type, buttons: event.buttons });
+            window.boardStrokeEvents.push({
+              type,
+              buttons: event.buttons,
+              pointerType: event.pointerType,
+            });
         },
         { capture: true, signal: window.boardStrokeController.signal },
       );
@@ -102,7 +106,29 @@ export async function liveStroke(
               .flatMap((m) => m.elements || [])
               .filter((e) => e.id === id)
               .map((e) => e.version),
-            pointerEvents: window.boardStrokeEvents,
+            sent: window.boardSent
+              .slice(start)
+              .filter((m) => m.type === "patch")
+              .map((m) => ({
+                id: m.id,
+                elements: m.elements.map((e) => ({
+                  id: e.id,
+                  version: e.version,
+                  points: e.points?.length,
+                })),
+              })),
+            received: window.boardEvents
+              .filter((m) => m.type === "ack" || m.type === "error")
+              .map((m) => ({ type: m.type, id: m.id, error: m.error })),
+            status: [...document.querySelectorAll('[role="status"]')].map(
+              (e) => e.textContent,
+            ),
+            pointerEvents: Object.entries(
+              Object.groupBy(
+                window.boardStrokeEvents,
+                (e) => `${e.type}:${e.buttons}:${e.pointerType}`,
+              ),
+            ).map(([event, events]) => [event, events.length]),
           }),
           [before, id],
         ),
