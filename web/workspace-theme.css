@@ -1,0 +1,21 @@
+/* Private workspace selectors remain behind the portal session gate. */
+:root[data-portal-theme="dark"] .conversation {
+  --animal-text-color: #eee8d9;
+  --animal-text-color-secondary: #c3c8b7;
+  --animal-bg-color: #232821;
+  --animal-bg-color-secondary: #30382e;
+  --animal-border-color: #54604e;
+}
+:root[data-portal-theme="dark"] .module-nav a,
+:root[data-portal-theme="dark"] .directory-toggle small {
+  background: var(--animal-bg-color-secondary);
+  color: var(--animal-text-color);
+  border-color: var(--animal-border-color);
+}
+:root[data-portal-theme="dark"] .module-nav a.active,
+:root[data-portal-theme="dark"] .module-nav a:hover,
+:root[data-portal-theme="dark"] .directory-toggle:hover {
+  color: var(--animal-primary-color);
+  background: var(--animal-primary-color-bg);
+  border-color: var(--animal-border-color-hover);
+}

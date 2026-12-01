@@ -85,6 +85,9 @@ func TestProxiedHTMLGetsLogoutGuard(t *testing.T) {
 	if !strings.Contains(string(body), "/portal-assets/session-guard.js") || r.Header.Get("Cache-Control") != "no-store" || r.Header.Get("ETag") != "" || r.ContentLength != int64(len(body)) {
 		t.Fatal("proxied document not protected")
 	}
+	if !strings.Contains(string(body), "/portal-assets/theme.js") || !strings.Contains(string(body), "/portal-assets/theme.css") {
+		t.Fatal("proxied page missing shared appearance")
+	}
 }
 
 func TestUpstreamReturnLinkSurvivesDifferentHTMLVersions(t *testing.T) {

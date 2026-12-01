@@ -116,6 +116,7 @@ func TestLessonAuthorizationAndSource(t *testing.T) {
 }
 func TestLessonLifecycleCacheAndRange(t *testing.T) {
 	a, c, _ := listeningApp(t)
+	a.listening.mailEnabled = true
 	a.key = "private-key"
 	var calls atomic.Int32
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -155,6 +156,13 @@ func TestLessonLifecycleCacheAndRange(t *testing.T) {
 	if w.Code != 200 || calls.Load() != 1 {
 		t.Fatal("cache not reused")
 	}
+	mail, err := claimLessonMail(a.db, time.Now().Unix())
+	if err != nil || mail == nil || mail.Lesson != l.ID {
+		t.Fatal("completion notification missing", err)
+	}
+	if next, err := claimLessonMail(a.db, time.Now().Unix()); err != nil || next != nil {
+		t.Fatal("cached lesson queued another email", err)
+	}
 	r := httptest.NewRequest("GET", "/portal-api/listen/audio/"+l.ID, nil)
 	r.AddCookie(c)
 	r.Header.Set("Range", "bytes=0-99")
@@ -183,6 +191,7 @@ func TestLessonLifecycleCacheAndRange(t *testing.T) {
 }
 func TestLessonFailureRetryAndCancel(t *testing.T) {
 	a, c, _ := listeningApp(t)
+	a.listening.mailEnabled = true
 	a.key = "test"
 	var calls atomic.Int32
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -201,6 +210,9 @@ func TestLessonFailureRetryAndCancel(t *testing.T) {
 	failed := awaitLesson(t, a, l.ID, "failed")
 	if failed.Script != "中文讲稿。" {
 		t.Fatal("script lost after TTS failure")
+	}
+	if mail, err := claimLessonMail(a.db, time.Now().Unix()); err != nil || mail != nil {
+		t.Fatal("failed audio notified", err)
 	}
 	for i := 0; i < 100; i++ {
 		a.listening.mu.Lock()

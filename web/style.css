@@ -107,6 +107,10 @@ main {
   gap: 12px;
   align-items: center;
 }
+@media (max-width: 700px) {
+  .island-header .brand small { display: none; }
+  .header-actions { gap: 8px; }
+}
 .welcome {
   display: grid;
   grid-template-columns: 1.1fr 1fr;
@@ -1995,6 +1999,16 @@ textarea {
   color: var(--animal-text-color);
   font-family: var(--animal-font-family);
   line-height: 1.7;
+}
+:root[data-portal-theme="dark"] .security-map .leaflet-control a,
+:root[data-portal-theme="dark"] .security-map .leaflet-tooltip,
+:root[data-portal-theme="dark"] .security-map .leaflet-control-attribution {
+  background: var(--animal-bg-color-secondary);
+  color: var(--animal-text-color);
+  border-color: var(--animal-border-color);
+}
+:root[data-portal-theme="dark"] .bandwidth-direction[data-direction="upload"] {
+  background: var(--animal-warning-color-bg);
 }
 .security-table-wrap {
   overflow-x: auto;

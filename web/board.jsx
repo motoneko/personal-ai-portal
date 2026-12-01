@@ -19,6 +19,7 @@ import "animal-island-ui/style";
 import "@excalidraw/excalidraw/index.css";
 import "./board.css";
 import { BoardConnection } from "./board-connection";
+import ThemePicker, { usePortalTheme } from "./theme-picker.jsx";
 const base = document.body.dataset.api,
   owner = document.body.dataset.owner === "true";
 function Button({ className = "", ...props }) {
@@ -314,6 +315,7 @@ function App() {
           <h1>{board?.title || project?.title || "协作白板"}</h1>
         </div>
         <div className="board-actions">
+          <ThemePicker size="middle" className="board-button" />
           {board && session?.scope !== "board" && (
             <Button
               onClick={() => {
@@ -570,6 +572,7 @@ function App() {
   );
 }
 function Canvas({ board, session, onDirty, onFatal }) {
+  const appearance = usePortalTheme();
   const [api, setAPI] = useState(null),
     [status, setStatus] = useState("正在连接…"),
     [peers, setPeers] = useState([]),
@@ -667,6 +670,7 @@ function Canvas({ board, session, onDirty, onFatal }) {
         }}
       >
         <Excalidraw
+          theme={appearance.resolved}
           excalidrawAPI={setAPI}
           name={board.title}
           langCode="zh-CN"
@@ -695,7 +699,7 @@ function Canvas({ board, session, onDirty, onFatal }) {
               loadScene: !readOnly,
               saveToActiveFile: false,
               export: { saveFileToDisk: true },
-              toggleTheme: true,
+              toggleTheme: false,
             },
           }}
         >
@@ -705,7 +709,6 @@ function Canvas({ board, session, onDirty, onFatal }) {
             <MainMenu.DefaultItems.Export />
             <MainMenu.DefaultItems.SearchMenu />
             <MainMenu.DefaultItems.Help />
-            <MainMenu.DefaultItems.ToggleTheme />
             <MainMenu.DefaultItems.ChangeCanvasBackground />
           </MainMenu>
         </Excalidraw>

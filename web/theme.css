@@ -1,0 +1,32 @@
+:root {
+  color-scheme: light;
+  background-color: #f7f3df;
+}
+:root[data-portal-theme="dark"] {
+  color-scheme: dark;
+  --animal-bg-color: #232821;
+  --animal-bg-color-secondary: #30382e;
+  --animal-bg-color-disabled: #343a32;
+  --animal-text-color: #eee8d9;
+  --animal-text-color-secondary: #c3c8b7;
+  --animal-text-color-muted: #c3c8b7;
+  --animal-text-color-disabled: #9ba48f;
+  --animal-border-color: #54604e;
+  --animal-border-color-hover: #92ad82;
+  --animal-border-color-light: #424c3d;
+  --animal-primary-color: #9ed8bd;
+  --animal-primary-color-hover: #bee8d3;
+  --animal-primary-color-active: #b6dfbe;
+  --animal-primary-color-bg: #334c40;
+  --animal-success-color: #abd58b;
+  --animal-success-color-bg: #34462e;
+  --animal-warning-color: #f0cf7f;
+  --animal-warning-color-bg: #51462d;
+  --animal-error-color: #ffaca0;
+  --animal-error-color-bg: #563a32;
+  --animal-shadow-sm: 0 2px 4px #12180f55;
+  --animal-shadow-base: 0 3px 10px #12180f77;
+  --animal-shadow-lg: 0 8px 24px #12180f99;
+  background-color: var(--animal-bg-color);
+  color: var(--animal-text-color);
+}

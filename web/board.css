@@ -7,6 +7,30 @@
 * {
   box-sizing: border-box;
 }
+:root[data-portal-theme="dark"] .board-shell,
+:root[data-portal-theme="dark"] .project-sidebar { background: var(--animal-bg-color); }
+:root[data-portal-theme="dark"] .board-card,
+:root[data-portal-theme="dark"] .canvas-status,
+:root[data-portal-theme="dark"] .project-entry:hover,
+:root[data-portal-theme="dark"] .project-entry.selected { background: var(--animal-bg-color-secondary); border-color: var(--animal-border-color); }
+:root[data-portal-theme="dark"] .canvas-shell { border-color: var(--animal-border-color); }
+:root[data-portal-theme="dark"] .board-card-preview { background: var(--animal-primary-color-bg); color: var(--animal-primary-color); }
+:root[data-portal-theme="dark"] .board-eyebrow,
+:root[data-portal-theme="dark"] .project-entry span,
+:root[data-portal-theme="dark"] .legacy-drawing,
+:root[data-portal-theme="dark"] .legacy-drawing small,
+:root[data-portal-theme="dark"] .section-heading p,
+:root[data-portal-theme="dark"] .board-open p,
+:root[data-portal-theme="dark"] .board-empty,
+:root[data-portal-theme="dark"] .canvas-status [role="status"],
+:root[data-portal-theme="dark"] .collaborator-count { color: var(--animal-text-color-secondary); }
+:root[data-portal-theme="dark"] .board-error { background: var(--animal-error-color-bg); color: var(--animal-error-color); }
+:root[data-portal-theme="dark"] .collaborative-canvas .excalidraw {
+  --color-primary: #a8d3b8;
+  --color-primary-darker: #c1e6cc;
+  --color-primary-light: #344a3b;
+  --color-selection: #71987c;
+}
 body {
   margin: 0;
 }

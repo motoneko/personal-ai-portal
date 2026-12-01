@@ -33,6 +33,7 @@ try {
   for (const path of [
     "/portal-assets/app.js",
     "/portal-assets/app.css",
+    "/portal-assets/workspace-theme.css",
     "/portal-assets/drawing.js",
     "/board-assets/board.js",
     "/codex/assets/app.js",
@@ -51,6 +52,8 @@ try {
   );
   for (const path of [
     "/portal-assets/access.js",
+    "/portal-assets/theme.js",
+    "/portal-assets/theme.css",
     "/portal-assets/manifest.webmanifest",
     "/portal-sw.js",
   ]) {

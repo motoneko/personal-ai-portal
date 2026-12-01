@@ -19,6 +19,10 @@ a {
 }
 .access-shell header {
   padding: 0 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 .brand {
   display: flex;
@@ -53,7 +57,7 @@ a {
 }
 .error-text,
 [role="alert"] {
-  color: #a33b2e;
+  color: var(--animal-error-color);
 }
 .login-card label {
   font-size: 17px;

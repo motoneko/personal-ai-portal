@@ -91,7 +91,7 @@ func openDB(path string) (*sql.DB, error) {
 	return db, e
 }
 func main() {
-	if recoveryCommand() || securityCommand() {
+	if recoveryCommand() || securityCommand() || lessonMailCommand() {
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {

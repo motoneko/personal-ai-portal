@@ -36,6 +36,16 @@
 CI 验证 Go 权限/CSRF/路径/源版本/缓存/Range/失败重试/取消；浏览器验证真实音频事件、进度/倍速、切笔记和阅读模式、手机布局；语音容器在禁网和生产资源上限下使用模拟 HTTP 响应验证 MiniMax 参数、英文保留、完整音频校验和真实 MP3 编码；CI 不使用付费密钥，真实音色需部署前另行验证。iPhone 真机后台测试单独进行。
 
 
+## 生成完成邮件通知
+
+开启 `PORTAL_LISTEN_EMAIL_ENABLED=true` 后，新任务的讲稿和完整 MP3 都保存成功时，站点在同一数据库事务中写入待发通知。关闭页面不影响通知；生成失败、取消、读取历史或命中缓存不会发送。升级不会补发旧录音。邮件只包含标题和已登录才能访问的播放链接，不附带笔记正文、音频附件或登录凭据。
+
+复用服务器已有的 `/etc/personal-ai-portal/alerts.env`（SMTP 配置、`ALERT_SITE` 和 `ALERT_TO`）。SMTP 凭据保留在宿主机 root 私密文件，不挂入站点或同步容器。
+
+安装 `deploy/security/notify-lessons.py` 到 `/opt/personal-ai-portal-security/`（同目录保留 `notify.py`），安装 `portal-lesson-mail.service`、`portal-lesson-mail.timer` 到 `/etc/systemd/system/`，执行 `systemctl daemon-reload` 和 `systemctl enable --now portal-lesson-mail.timer`。每分钟处理一封，独立于安全告警的半小时汇总频率。用 `journalctl -u portal-lesson-mail.service` 查看不含正文或凭据的发送结果。
+
+通知队列存于原有 portal-data 数据库；失败指数退避重试，最高间隔一小时，进程退出后租约会恢复。已确认发送的通知不再发送；SMTP 接收成功但确认写入前进程崩溃的极小窗口可能导致重发，重试保留同一 Message-ID。删除讲解后未发送的通知会跳过。邮件链接自动展开对应录音，播放仍需用户点击。
+
 ## MiniMax 私密配置
 
 在服务器项目目录创建权限 `600` 的 `.env.voice`（已被 gitignore 和 dockerignore 忽略），仅交给语音侧车：
