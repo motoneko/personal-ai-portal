@@ -24,6 +24,7 @@ jobs:
       - run: CGO_ENABLED=1 go test -race ./...
       - run: python3 -m unittest discover -s deploy/tts -p "test_*.py"
       - run: python3 -m unittest discover -s deploy/security -p "test_*.py"
+      - run: python3 -m unittest discover -s deploy/network -p "test_*.py"
       - run: go build -o /tmp/portal .
       - run: npx playwright install --with-deps chromium webkit
       - name: Browser integration tests
