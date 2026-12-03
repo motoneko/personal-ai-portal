@@ -897,7 +897,15 @@ function Chat({ session }) {
                   <div>
                     <small>{m.role === "user" ? "岛主" : "AI 伙伴"}</small>
                     {m.role === "assistant" ? (
-                      <ChatMarkdown content={m.content} />
+                      <React.Suspense
+                        fallback={
+                          <div style={{ whiteSpace: "pre-wrap" }}>
+                            {m.content}
+                          </div>
+                        }
+                      >
+                        <ChatMarkdown content={m.content} />
+                      </React.Suspense>
                     ) : (
                       <div>{m.content}</div>
                     )}
