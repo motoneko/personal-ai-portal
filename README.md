@@ -11,7 +11,8 @@
 | 路径 | 功能 |
 | --- | --- |
 | `/` | 岛屿导航主页、白板/量化/笔记/聊天入口、最近内容、Sub2API 入口 |
-| `/chat/` | 模型选择、连续对话、聊天历史、提示词收藏 |
+| `/chat/` | 模型选择、连续对话、Markdown 回答、聊天历史、提示词收藏 |
+| `/translate/` | 自动识别语言；中文译为英文，其他译为中文，支持指定目标语言 |
 | `/tools/` | JSON 格式化/压缩、时间戳转换、逐行文本对比、二维码生成/下载 |
 | `/draw/` | 多项目协作白板、实时绘画、分享与旧 Drawnix 入口 |
 | `/quant/` | 已登录用户的量化研究工作台 |
@@ -243,3 +244,5 @@ host to permit this narrowly marked revalidation policy through HAProxy. It
 checks the existing three cache rules, makes a private backup, validates the
 configuration and gracefully reloads; failures restore the previous file.
 The existing public-font immutable policy and every routing rule are preserved.
+
+AI 翻译复用现有 Sub2API 配置。已有部署升级时运行 `sudo python3 deploy/security/translation_route.py`，在校验并备份 HAProxy 配置后加入翻译路由。
