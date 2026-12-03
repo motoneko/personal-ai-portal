@@ -67,9 +67,20 @@ class SubscriptionTest(unittest.TestCase):
         uris = base64.b64decode(universal).decode().splitlines()
         self.assertEqual(len(uris), 7)
         self.assertEqual(sum(u.startswith('vless://') for u in uris), 3)
-        plain = next(u for u in uris if unquote(urlsplit(u).fragment) == 'Existing-Shadowsocks')
+        plain = next(u for u in uris if unquote(urlsplit(u).fragment) == '🇸🇬 SG · Existing-Shadowsocks')
         self.assertEqual(parse_qs(urlsplit(plain).query), {})
         self.assertEqual(urlsplit(plain).hostname, subscription.PUBLIC_IP)
+
+    def test_country_labels_and_group_references(self):
+        body, _ = self.profile('clash')
+        profile = json.loads(body)
+        names = {p['name'] for p in profile['proxies']}
+        self.assertEqual(len(names), 7)
+        self.assertTrue(all(n.startswith('🇸🇬 SG · ') for n in names))
+        for group in profile['proxy-groups']:
+            self.assertTrue(set(group['proxies']) <= names | {'DIRECT'})
+        universal, _ = self.profile('sub')
+        self.assertEqual({unquote(urlsplit(u).fragment) for u in base64.b64decode(universal).decode().splitlines()}, names)
 
     def test_wrong_subscription_identifier_does_not_return_profile(self):
         self.handler.path = '/sub/not-the-token'

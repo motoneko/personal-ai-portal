@@ -30,3 +30,11 @@
   background-color: var(--animal-bg-color);
   color: var(--animal-text-color);
 }
+
+/* Use native CJK glyphs on iOS/macOS instead of downloading three full Chinese
+   font files. Keep Animal Island's Nunito Latin face and fallback elsewhere. */
+:root {
+  --animal-font-family:
+    Nunito, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui,
+    sans-serif !important;
+}

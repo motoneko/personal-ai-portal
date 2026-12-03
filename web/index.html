@@ -2,6 +2,55 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
+    <style>
+      html,
+      body {
+        background: #f7f3df;
+        color: #354738;
+      }
+      @media (prefers-color-scheme: dark) {
+        html,
+        body {
+          background: #232821;
+          color: #e5e8dc;
+        }
+      }
+      html[data-portal-theme="light"],
+      html[data-portal-theme="light"] body {
+        background: #f7f3df;
+        color: #354738;
+      }
+      html[data-portal-theme="dark"],
+      html[data-portal-theme="dark"] body {
+        background: #232821;
+        color: #e5e8dc;
+      }
+      .startup-placeholder {
+        min-height: 80vh;
+        display: grid;
+        place-content: center;
+        font: 18px system-ui;
+        text-align: center;
+      }
+      #session-veil {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        background: inherit;
+        padding: 24px;
+        display: grid;
+        place-content: center;
+        gap: 16px;
+        font: 18px system-ui;
+        text-align: center;
+      }
+      #session-veil[hidden] {
+        display: none;
+      }
+      html[data-session-pending] body > :not(#session-veil) {
+        visibility: hidden !important;
+      }
+    </style>
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#f7f3df" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -21,7 +70,9 @@
     <script type="module" src="/portal-assets/app.js"></script>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div class="startup-placeholder" role="status">栖站<br />正在加载…</div>
+    </div>
     <div id="toast" role="status" aria-live="polite"></div>
   </body>
 </html>

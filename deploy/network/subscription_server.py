@@ -77,13 +77,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if request_path not in (clash_path, universal_path):
             return None
 
-        tunnel_websocket_ss = 'CF-SG-Backbone-Shadowsocks-IPv4'
-        tunnel_vless = 'CF-SG-Backbone-VLESS-IPv4'
-        cdn_websocket_ss = 'CDN-Shadowsocks-WS-TLS-IPv4'
-        cdn_vless = 'CDN-VLESS-WS-TLS-IPv4'
-        websocket_ss = 'Shadowsocks-WebSocket'
-        direct_ss = 'Existing-Shadowsocks'
-        vless = 'Private-VLESS-WS-TLS'
+        tunnel_websocket_ss = '🇸🇬 SG · CF-SG-Backbone-Shadowsocks-IPv4'
+        tunnel_vless = '🇸🇬 SG · CF-SG-Backbone-VLESS-IPv4'
+        cdn_websocket_ss = '🇸🇬 SG · CDN-Shadowsocks-WS-TLS-IPv4'
+        cdn_vless = '🇸🇬 SG · CDN-VLESS-WS-TLS-IPv4'
+        websocket_ss = '🇸🇬 SG · Shadowsocks-WebSocket'
+        direct_ss = '🇸🇬 SG · Existing-Shadowsocks'
+        vless = '🇸🇬 SG · Private-VLESS-WS-TLS'
         proxies = [
             {
                 'name': tunnel_websocket_ss,
