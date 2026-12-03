@@ -1,6 +1,6 @@
 import { readAPIResponse } from "./api-response";
 import Translator from "./translator.jsx";
-import Security from "./security";
+const Security = React.lazy(() => import("./security.jsx"));
 import QuotaReset from "./quota-reset";
 import Bandwidth from "./bandwidth";
 import React, { useState, useEffect, useRef } from "react";
@@ -50,8 +50,8 @@ import "animal-island-ui/style";
 import "./style.css";
 import QRCode from "qrcode";
 import { diffLines } from "diff";
-import Notes, { MarkdownNote } from "./notes.jsx";
-import { renderNote } from "./note-markdown.js";
+const Notes = React.lazy(() => import("./notes.jsx"));
+const ChatMarkdown = React.lazy(() => import("./chat-markdown.jsx"));
 import IOSInstall from "./ios.jsx";
 import ThemePicker from "./theme-picker.jsx";
 
@@ -284,15 +284,21 @@ function Confirm({ record, onClose, onDone }) {
 }
 function App() {
   const [session, setSession] = useState(null),
+    [startupFailed, setStartupFailed] = useState(false),
+    [startupAttempt, setStartupAttempt] = useState(0),
     [toast, setToast] = useState("");
   useEffect(() => {
     inform = setToast;
-    api("session")
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    setStartupFailed(false);
+    api("session", { signal: controller.signal })
       .then((s) => {
         if (!s.authenticated) location.replace("/");
         else setSession(s);
       })
-      .catch(() => location.replace("/"));
+      .catch(() => setStartupFailed(true))
+      .finally(() => clearTimeout(timer));
     const expire = () => {
       document.documentElement.style.visibility = "hidden";
       setSession({ authenticated: false });
@@ -300,8 +306,12 @@ function App() {
       location.replace("/");
     };
     window.addEventListener("portal-session-expired", expire);
-    return () => window.removeEventListener("portal-session-expired", expire);
-  }, []);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+      window.removeEventListener("portal-session-expired", expire);
+    };
+  }, [startupAttempt]);
   useEffect(() => {
     if (toast) {
       const t = setTimeout(() => setToast(""), 4000);
@@ -311,7 +321,18 @@ function App() {
   if (!session)
     return (
       <Background className="loading-island">
-        <Blank Icon={SailboatIcon}>正在驶向你的小岛…</Blank>
+        <Blank Icon={SailboatIcon}>
+          {startupFailed ? (
+            <>
+              连接暂时不可用。
+              <Button onClick={() => setStartupAttempt((n) => n + 1)}>
+                重试
+              </Button>
+            </>
+          ) : (
+            "正在驶向你的小岛…"
+          )}
+        </Blank>
       </Background>
     );
   if (!session.authenticated) return null;
@@ -397,29 +418,33 @@ function App() {
           </nav>
         )}
         <main>
-          {pageID === "home" ? (
-            <Home session={session} />
-          ) : pageID === "ios" ? (
-            <IOSInstall />
-          ) : pageID === "draw" ? (
-            <DrawingWorkspace />
-          ) : pageID === "tools" ? (
-            <Tools />
-          ) : pageID === "chat" ? (
-            <Chat session={session} />
-          ) : pageID === "translate" ? (
-            <Translator api={api} />
-          ) : pageID === "notes" ? (
-            <Notes api={api} />
-          ) : pageID === "security" ? (
-            <Security api={api} />
-          ) : pageID === "status" ? (
-            <Status />
-          ) : pageID === "quota" ? (
-            <Quota />
-          ) : (
-            <Home session={session} />
-          )}
+          <ModuleBoundary>
+            <React.Suspense fallback={<p role="status">正在加载…</p>}>
+              {pageID === "home" ? (
+                <Home session={session} />
+              ) : pageID === "ios" ? (
+                <IOSInstall />
+              ) : pageID === "draw" ? (
+                <DrawingWorkspace />
+              ) : pageID === "tools" ? (
+                <Tools />
+              ) : pageID === "chat" ? (
+                <Chat session={session} />
+              ) : pageID === "translate" ? (
+                <Translator api={api} />
+              ) : pageID === "notes" ? (
+                <Notes api={api} />
+              ) : pageID === "security" ? (
+                <Security api={api} />
+              ) : pageID === "status" ? (
+                <Status />
+              ) : pageID === "quota" ? (
+                <Quota />
+              ) : (
+                <Home session={session} />
+              )}
+            </React.Suspense>
+          </ModuleBoundary>
         </main>
         <Divider type="ocean-wave" />
         <div className="footer-links">
@@ -694,14 +719,6 @@ function History({ items, onSelect, active, kind }) {
           从第一次探索开始吧。
         </p>
       )}
-    </div>
-  );
-}
-function ChatMarkdown({ content }) {
-  const rendered = React.useMemo(() => renderNote(content, ""), [content]);
-  return (
-    <div className="chat-markdown">
-      <MarkdownNote rendered={rendered} />
     </div>
   );
 }
@@ -1412,4 +1429,21 @@ function DrawingWorkspace() {
       allowFullScreen
     />
   );
+}
+
+class ModuleBoundary extends React.Component {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? (
+      <div role="alert">
+        页面加载失败，请检查网络后重试。
+        <button onClick={() => location.reload()}>重新加载</button>
+      </div>
+    ) : (
+      this.props.children
+    );
+  }
 }

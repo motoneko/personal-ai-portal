@@ -323,6 +323,9 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			w.Header().Set("Content-Type", mime.TypeByExtension(filepath.Ext(name)))
+			if (strings.HasSuffix(name, ".js") || strings.HasSuffix(name, ".css")) && revalidateAsset(w, r, b) {
+				return
+			}
 			if strings.HasSuffix(name, ".woff2") || strings.HasSuffix(name, ".woff") {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 				w.Header().Set("X-Portal-Cache", "immutable")
@@ -347,6 +350,9 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", typ)
+	if strings.HasPrefix(p, "/portal-assets/") && (strings.HasSuffix(p, ".js") || strings.HasSuffix(p, ".css")) && revalidateAsset(w, r, b) {
+		return
+	}
 	if r.Method != "HEAD" {
 		w.Write(b)
 	}
@@ -757,4 +763,21 @@ func (a *app) status(w http.ResponseWriter, r *http.Request) {
 		out["disk"] = map[string]uint64{"total": fs.Blocks * uint64(fs.Bsize), "used": (fs.Blocks - fs.Bfree) * uint64(fs.Bsize), "available": fs.Bavail * uint64(fs.Bsize)}
 	}
 	jsonOut(w, 200, out)
+}
+
+// Called only after the anonymous gate. Even a matching ETag requires a session
+// for private bundles. Stable entrypoints revalidate on every use across releases.
+func revalidateAsset(w http.ResponseWriter, r *http.Request, b []byte) bool {
+	tag := fmt.Sprintf(`"%x"`, sha256.Sum256(b))
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("X-Portal-Cache", "revalidate")
+	w.Header().Set("ETag", tag)
+	for _, candidate := range strings.Split(r.Header.Get("If-None-Match"), ",") {
+		candidate = strings.TrimPrefix(strings.TrimSpace(candidate), "W/")
+		if candidate == tag || candidate == "*" {
+			w.WriteHeader(http.StatusNotModified)
+			return true
+		}
+	}
+	return false
 }
