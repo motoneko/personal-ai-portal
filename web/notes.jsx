@@ -67,7 +67,7 @@ function DiagramPreview({ code }) {
     </div>
   );
 }
-function MarkdownNote({ rendered }) {
+export function MarkdownNote({ rendered }) {
   const root = useRef(null);
   const [slots, setSlots] = useState([]);
   const [diagrams, setDiagrams] = useState([]);

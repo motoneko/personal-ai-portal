@@ -1,4 +1,5 @@
 import { readAPIResponse } from "./api-response";
+import Translator from "./translator.jsx";
 import Security from "./security";
 import QuotaReset from "./quota-reset";
 import Bandwidth from "./bandwidth";
@@ -49,11 +50,21 @@ import "animal-island-ui/style";
 import "./style.css";
 import QRCode from "qrcode";
 import { diffLines } from "diff";
-import Notes from "./notes.jsx";
+import Notes, { MarkdownNote } from "./notes.jsx";
+import { renderNote } from "./note-markdown.js";
 import IOSInstall from "./ios.jsx";
 import ThemePicker from "./theme-picker.jsx";
 
 const modules = [
+  {
+    id: "translate",
+    title: "AI 翻译",
+    short: "语言小屋",
+    desc: "自动识别语言，让表达跨越语言边界。",
+    hint: "自动识别 · 指定目标语言",
+    color: "app-green",
+    Icon: BookOpenIcon,
+  },
   {
     id: "quant",
     title: "量化工作台",
@@ -136,6 +147,21 @@ const modules = [
     Icon: WalletIcon,
   },
 ];
+modules.sort((a, b) => {
+  const order = [
+    "codex",
+    "translate",
+    "notes",
+    "draw",
+    "chat",
+    "quant",
+    "tools",
+    "security",
+    "status",
+    "quota",
+  ];
+  return order.indexOf(a.id) - order.indexOf(b.id);
+});
 const pageID = location.pathname.split("/")[1] || "home";
 const here = modules.find((m) => m.id === pageID);
 let inform = () => {};
@@ -381,6 +407,8 @@ function App() {
             <Tools />
           ) : pageID === "chat" ? (
             <Chat session={session} />
+          ) : pageID === "translate" ? (
+            <Translator api={api} />
           ) : pageID === "notes" ? (
             <Notes api={api} />
           ) : pageID === "security" ? (
@@ -482,7 +510,7 @@ function Home({ session }) {
       )
       .catch(() => {});
   }, [session.authenticated]);
-  const primary = ["draw", "quant", "notes", "chat"];
+  const primary = ["codex", "translate", "notes", "draw"];
   return (
     <div className="home-content">
       <section className="welcome">
@@ -669,6 +697,14 @@ function History({ items, onSelect, active, kind }) {
     </div>
   );
 }
+function ChatMarkdown({ content }) {
+  const rendered = React.useMemo(() => renderNote(content, ""), [content]);
+  return (
+    <div className="chat-markdown">
+      <MarkdownNote rendered={rendered} />
+    </div>
+  );
+}
 function Chat({ session }) {
   const [items, refresh] = useRecords("chat"),
     [prompts, refreshPrompts] = useRecords("prompt"),
@@ -843,7 +879,11 @@ function Chat({ session }) {
                   />
                   <div>
                     <small>{m.role === "user" ? "岛主" : "AI 伙伴"}</small>
-                    <div>{m.content}</div>
+                    {m.role === "assistant" ? (
+                      <ChatMarkdown content={m.content} />
+                    ) : (
+                      <div>{m.content}</div>
+                    )}
                   </div>
                 </div>
               ))

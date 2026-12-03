@@ -22,7 +22,7 @@ func publicPortalAsset(p string) bool {
 	return strings.HasPrefix(p, "/portal-assets/") && !strings.Contains(strings.TrimPrefix(p, "/portal-assets/"), "/") && (strings.HasSuffix(p, ".woff2") || strings.HasSuffix(p, ".woff") || strings.HasSuffix(p, ".ttf"))
 }
 func portalPage(p string) bool {
-	for _, name := range []string{"", "chat", "tools", "read", "lab", "status", "quota", "draw", "quant", "notes", "ios", "codex", "security", "portal-login"} {
+	for _, name := range []string{"", "chat", "translate", "tools", "read", "lab", "status", "quota", "draw", "quant", "notes", "ios", "codex", "security", "portal-login"} {
 		if p == "/"+name || p == "/"+name+"/" {
 			return true
 		}
@@ -33,7 +33,7 @@ func portalOwned(p string) bool {
 	if p == "/" || strings.HasPrefix(p, "/portal-") {
 		return true
 	}
-	for _, name := range []string{"chat", "tools", "read", "lab", "status", "quota", "draw", "quant", "notes", "ios", "codex", "security"} {
+	for _, name := range []string{"chat", "translate", "tools", "read", "lab", "status", "quota", "draw", "quant", "notes", "ios", "codex", "security"} {
 		if p == "/"+name || strings.HasPrefix(p, "/"+name+"/") {
 			return true
 		}

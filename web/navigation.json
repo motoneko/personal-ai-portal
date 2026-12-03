@@ -5,9 +5,14 @@
     "href": "/"
   },
   {
-    "id": "quant",
-    "title": "量化工作台",
-    "href": "/quant/"
+    "id": "codex",
+    "title": "Codex 遥控台",
+    "href": "/codex/"
+  },
+  {
+    "id": "translate",
+    "title": "AI 翻译",
+    "href": "/translate/"
   },
   {
     "id": "notes",
@@ -25,9 +30,9 @@
     "href": "/chat/"
   },
   {
-    "id": "codex",
-    "title": "Codex 遥控台",
-    "href": "/codex/"
+    "id": "quant",
+    "title": "量化工作台",
+    "href": "/quant/"
   },
   {
     "id": "tools",
