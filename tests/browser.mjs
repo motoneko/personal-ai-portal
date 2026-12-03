@@ -24,6 +24,36 @@ await page.locator("#login-form button").click();
 
 await page.locator(".cards .destination").first().waitFor();
 assert.equal(await page.locator(".cards .destination").count(), 4);
+assert.deepEqual(
+  (
+    await page
+      .locator(".cards .destination")
+      .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("href")))
+  ).slice(0, 3),
+  ["/codex/", "/translate/", "/notes/"],
+);
+await page.goto(base + "/translate/");
+let translationRequest;
+await page.route("**/portal-api/generate", async (route) => {
+  translationRequest = route.request().postDataJSON();
+  await route.fulfill({ json: { text: "Hello, world." } });
+});
+await page.locator("#translation-source").fill("你好，世界。");
+await page.getByRole("button", { name: "翻译", exact: true }).click();
+await page.locator(".translation-result").waitFor();
+assert.equal(translationRequest.targetLanguage, "auto");
+assert.equal(translationRequest.mode, "translate");
+assert.equal(
+  await page.locator(".translation-result").textContent(),
+  "Hello, world.",
+);
+await page.getByRole("combobox", { name: "目标语言" }).click();
+await page.getByRole("option", { name: "日语", exact: true }).click();
+await page.getByRole("button", { name: "翻译", exact: true }).click();
+await page.locator(".translation-result").waitFor();
+assert.equal(translationRequest.targetLanguage, "ja");
+await page.unroute("**/portal-api/generate");
+await page.goto(base);
 fs.mkdirSync("test-results", { recursive: true });
 await page.screenshot({
   path: "test-results/home-desktop.png",
@@ -119,8 +149,8 @@ assert.ok(
     .evaluate((el) => el.getBoundingClientRect().width > 1160),
 );
 assert.deepEqual(
-  (await page.locator(".module-nav button").allTextContents()).slice(1, 3),
-  ["量化工作台", "Obsidian 笔记"],
+  (await page.locator(".module-nav button").allTextContents()).slice(1, 4),
+  ["Codex 遥控台", "AI 翻译", "Obsidian 笔记"],
 );
 // A CDN error document must never reach JSON.parse or remove the user's draft.
 for (const scenario of [
@@ -187,12 +217,21 @@ await page.route("**/portal-api/models", (r) =>
 );
 await page.route("**/portal-api/generate", (r) =>
   r.fulfill({
-    json: { text: "Browser test response <script>window.XSS=true</script>" },
+    json: {
+      text: "# Browser test response\n\n**bold**\n\n| A | B |\n|---|---|\n|1|2|\n\n```python\nprint(1)\n```\n\n$x^2$\n\n<script>window.XSS=true</script>",
+    },
   }),
 );
 await page.locator("#chat-input").fill("browser test conversation");
 await page.locator("#send").click();
 await page.locator(".bubble.assistant").waitFor();
+await page.locator(".bubble.assistant h1").waitFor();
+assert.equal(await page.locator(".bubble.assistant table").count(), 1);
+assert.equal(await page.locator(".bubble.assistant .katex").count(), 1);
+await page
+  .locator(".bubble.assistant")
+  .getByRole("button", { name: "复制代码" })
+  .waitFor();
 assert.equal(await page.evaluate(() => window.XSS), undefined);
 await page.reload();
 await page.locator("[data-chat]").first().click();

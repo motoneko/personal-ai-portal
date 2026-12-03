@@ -108,8 +108,12 @@ main {
   align-items: center;
 }
 @media (max-width: 700px) {
-  .island-header .brand small { display: none; }
-  .header-actions { gap: 8px; }
+  .island-header .brand small {
+    display: none;
+  }
+  .header-actions {
+    gap: 8px;
+  }
 }
 .welcome {
   display: grid;
@@ -2120,4 +2124,45 @@ textarea {
   height: 100dvh;
   max-height: none;
   border-radius: 0;
+}
+
+.translator {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+}
+.translator textarea {
+  width: 100%;
+  min-height: 320px;
+  margin: 12px 0 20px;
+  resize: vertical;
+  box-sizing: border-box;
+}
+.translation-result {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  line-height: 1.85;
+}
+@media (max-width: 800px) {
+  .translator {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.chat-markdown {
+  white-space: normal;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.chat-markdown .markdown-note {
+  font-size: inherit;
+}
+.chat-markdown pre,
+.chat-markdown table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.chat-markdown table {
+  display: block;
 }
