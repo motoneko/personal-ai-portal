@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+import base64
+import http.server
+import json
+import pathlib
+import urllib.parse
+
+PUBLIC_IP = '2406:da18:780:c800:e81b:45e0:9ec5:940c'
+PUBLIC_PORT = 80
+DEPLOYMENT = pathlib.Path('/etc/x-ui/vpn-deployment.json')
+SS_CONFIG = pathlib.Path('/etc/shadowsocks-libev/config.json')
+ACME_ROOT = pathlib.Path('/var/www/acme/.well-known/acme-challenge')
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+
+    @staticmethod
+    def endpoint_host(server):
+        return f'[{server}]' if ':' in server and not server.startswith('[') else server
+
+    @staticmethod
+    def proxy_uri(proxy):
+        name = urllib.parse.quote(proxy['name'], safe='')
+        server = Handler.endpoint_host(proxy['server'])
+        port = proxy['port']
+
+        if proxy['type'] == 'ss':
+            credentials = f"{proxy['cipher']}:{proxy['password']}".encode()
+            user_info = base64.urlsafe_b64encode(credentials).decode().rstrip('=')
+            uri = f'ss://{user_info}@{server}:{port}'
+            if proxy.get('plugin'):
+                options = proxy.get('plugin-opts', {})
+                plugin_parts = [proxy['plugin']]
+                if options.get('mode'):
+                    plugin_parts.append(f"mode={options['mode']}")
+                if options.get('host'):
+                    plugin_parts.append(f"host={options['host']}")
+                if options.get('path'):
+                    plugin_parts.append(f"path={options['path']}")
+                if 'mux' in options:
+                    mux = options['mux']
+                    plugin_parts.append(f"mux={int(mux) if isinstance(mux, bool) else mux}")
+                if options.get('tls'):
+                    plugin_parts.append('tls')
+                plugin = urllib.parse.quote(';'.join(plugin_parts), safe='')
+                uri += f'/?plugin={plugin}'
+            return f'{uri}#{name}'
+
+        if proxy['type'] == 'vless':
+            parameters = {
+                'encryption': 'none',
+                'type': proxy.get('network', 'tcp'),
+            }
+            if proxy.get('tls'):
+                parameters['security'] = 'tls'
+                parameters['sni'] = proxy.get('servername', proxy['server'])
+            if proxy.get('client-fingerprint'):
+                parameters['fp'] = proxy['client-fingerprint']
+            websocket = proxy.get('ws-opts', {})
+            if websocket.get('path'):
+                parameters['path'] = websocket['path']
+            websocket_host = websocket.get('headers', {}).get('Host')
+            if websocket_host:
+                parameters['host'] = websocket_host
+            query = urllib.parse.urlencode(parameters, quote_via=urllib.parse.quote)
+            return f"vless://{proxy['uuid']}@{server}:{port}?{query}#{name}"
+
+        raise ValueError(f"unsupported proxy type: {proxy['type']}")
+
+    def load_profile(self):
+        deployment = json.loads(DEPLOYMENT.read_text(encoding='utf-8'))
+        shadowsocks = json.loads(SS_CONFIG.read_text(encoding='utf-8'))
+        clash_path = '/clash/' + deployment['subscription_id']
+        universal_path = '/sub/' + deployment['subscription_id']
+        request_path = urllib.parse.urlsplit(self.path).path
+        if request_path not in (clash_path, universal_path):
+            return None
+
+        tunnel_websocket_ss = 'CF-SG-Backbone-Shadowsocks-IPv4'
+        tunnel_vless = 'CF-SG-Backbone-VLESS-IPv4'
+        cdn_websocket_ss = 'CDN-Shadowsocks-WS-TLS-IPv4'
+        cdn_vless = 'CDN-VLESS-WS-TLS-IPv4'
+        websocket_ss = 'Shadowsocks-WebSocket'
+        direct_ss = 'Existing-Shadowsocks'
+        vless = 'Private-VLESS-WS-TLS'
+        proxies = [
+            {
+                'name': tunnel_websocket_ss,
+                'type': 'ss',
+                'server': 'tunnel.996cjz.com',
+                'port': 443,
+                'ip-version': 'ipv4',
+                'cipher': shadowsocks['method'],
+                'password': shadowsocks['password'],
+                'udp': False,
+                'plugin': 'v2ray-plugin',
+                'plugin-opts': {
+                    'mode': 'websocket',
+                    'tls': True,
+                    'host': 'tunnel.996cjz.com',
+                    'path': deployment['ss_websocket_path'],
+                    'mux': False,
+                },
+            },
+            {
+                'name': tunnel_vless,
+                'type': 'vless',
+                'server': 'tunnel.996cjz.com',
+                'port': 443,
+                'ip-version': 'ipv4',
+                'uuid': deployment['client_uuid'],
+                'network': 'ws',
+                'tls': True,
+                'servername': 'tunnel.996cjz.com',
+                'client-fingerprint': 'chrome',
+                'udp': True,
+                'ws-opts': {
+                    'path': deployment['websocket_path'],
+                    'headers': {'Host': 'tunnel.996cjz.com'},
+                },
+            },
+            {
+                'name': cdn_websocket_ss,
+                'type': 'ss',
+                'server': 'sg.996cjz.com',
+                'port': 443,
+                'ip-version': 'ipv4',
+                'cipher': shadowsocks['method'],
+                'password': shadowsocks['password'],
+                'udp': False,
+                'plugin': 'v2ray-plugin',
+                'plugin-opts': {
+                    'mode': 'websocket',
+                    'tls': True,
+                    'host': 'sg.996cjz.com',
+                    'path': deployment['ss_websocket_path'],
+                    'mux': False,
+                },
+            },
+            {
+                'name': cdn_vless,
+                'type': 'vless',
+                'server': 'sg.996cjz.com',
+                'port': 443,
+                'ip-version': 'ipv4',
+                'uuid': deployment['client_uuid'],
+                'network': 'ws',
+                'tls': True,
+                'servername': 'sg.996cjz.com',
+                'client-fingerprint': 'chrome',
+                'udp': True,
+                'ws-opts': {
+                    'path': deployment['websocket_path'],
+                    'headers': {'Host': 'sg.996cjz.com'},
+                },
+            },
+            {
+                'name': websocket_ss,
+                'type': 'ss',
+                'server': PUBLIC_IP,
+                'port': PUBLIC_PORT,
+                'cipher': shadowsocks['method'],
+                'password': shadowsocks['password'],
+                'udp': False,
+                'plugin': 'v2ray-plugin',
+                'plugin-opts': {
+                    'mode': 'websocket',
+                    'tls': True,
+                    'host': PUBLIC_IP,
+                    'path': deployment['ss_websocket_path'],
+                    'mux': False,
+                },
+            },
+            {
+                'name': direct_ss,
+                'type': 'ss',
+                'server': PUBLIC_IP,
+                'port': PUBLIC_PORT,
+                'cipher': shadowsocks['method'],
+                'password': shadowsocks['password'],
+                'udp': False,
+            },
+            {
+                'name': vless,
+                'type': 'vless',
+                'server': PUBLIC_IP,
+                'port': PUBLIC_PORT,
+                'uuid': deployment['client_uuid'],
+                'network': 'ws',
+                'tls': True,
+                'servername': PUBLIC_IP,
+                'client-fingerprint': 'chrome',
+                'udp': True,
+                'ws-opts': {
+                    'path': deployment['websocket_path'],
+                    'headers': {'Host': PUBLIC_IP},
+                },
+            },
+        ]
+        if request_path == universal_path:
+            lines = [self.proxy_uri(proxy) for proxy in proxies]
+            body = base64.b64encode(('\n'.join(lines) + '\n').encode())
+            return body, 'text/plain; charset=utf-8'
+
+        config = {
+            'ipv6': True,
+            'proxies': proxies,
+            'proxy-groups': [
+                {
+                    'name': 'PROXY',
+                    'type': 'select',
+                    'proxies': [tunnel_vless, tunnel_websocket_ss, cdn_vless, cdn_websocket_ss, websocket_ss, direct_ss, vless, 'DIRECT'],
+                }
+            ],
+            'rules': [
+                'IP-CIDR,127.0.0.0/8,DIRECT,no-resolve',
+                'IP-CIDR,10.0.0.0/8,DIRECT,no-resolve',
+                'IP-CIDR,172.16.0.0/12,DIRECT,no-resolve',
+                'IP-CIDR,192.168.0.0/16,DIRECT,no-resolve',
+                'IP-CIDR6,::1/128,DIRECT,no-resolve',
+                'IP-CIDR6,fc00::/7,DIRECT,no-resolve',
+                'MATCH,PROXY',
+            ],
+        }
+        return json.dumps(config, ensure_ascii=True, separators=(',', ':')).encode(), 'application/yaml; charset=utf-8'
+
+    def send_profile(self, include_body):
+        request_path = urllib.parse.urlsplit(self.path).path
+        challenge_prefix = '/.well-known/acme-challenge/'
+        if request_path.startswith(challenge_prefix):
+            token = request_path.removeprefix(challenge_prefix)
+            challenge = ACME_ROOT / token
+            if not token or '/' in token or not challenge.is_file():
+                self.send_error(404)
+                return
+            body = challenge.read_bytes()
+            content_type = 'text/plain; charset=utf-8'
+        else:
+            try:
+                profile = self.load_profile()
+            except Exception:
+                self.send_error(500)
+                return
+            if profile is None:
+                self.send_error(404)
+                return
+            body, content_type = profile
+        self.send_response(200)
+        self.send_header('Content-Type', content_type)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Profile-Update-Interval', '12')
+        self.end_headers()
+        if include_body:
+            self.wfile.write(body)
+
+    def do_GET(self):
+        self.send_profile(True)
+
+    def do_HEAD(self):
+        self.send_profile(False)
+
+    def log_message(self, format, *args):
+        return
+
+
+if __name__ == '__main__':
+    http.server.ThreadingHTTPServer(('127.0.0.1', 2097), Handler).serve_forever()
