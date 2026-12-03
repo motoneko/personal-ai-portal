@@ -1,3 +1,4 @@
+import { mkdir } from "node:fs/promises";
 import { chromium, webkit, devices } from "playwright";
 import assert from "node:assert/strict";
 const base = process.env.PORTAL_TEST_URL || "http://127.0.0.1:8090";
@@ -22,7 +23,13 @@ for (const engine of [chromium, webkit]) {
       await route.continue();
     });
     await page.goto(base, { waitUntil: "commit" });
-    await page.locator(".startup-placeholder").waitFor();
+    await page.locator(".startup-placeholder .arrival-card").waitFor();
+    assert.equal(
+      await page
+        .locator(".startup-placeholder .arrival-card")
+        .evaluate((el) => getComputedStyle(el).backgroundColor),
+      "rgb(48, 56, 46)",
+    );
     assert.doesNotMatch(
       await page.locator("body").innerText(),
       /Codex|Obsidian|量化/,
@@ -46,6 +53,20 @@ for (const engine of [chromium, webkit]) {
       ),
     );
     await page.getByText("网络暂时不可用，请检查连接后重试。").waitFor();
+    await mkdir("test-results", { recursive: true });
+    await page.screenshot({
+      path: `test-results/arrival-${engine.name()}-dark.png`,
+    });
+    const retryStyle = await page
+      .getByRole("button", { name: "重试", exact: true })
+      .evaluate((el) => ({
+        height: el.getBoundingClientRect().height,
+        radius: parseFloat(getComputedStyle(el).borderRadius),
+      }));
+    assert(
+      retryStyle.height >= 44 && retryStyle.radius >= 16,
+      "retry must retain Island touch-target and rounded style",
+    );
     assert.equal(await page.locator(".island-header").isVisible(), false);
     assert.equal(
       await page

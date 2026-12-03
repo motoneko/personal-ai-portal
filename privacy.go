@@ -57,6 +57,7 @@ func (a *app) accessPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	b = arrivalHTML(b)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.Method != "HEAD" {
 		w.Write(b)

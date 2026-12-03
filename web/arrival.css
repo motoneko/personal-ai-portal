@@ -1,0 +1,133 @@
+/* Small, self-contained Animal Island arrival surface. Shared by early HTML
+   and the session guard, without loading the authenticated React application. */
+.arrival-screen {
+  --arrival-bg: #f7f3df;
+  --arrival-card: #fffdf7;
+  --arrival-ink: #354738;
+  --arrival-muted: #687661;
+  --arrival-border: #bdcfac;
+  --arrival-accent: #cce7b5;
+  --arrival-shadow: #d9e3c9;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: max(24px, env(safe-area-inset-top))
+    max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom))
+    max(20px, env(safe-area-inset-left));
+  background: var(--arrival-bg);
+  color: var(--arrival-ink);
+  font-family: Nunito, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  line-height: 1.65;
+}
+@media (prefers-color-scheme: dark) {
+  .arrival-screen {
+    --arrival-bg: #232821;
+    --arrival-card: #30382e;
+    --arrival-ink: #eee8d9;
+    --arrival-muted: #c3c8b7;
+    --arrival-border: #64765d;
+    --arrival-accent: #435b38;
+    --arrival-shadow: #172015;
+  }
+}
+html[data-portal-theme="dark"] .arrival-screen {
+  --arrival-bg: #232821;
+  --arrival-card: #30382e;
+  --arrival-ink: #eee8d9;
+  --arrival-muted: #c3c8b7;
+  --arrival-border: #64765d;
+  --arrival-accent: #435b38;
+  --arrival-shadow: #172015;
+}
+html[data-portal-theme="light"] .arrival-screen {
+  --arrival-bg: #f7f3df;
+  --arrival-card: #fffdf7;
+  --arrival-ink: #354738;
+  --arrival-muted: #687661;
+  --arrival-border: #bdcfac;
+  --arrival-accent: #cce7b5;
+  --arrival-shadow: #d9e3c9;
+}
+.arrival-screen .arrival-card {
+  box-sizing: border-box;
+  width: min(100%, 400px);
+  padding: 32px 24px;
+  border: 2px solid var(--arrival-border);
+  border-radius: 32px;
+  background: var(--arrival-card);
+  box-shadow: 0 6px 0 var(--arrival-shadow);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.arrival-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 14px;
+  border-radius: 24px;
+  background: var(--arrival-accent);
+}
+.arrival-badge svg {
+  width: 34px;
+  height: 34px;
+}
+.arrival-card h1,
+.arrival-card h2 {
+  margin: 0 0 12px;
+  font-size: 26px;
+  line-height: 1.3;
+}
+.arrival-card p {
+  margin: 0 0 20px;
+  font-size: 16px;
+  color: var(--arrival-muted);
+}
+.arrival-retry {
+  appearance: none;
+  box-sizing: border-box;
+  min-height: 44px;
+  min-width: 132px;
+  padding: 10px 24px;
+  border: 2px solid var(--arrival-border);
+  border-radius: 18px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--arrival-ink);
+  background: var(--arrival-accent);
+  cursor: pointer;
+  box-shadow: 0 3px 0 var(--arrival-shadow);
+  touch-action: manipulation;
+}
+.arrival-retry:hover {
+  filter: brightness(1.04);
+}
+.arrival-retry:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.arrival-retry:focus-visible {
+  outline: 3px solid var(--arrival-ink);
+  outline-offset: 4px;
+}
+.arrival-retry:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.arrival-retry[hidden] {
+  display: none;
+}
+#session-veil.arrival-screen {
+  visibility: visible !important;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+}
+#session-veil[hidden] {
+  display: none;
+}
+html[data-session-pending] body > :not(#session-veil) {
+  visibility: hidden !important;
+}
