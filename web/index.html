@@ -5,6 +5,7 @@
     <style>
       html,
       body {
+        margin: 0;
         background: #f7f3df;
         color: #354738;
       }
@@ -12,7 +13,7 @@
         html,
         body {
           background: #232821;
-          color: #e5e8dc;
+          color: #eee8d9;
         }
       }
       html[data-portal-theme="light"],
@@ -23,34 +24,10 @@
       html[data-portal-theme="dark"],
       html[data-portal-theme="dark"] body {
         background: #232821;
-        color: #e5e8dc;
-      }
-      .startup-placeholder {
-        min-height: 80vh;
-        display: grid;
-        place-content: center;
-        font: 18px system-ui;
-        text-align: center;
-      }
-      #session-veil {
-        position: fixed;
-        inset: 0;
-        z-index: 2147483647;
-        background: inherit;
-        padding: 24px;
-        display: grid;
-        place-content: center;
-        gap: 16px;
-        font: 18px system-ui;
-        text-align: center;
-      }
-      #session-veil[hidden] {
-        display: none;
-      }
-      html[data-session-pending] body > :not(#session-veil) {
-        visibility: hidden !important;
+        color: #eee8d9;
       }
     </style>
+    <!--portal-arrival-style-->
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#f7f3df" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -71,7 +48,27 @@
   </head>
   <body>
     <div id="app">
-      <div class="startup-placeholder" role="status">栖站<br />正在加载…</div>
+      <div class="startup-placeholder arrival-screen" role="status">
+        <div class="arrival-card">
+          <span class="arrival-badge"
+            ><svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path
+                d="M25 6C12 4 5 10 7 19c2 9 17 11 18-13Z"
+                fill="currentColor"
+                opacity=".18"
+              />
+              <path
+                d="M25 6C12 4 5 10 7 19c2 9 17 11 18-13ZM6 27l13-14"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              /></svg
+          ></span>
+          <h1>栖站</h1>
+          <p>正在驶向你的小岛…</p>
+        </div>
+      </div>
     </div>
     <div id="toast" role="status" aria-live="polite"></div>
   </body>

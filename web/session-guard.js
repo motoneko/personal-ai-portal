@@ -1,33 +1,43 @@
+import arrivalCSS from "./arrival.css";
 // Resume behind a neutral veil: never reveal a stale authenticated snapshot.
 (() => {
   const style = document.createElement("style");
-  style.textContent = `
-    html[data-session-pending] body > :not(#session-veil) { visibility:hidden !important; }
-    #session-veil { visibility:visible !important; position:fixed; inset:0; z-index:2147483647; background:#f7f3df; color:#354738; padding:24px; display:grid; place-content:center; gap:16px; font:18px system-ui; text-align:center; }
-    #session-veil[hidden] { display:none; }
-    @media(prefers-color-scheme:dark) { #session-veil { background:#232821; color:#eee8d9; } }
-    html[data-portal-theme="dark"] #session-veil { background:#232821; color:#eee8d9; }
-    html[data-portal-theme="light"] #session-veil { background:#f7f3df; color:#354738; }
-  `;
+  style.textContent = arrivalCSS;
   document.head.append(style);
   let locked = false,
     pending = null,
-    veil;
-  function conceal(message = "正在确认登录状态…") {
+    veil,
+    label,
+    retry;
+  function conceal(message = "正在确认登录状态…", canRetry = false) {
     document.documentElement.setAttribute("data-session-pending", "");
     if (!document.body) return;
     if (!veil) {
       veil = document.createElement("div");
       veil.id = "session-veil";
+      veil.className = "arrival-screen";
       veil.setAttribute("role", "status");
-      const label = document.createElement("span");
-      const retry = document.createElement("button");
+      const card = document.createElement("div");
+      card.className = "arrival-card";
+      const badge = document.createElement("span");
+      badge.className = "arrival-badge";
+      badge.innerHTML =
+        '<svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M25 6C12 4 5 10 7 19c2 9 17 11 18-13Z" fill="currentColor" opacity=".18"/><path d="M25 6C12 4 5 10 7 19c2 9 17 11 18-13ZM6 27l13-14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      const title = document.createElement("h2");
+      title.textContent = "栖站";
+      label = document.createElement("p");
+      retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "arrival-retry";
       retry.textContent = "重试";
       retry.onclick = () => resume();
-      veil.append(label, retry);
+      card.append(badge, title, label, retry);
+      veil.append(card);
       document.body.append(veil);
     }
-    veil.firstChild.textContent = message;
+    label.textContent = message;
+    retry.hidden = !canRetry;
+    retry.disabled = !canRetry;
     veil.hidden = false;
   }
   function reveal() {
@@ -65,7 +75,7 @@
         if (session.authenticated !== true) throw new Error("Invalid session");
         reveal();
       } catch {
-        conceal("网络暂时不可用，请检查连接后重试。");
+        conceal("网络暂时不可用，请检查连接后重试。", true);
       } finally {
         clearTimeout(timer);
         pending = null;

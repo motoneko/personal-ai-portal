@@ -29,6 +29,7 @@ try {
   await p.getByRole("heading", { name: "访问与安全", exact: true }).waitFor();
   await p.locator(".security-map .leaflet-overlay-pane path").first().waitFor();
   const now = Math.floor(Date.now() / 1000);
+  const queries = [];
   const row = {
     id: 101,
     at: now,
@@ -45,6 +46,7 @@ try {
     },
   };
   await p.route("**/portal-api/security?**", async (route) => {
+    queries.push(new URL(route.request().url()).searchParams);
     await route.fulfill({
       json: {
         summary: { total: 1, ips: 1, visits: 0, failed: 1, suspected: 0 },
@@ -58,6 +60,15 @@ try {
             location: row.location,
           },
         ],
+        snapshot: 101,
+        range: { from: now - 3600, to: now },
+        breakdowns: {
+          bucketSeconds: 3600,
+          timeline: [{ at: now - 3600, total: 1, failed: 1, suspected: 0 }],
+          route: [{ key: "/notes/", count: 1 }],
+          kind: [{ key: "login_failed", count: 1 }],
+          status: [{ key: "401", count: 1 }],
+        },
         located: 1,
         next: 0,
         bans: [],
@@ -78,6 +89,45 @@ try {
     "203.0.113.8",
   );
   await p.getByRole("button", { name: "清除 IP" }).click();
+  await p.getByRole("button", { name: "高级筛选", exact: true }).click();
+  await p.getByRole("textbox", { name: "访问入口筛选" }).fill("/notes/");
+  await p.getByRole("combobox", { name: "HTTP 方法", exact: true }).click();
+  await p.getByRole("option", { name: "GET", exact: true }).click();
+  await p.getByRole("combobox", { name: "HTTP 状态类别" }).click();
+  await p.getByRole("option", { name: "4xx", exact: true }).click();
+  const filtered = p.waitForResponse(
+    (r) =>
+      r.url().includes("/portal-api/security?") &&
+      new URL(r.url()).searchParams.get("status") === "4xx",
+  );
+  await p.getByRole("button", { name: "应用筛选", exact: true }).click();
+  await filtered;
+  const latest = queries.at(-1);
+  assert.equal(latest.get("route"), "/notes/");
+  assert.equal(latest.get("method"), "GET");
+  await p
+    .getByLabel("当前筛选条件")
+    .getByText("状态 · 4xx", { exact: true })
+    .waitFor();
+  await p.getByRole("button", { name: "查看详情", exact: true }).click();
+  await p
+    .getByRole("region", { name: "事件详情" })
+    .getByText("事件 #101", { exact: true })
+    .waitFor();
+  assert.equal(await p.evaluate(() => window.securityXSS), undefined);
+  await p.getByText("查看每个时段的数据", { exact: true }).click();
+  await p
+    .getByRole("columnheader", { name: "时段开始", exact: true })
+    .waitFor();
+  const reset = p.waitForResponse(
+    (r) =>
+      r.url().includes("/portal-api/security?") &&
+      !new URL(r.url()).searchParams.has("status"),
+  );
+  await p.getByRole("button", { name: "重置筛选", exact: true }).click();
+  await reset;
+  assert(!queries.at(-1).has("method"));
+  assert(!queries.at(-1).has("route"));
   fs.mkdirSync("test-results", { recursive: true });
   await p.screenshot({
     path: "test-results/security-desktop.png",

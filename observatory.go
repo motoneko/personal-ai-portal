@@ -111,65 +111,62 @@ func lookupLocation(reader *maxmind.Reader, ip string) *auditLocation {
 }
 func (a *app) observatory(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	hours, _ := strconv.Atoi(q.Get("hours"))
-	if hours != 1 && hours != 24 && hours != 168 && hours != 720 {
-		hours = 24
-	}
-	where := "at>=?"
-	args := []any{time.Now().Add(-time.Duration(hours) * time.Hour).Unix()}
-	if ip := q.Get("ip"); ip != "" {
-		addr, e := netip.ParseAddr(ip)
-		if e != nil {
-			fail(w, 400, "请输入完整的 IPv4 或 IPv6 地址")
-			return
-		}
-		where += " AND ip=?"
-		args = append(args, addr.Unmap().String())
-	}
-	switch q.Get("kind") {
-	case "", "all":
-	case "visit":
-		where += " AND kind='visit'"
-	case "login":
-		where += " AND kind IN ('login_failed','login_success','global_throttle','login_blocked')"
-	case "attack":
-		where += " AND kind IN ('probe','ban','origin_rejected')"
-	case "rejected":
-		where += " AND kind='request_rejected'"
-	case "login_failed":
-		where += " AND kind='login_failed'"
-	default:
-		fail(w, 400, "事件类型无效")
+	filter, err := parseAuditFilter(q, time.Now().Unix())
+	if err != nil {
+		fail(w, 400, err.Error())
 		return
 	}
+	var snapshot int64
+	if q.Get("snapshot") != "" {
+		snapshot, _ = strconv.ParseInt(q.Get("snapshot"), 10, 64)
+	} else {
+		if err = a.db.QueryRow("SELECT coalesce(max(id),0) FROM audit_events").Scan(&snapshot); err != nil {
+			fail(w, 500, "记录暂不可用")
+			return
+		}
+		filter.where += " AND id<=?"
+		filter.args = append(filter.args, snapshot)
+	}
+	where, args := filter.where, filter.args
 	summary := struct {
-		Total     int `json:"total"`
-		IPs       int `json:"ips"`
-		Visits    int `json:"visits"`
-		Failed    int `json:"failed"`
-		Suspected int `json:"suspected"`
+		Total      int   `json:"total"`
+		Successful int   `json:"successful"`
+		Rejected   int   `json:"rejected"`
+		Routes     int   `json:"routes"`
+		Latest     int64 `json:"latest"`
+		IPs        int   `json:"ips"`
+		Visits     int   `json:"visits"`
+		Failed     int   `json:"failed"`
+		Suspected  int   `json:"suspected"`
 	}{}
-	e := a.db.QueryRow("SELECT count(*),count(DISTINCT ip),coalesce(sum(kind='visit'),0),coalesce(sum(kind='login_failed'),0),coalesce(sum(kind IN ('probe','ban','origin_rejected')),0) FROM audit_events WHERE "+where, args...).Scan(&summary.Total, &summary.IPs, &summary.Visits, &summary.Failed, &summary.Suspected)
+	e := a.db.QueryRow("SELECT count(*),count(DISTINCT ip),coalesce(sum(kind='visit'),0),coalesce(sum(kind='login_failed'),0),coalesce(sum(kind IN ('probe','ban','origin_rejected')),0),coalesce(sum(kind='login_success'),0),coalesce(sum(kind='request_rejected'),0),count(DISTINCT route),coalesce(max(at),0) FROM audit_events WHERE "+where, args...).Scan(&summary.Total, &summary.IPs, &summary.Visits, &summary.Failed, &summary.Suspected, &summary.Successful, &summary.Rejected, &summary.Routes, &summary.Latest)
 	if e != nil {
 		fail(w, 500, "记录暂不可用")
 		return
 	}
+	breakdowns, err := a.auditBreakdowns(filter)
+	if err != nil {
+		fail(w, 500, "统计暂不可用")
+		return
+	}
 	type point struct {
 		IP         string         `json:"ip"`
+		First      int64          `json:"first"`
+		Last       int64          `json:"last"`
 		Count      int            `json:"count"`
 		Failed     int            `json:"failed"`
 		Suspicious int            `json:"suspicious"`
 		Location   *auditLocation `json:"location,omitempty"`
 	}
 	points := []point{}
-	rows, e := a.db.Query("SELECT ip,count(*),sum(kind='login_failed'),sum(kind IN ('probe','ban','origin_rejected')) FROM audit_events WHERE "+where+" GROUP BY ip ORDER BY count(*) DESC LIMIT 500", args...)
+	rows, e := a.db.Query("SELECT ip,count(*),sum(kind='login_failed'),sum(kind IN ('probe','ban','origin_rejected')),min(at),max(at) FROM audit_events WHERE "+where+" GROUP BY ip ORDER BY count(*) DESC,ip LIMIT 500", args...)
 	if e != nil {
 		fail(w, 500, "记录暂不可用")
 		return
 	}
 	for rows.Next() {
 		var p point
-		if rows.Scan(&p.IP, &p.Count, &p.Failed, &p.Suspicious) == nil {
+		if rows.Scan(&p.IP, &p.Count, &p.Failed, &p.Suspicious, &p.First, &p.Last) == nil {
 			points = append(points, p)
 		}
 	}
@@ -237,5 +234,9 @@ func (a *app) observatory(w http.ResponseWriter, r *http.Request) {
 	geoState.Lock()
 	geoReady := geoReaderLocked() != nil
 	geoState.Unlock()
-	jsonOut(w, 200, map[string]any{"summary": summary, "records": records, "points": points, "located": located, "next": next, "bans": bans, "meta": meta, "geoReady": geoReady, "retentionDays": 30, "limit": 200000})
+	viewerIP := ""
+	if addr, err := netip.ParseAddr(a.clientIP(r)); err == nil {
+		viewerIP = addr.Unmap().String()
+	}
+	jsonOut(w, 200, map[string]any{"summary": summary, "viewerIP": viewerIP, "breakdowns": breakdowns, "snapshot": snapshot, "range": map[string]int64{"from": filter.from, "to": filter.until}, "records": records, "points": points, "located": located, "next": next, "bans": bans, "meta": meta, "geoReady": geoReady, "retentionDays": 30, "limit": 200000})
 }

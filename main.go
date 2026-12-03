@@ -28,7 +28,7 @@ import (
 	"time"
 )
 
-//go:embed web/portal-sw.js web/index.html web/access.html web/navigation.json web/drawing.html web/boards.html web/board-access.html web/board-access.js web/style.css web/dist/*
+//go:embed web/arrival.css web/portal-sw.js web/index.html web/access.html web/navigation.json web/drawing.html web/boards.html web/board-access.html web/board-access.js web/style.css web/dist/*
 var files embed.FS
 
 type app struct {
@@ -348,6 +348,9 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 	if e != nil {
 		http.NotFound(w, r)
 		return
+	}
+	if typ == "text/html; charset=utf-8" {
+		b = arrivalHTML(b)
 	}
 	w.Header().Set("Content-Type", typ)
 	if strings.HasPrefix(p, "/portal-assets/") && (strings.HasSuffix(p, ".js") || strings.HasSuffix(p, ".css")) && revalidateAsset(w, r, b) {
@@ -780,4 +783,10 @@ func revalidateAsset(w http.ResponseWriter, r *http.Request, b []byte) bool {
 		}
 	}
 	return false
+}
+
+// Inline the tiny shared arrival surface so first paint needs no extra request.
+func arrivalHTML(b []byte) []byte {
+	css, _ := files.ReadFile("web/arrival.css")
+	return bytes.ReplaceAll(b, []byte("<!--portal-arrival-style-->"), append(append([]byte("<style>"), css...), []byte("</style>")...))
 }

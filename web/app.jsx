@@ -321,18 +321,25 @@ function App() {
   if (!session)
     return (
       <Background className="loading-island">
-        <Blank Icon={SailboatIcon}>
-          {startupFailed ? (
-            <>
-              连接暂时不可用。
-              <Button onClick={() => setStartupAttempt((n) => n + 1)}>
-                重试
-              </Button>
-            </>
-          ) : (
-            "正在驶向你的小岛…"
+        <Card className="island-arrival-card">
+          <span className="island-arrival-badge">
+            <LeafIcon size={34} />
+          </span>
+          <h1>栖站</h1>
+          <p className="muted" role="status">
+            {startupFailed
+              ? "连接暂时不可用，请检查网络后重试。"
+              : "正在驶向你的小岛…"}
+          </p>
+          {startupFailed && (
+            <Button
+              type="primary"
+              onClick={() => setStartupAttempt((n) => n + 1)}
+            >
+              重试
+            </Button>
           )}
-        </Blank>
+        </Card>
       </Background>
     );
   if (!session.authenticated) return null;
@@ -419,7 +426,14 @@ function App() {
         )}
         <main>
           <ModuleBoundary>
-            <React.Suspense fallback={<p role="status">正在加载…</p>}>
+            <React.Suspense
+              fallback={
+                <Card className="module-loading">
+                  <LeafIcon size={26} />
+                  <p role="status">正在准备页面…</p>
+                </Card>
+              }
+            >
               {pageID === "home" ? (
                 <Home session={session} />
               ) : pageID === "ios" ? (
@@ -1446,10 +1460,16 @@ class ModuleBoundary extends React.Component {
   }
   render() {
     return this.state.failed ? (
-      <div role="alert">
-        页面加载失败，请检查网络后重试。
-        <button onClick={() => location.reload()}>重新加载</button>
-      </div>
+      <Card className="island-arrival-card" role="alert">
+        <span className="island-arrival-badge">
+          <LeafIcon size={34} />
+        </span>
+        <h2>稍等一下</h2>
+        <p className="muted">页面加载失败，请检查网络后重试。</p>
+        <Button type="primary" onClick={() => location.reload()}>
+          重新加载
+        </Button>
+      </Card>
     ) : (
       this.props.children
     );
