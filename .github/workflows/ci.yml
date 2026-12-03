@@ -92,3 +92,18 @@ jobs:
       - name: Cloud speech protocol and MP3 encoding within production resource limits
         run: |
           docker run --rm --network none --memory 384m --memory-swap 512m --cpus 0.5 --pids-limit 64 --read-only --tmpfs /tmp:size=96m,nosuid,noexec -v "$PWD/deploy/tts/smoke.py:/app/smoke.py:ro" --entrypoint python portal-voice:ci /app/smoke.py
+
+  ark-media-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s deploy/ark-media -v
+      - run: docker build -t qizhan-ark-media:ci deploy/ark-media
+      - name: Container protocol tests and fail-closed startup
+        run: |
+          docker run --rm --network none --memory 192m --cpus 0.5 --pids-limit 32 --read-only -v "$PWD/deploy/ark-media/test_server.py:/app/test_server.py:ro" qizhan-ark-media:ci python -m unittest -v test_server
+          if docker run --rm --network none --read-only qizhan-ark-media:ci; then
+            echo "Unconfigured bridge must not start"
+            exit 1
+          fi
