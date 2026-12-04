@@ -7,6 +7,7 @@ import urllib.parse
 
 PUBLIC_IP = '2406:da18:780:c800:e81b:45e0:9ec5:940c'
 PUBLIC_PORT = 80
+PUBLIC_IPV4 = '47.129.201.132'
 DEPLOYMENT = pathlib.Path('/etc/x-ui/vpn-deployment.json')
 SS_CONFIG = pathlib.Path('/etc/shadowsocks-libev/config.json')
 ACME_ROOT = pathlib.Path('/var/www/acme/.well-known/acme-challenge')
@@ -73,7 +74,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         shadowsocks = json.loads(SS_CONFIG.read_text(encoding='utf-8'))
         clash_path = '/clash/' + deployment['subscription_id']
         universal_path = '/sub/' + deployment['subscription_id']
-        request_path = urllib.parse.urlsplit(self.path).path
+        request = urllib.parse.urlsplit(self.path)
+        request_path = request.path
+        include_ipv6 = urllib.parse.parse_qs(request.query).get('ipv6') == ['1']
         if request_path not in (clash_path, universal_path):
             return None
 
@@ -198,19 +201,36 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 },
             },
         ]
+        # Reuse TLS SNI / WebSocket Host from the public certificate, while
+        # connecting straight to the origin IPv4 to avoid the CDN detour.
+        direct_vless = dict(proxies[3], name='🇸🇬 SG · Direct-VLESS-WS-TLS-IPv4', server=PUBLIC_IPV4)
+        direct_ws_ss = dict(proxies[2], name='🇸🇬 SG · Direct-Shadowsocks-WS-TLS-IPv4', server=PUBLIC_IPV4)
+        proxies = [direct_vless, direct_ws_ss] + proxies[:4] + (proxies[4:] if include_ipv6 else [])
+        names = [proxy['name'] for proxy in proxies]
         if request_path == universal_path:
             lines = [self.proxy_uri(proxy) for proxy in proxies]
             body = base64.b64encode(('\n'.join(lines) + '\n').encode())
             return body, 'text/plain; charset=utf-8'
 
         config = {
-            'ipv6': True,
+            'ipv6': include_ipv6,
             'proxies': proxies,
             'proxy-groups': [
                 {
                     'name': 'PROXY',
                     'type': 'select',
-                    'proxies': [tunnel_vless, tunnel_websocket_ss, cdn_vless, cdn_websocket_ss, websocket_ss, direct_ss, vless, 'DIRECT'],
+                    'proxies': ['AUTO'] + names + ['DIRECT'],
+                },
+                {
+                    'name': 'AUTO',
+                    'type': 'url-test',
+                    'proxies': names,
+                    'url': 'https://www.gstatic.com/generate_204',
+                    'expected-status': 204,
+                    'interval': 300,
+                    'timeout': 15000,
+                    'tolerance': 75,
+                    'lazy': True,
                 }
             ],
             'rules': [

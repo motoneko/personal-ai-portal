@@ -110,3 +110,12 @@ jobs:
             echo "Unconfigured bridge must not start"
             exit 1
           fi
+
+  tunnel-routing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f deploy/network/Dockerfile.test -t portal-tunnel-test deploy/network
+      - name: Tunnel WebSocket routing and trusted PROXY ingress
+        run: docker run --rm --network none portal-tunnel-test

@@ -23,3 +23,45 @@ restart. Shadowrocket must refresh its subscription and reconnect to load change
 SS-WebSocket profiles declare UDP unsupported. Universal SIP002 clients may not
 preserve that flag; this change does not invent a client-specific UDP URI option.
 Use a supported transport/client setting for UDP rather than assuming WS carries it.
+
+## IPv4-first routes and tunnel ingress
+
+The default `/clash/<token>` and `/sub/<token>` profiles now contain six IPv4
+entrances to the same Singapore VPS: direct VLESS/SS-WebSocket, Cloudflare CDN
+VLESS/SS-WebSocket, and Cloudflare Tunnel VLESS/SS-WebSocket. These are alternative
+paths/protocols, not six independent servers. Direct connections keep the valid
+`sg.996cjz.com` TLS SNI and WebSocket Host while dialing the origin IPv4; TLS
+verification remains enabled. Append `?ipv6=1` to either subscription URL to also
+include the three original IPv6 entrances. Tokens and node credentials do not change.
+
+Clash's `PROXY` selection offers `AUTO` first. AUTO tests for HTTP 204 every 300
+seconds with a 15-second deadline and 75 ms switch tolerance. It selects by latency,
+not download throughput, and never falls back to DIRECT. Existing clients may retain
+their previous manual selection after updating; select AUTO or Direct-VLESS explicitly.
+The universal SS/VLESS URI list cannot encode Clash proxy groups.
+
+`configure_tunnel.py` repairs the conflict between cloudflared's plain HTTP and
+the internal mux's required PROXY v2 preamble. It moves only the existing PROXY
+HTTP listener/mux target from loopback port 9080 to 9081, preserving the frontend's
+routes and real-IP checks. A separate loopback-only 9080 frontend accepts the
+Tunnel hostname and the two existing WebSocket paths, rejecting all other routes.
+The remote-managed Tunnel can continue targeting `http://127.0.0.1:9080` unchanged.
+Do not remove `accept-proxy` from the shared private HTTP frontend to work around this.
+
+After all PR checks succeed:
+
+1. Back up HAProxy config, subscription executable, and the matching source copies.
+2. Run `python3 configure_tunnel.py --check` to validate the staged config with the
+   production HAProxy, then run without `--check` for a graceful reload. The script
+   rejects unexpected topology and restores the backup if validation/reload fails.
+3. Deploy the subscription executable and restart only the subscription service.
+4. Verify plain Tunnel and PROXY-prefixed handshakes, both public subscription
+   formats, real client requests through all six default nodes, portal login/API
+   routing, and unchanged container instances. Preserve the optional IPv6 profile.
+5. On regression, restore HAProxy/source/exporter backups, validate/reload HAProxy,
+   and restart the subscription service. No portal, Xray, SS or cloudflared restart
+   is required.
+
+`Dockerfile.test` runs a real HAProxy 2.8 integration test with isolated loopback
+sockets, both WebSocket backends, duplex payloads, PROXY source-IP preservation,
+and rejection of private portal/API paths and forged forwarding headers.
