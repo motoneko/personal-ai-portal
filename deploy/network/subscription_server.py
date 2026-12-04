@@ -223,7 +223,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 'MATCH,PROXY',
             ],
         }
-        return json.dumps(config, ensure_ascii=True, separators=(',', ':')).encode(), 'application/yaml; charset=utf-8'
+        # Emit flags as UTF-8: JSON surrogate-pair escapes are invalid in YAML.
+        return json.dumps(config, ensure_ascii=False, separators=(',', ':')).encode('utf-8'), 'application/yaml; charset=utf-8'
 
     def send_profile(self, include_body):
         request_path = urllib.parse.urlsplit(self.path).path
