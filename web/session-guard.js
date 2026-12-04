@@ -51,37 +51,62 @@ import arrivalCSS from "./arrival.css";
     document.title = "栖站";
     location.replace("/");
   }
+  function suspend() {
+    conceal();
+    const previous = pending;
+    pending = null;
+    previous?.controller.abort();
+  }
   function check() {
-    if (pending) return pending;
-    pending = (async () => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
+    if (locked || document.hidden) return;
+    if (pending) return pending.promise;
+    const probe = { controller: new AbortController(), promise: null };
+    pending = probe;
+    const current = () => pending === probe && !locked && !document.hidden;
+    probe.promise = (async () => {
+      const timer = setTimeout(() => probe.controller.abort(), 8000);
       try {
-        const response = await fetch("/portal-api/session", {
-          credentials: "same-origin",
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        if (response.status === 401 || response.status === 403) {
-          lock();
-          return;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const response = await fetch("/portal-api/session", {
+              credentials: "same-origin",
+              cache: "no-store",
+              signal: probe.controller.signal,
+            });
+            if (!current()) return;
+            if (response.status === 401 || response.status === 403) {
+              lock();
+              return;
+            }
+            if (!response.ok) throw new Error("Unavailable");
+            const session = await response.json();
+            if (!current()) return;
+            if (session.authenticated === false) {
+              lock();
+              return;
+            }
+            if (session.authenticated !== true)
+              throw new Error("Invalid session");
+            reveal();
+            return;
+          } catch {
+            if (!current()) return;
+            // Downloads can cancel a fetch without taking the network offline.
+            // Retry once within the same deadline; never retry a timed-out probe.
+            if (attempt === 1 || probe.controller.signal.aborted) {
+              conceal("网络暂时不可用，请检查连接后重试。", true);
+              return;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 250));
+            if (!current()) return;
+          }
         }
-        if (!response.ok) throw new Error("Unavailable");
-        const session = await response.json();
-        if (session.authenticated === false) {
-          lock();
-          return;
-        }
-        if (session.authenticated !== true) throw new Error("Invalid session");
-        reveal();
-      } catch {
-        conceal("网络暂时不可用，请检查连接后重试。", true);
       } finally {
         clearTimeout(timer);
-        pending = null;
+        if (pending === probe) pending = null;
       }
     })();
-    return pending;
+    return probe.promise;
   }
   function resume() {
     conceal();
@@ -91,11 +116,15 @@ import arrivalCSS from "./arrival.css";
     if (e.key === "portal-auth-changed") lock();
   });
   addEventListener("pageshow", (e) => {
-    if (e.persisted) resume();
+    if (
+      e.persisted ||
+      document.documentElement.hasAttribute("data-session-pending")
+    )
+      resume();
   });
-  addEventListener("pagehide", () => conceal());
+  addEventListener("pagehide", suspend);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) conceal();
+    if (document.hidden) suspend();
     else resume();
   });
   addEventListener("online", resume);
