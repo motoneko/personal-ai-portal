@@ -1,0 +1,6 @@
+FROM haproxy:2.8-alpine
+USER root
+RUN apk add --no-cache python3
+WORKDIR /tests
+COPY configure_tunnel.py test_tunnel.py integration_tunnel.py ./
+CMD ["python3", "integration_tunnel.py"]

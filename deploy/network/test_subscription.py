@@ -24,8 +24,8 @@ class SubscriptionTest(unittest.TestCase):
             self.addCleanup(patcher.stop)
         self.handler = object.__new__(subscription.Handler)
 
-    def profile(self, prefix):
-        self.handler.path = '/' + prefix + '/test-subscription'
+    def profile(self, prefix, query=""):
+        self.handler.path = '/' + prefix + '/test-subscription' + query
         return self.handler.load_profile()
 
     def test_export_roundtrip_retains_disabled_mux_for_all_websocket_ss_nodes(self):
@@ -63,10 +63,10 @@ class SubscriptionTest(unittest.TestCase):
             self.assertIn('mux=' + expected, parse_qs(urlsplit(uri).query)['plugin'][0].split(';'))
 
     def test_plain_ss_and_vless_exports_are_preserved(self):
-        universal, _ = self.profile('sub')
+        universal, _ = self.profile('sub', '?ipv6=1')
         uris = base64.b64decode(universal).decode().splitlines()
-        self.assertEqual(len(uris), 7)
-        self.assertEqual(sum(u.startswith('vless://') for u in uris), 3)
+        self.assertEqual(len(uris), 9)
+        self.assertEqual(sum(u.startswith('vless://') for u in uris), 4)
         plain = next(u for u in uris if unquote(urlsplit(u).fragment) == '🇸🇬 SG · Existing-Shadowsocks')
         self.assertEqual(parse_qs(urlsplit(plain).query), {})
         self.assertEqual(urlsplit(plain).hostname, subscription.PUBLIC_IP)
@@ -75,12 +75,42 @@ class SubscriptionTest(unittest.TestCase):
         body, _ = self.profile('clash')
         profile = json.loads(body)
         names = {p['name'] for p in profile['proxies']}
-        self.assertEqual(len(names), 7)
+        self.assertEqual(len(names), 6)
         self.assertTrue(all(n.startswith('🇸🇬 SG · ') for n in names))
         for group in profile['proxy-groups']:
-            self.assertTrue(set(group['proxies']) <= names | {'DIRECT'})
+            self.assertTrue(set(group['proxies']) <= names | {'DIRECT', 'AUTO'})
         universal, _ = self.profile('sub')
         self.assertEqual({unquote(urlsplit(u).fragment) for u in base64.b64decode(universal).decode().splitlines()}, names)
+
+    def test_ipv4_default_and_explicit_ipv6_opt_in(self):
+        default = json.loads(self.profile('clash')[0])
+        full = json.loads(self.profile('clash', '?ipv6=1')[0])
+        self.assertFalse(default['ipv6'])
+        self.assertTrue(full['ipv6'])
+        self.assertEqual(len(default['proxies']), 6)
+        self.assertEqual(len(full['proxies']), 9)
+        self.assertTrue(all(':' not in p['server'] for p in default['proxies']))
+        self.assertEqual(sum(':' in p['server'] for p in full['proxies']), 3)
+        self.assertEqual(len(base64.b64decode(self.profile('sub')[0]).decode().splitlines()), 6)
+        for query in ['?ipv6=0', '?ipv6=true', '?ipv6=1&ipv6=0']:
+            self.assertEqual(json.loads(self.profile('clash', query)[0]), default)
+
+    def test_direct_tls_identity_and_auto_group(self):
+        config = json.loads(self.profile('clash')[0])
+        direct = config['proxies'][:2]
+        self.assertTrue(all(p['server'] == subscription.PUBLIC_IPV4 and p['port'] == 443 for p in direct))
+        self.assertEqual(direct[0]['servername'], 'sg.996cjz.com')
+        self.assertEqual(direct[0]['ws-opts']['headers']['Host'], 'sg.996cjz.com')
+        self.assertEqual(direct[1]['plugin-opts']['host'], 'sg.996cjz.com')
+        self.assertTrue(direct[1]['plugin-opts']['tls'])
+        self.assertFalse(direct[1]['plugin-opts']['mux'])
+        manual, auto = config['proxy-groups']
+        self.assertEqual(manual['proxies'][0], 'AUTO')
+        self.assertEqual(auto['type'], 'url-test')
+        self.assertEqual(auto['proxies'], [p['name'] for p in config['proxies']])
+        self.assertNotIn('DIRECT', auto['proxies'])
+        self.assertEqual(auto['timeout'], 15000)
+        self.assertEqual(auto['expected-status'], 204)
 
     def test_wrong_subscription_identifier_does_not_return_profile(self):
         self.handler.path = '/sub/not-the-token'
