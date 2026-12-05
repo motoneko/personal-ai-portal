@@ -395,13 +395,15 @@ export default function Notes({ api }) {
               </article>
             </Card>
             {note && note.path === selected && (
-              <NoteChat
-                key={selected}
-                api={api}
-                note={note}
-                article={article}
-                threads={chatThreads}
-              />
+              <aside className="note-chat-rail" aria-label="笔记助手">
+                <NoteChat
+                  key={selected}
+                  api={api}
+                  note={note}
+                  article={article}
+                  threads={chatThreads}
+                />
+              </aside>
             )}
           </div>
         </>

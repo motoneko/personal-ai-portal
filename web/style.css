@@ -2373,9 +2373,21 @@ textarea {
 }
 
 /* Contextual note questions reuse the island cards and theme tokens. */
-.notes-workspace.has-note-chat {
-  grid-template-columns: 200px minmax(0, 1fr) 340px;
-  gap: 18px;
+.notes-workspace {
+  position: relative;
+}
+.note-chat-rail {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 24px);
+  width: 340px;
+  height: 100%;
+}
+@media (min-width: 1804px) {
+  .island-shell.page-notes:has(.note-chat) {
+    margin-left: calc((100% - 1804px) / 2);
+    margin-right: auto;
+  }
 }
 .note-chat {
   min-width: 0;
@@ -2473,33 +2485,19 @@ textarea {
 .note-chat-error {
   overflow-wrap: anywhere;
 }
-.notes-reading-mode .notes-workspace.has-note-chat {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-}
-@media (max-width: 1100px) {
-  .notes-workspace.has-note-chat {
-    grid-template-columns: 200px minmax(0, 1fr);
-  }
-  .note-chat {
-    grid-column: 1 / -1;
-    position: static;
-  }
-  .notes-reading-mode .notes-workspace.has-note-chat {
-    grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 700px) {
-  .notes-workspace.has-note-chat {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .note-chat {
+@media (max-width: 1803px) {
+  .note-chat-rail {
     position: fixed;
     top: auto;
-    left: 12px;
+    left: auto;
     right: 12px;
     bottom: max(12px, env(safe-area-inset-bottom));
+    width: min(340px, calc(100vw - 24px));
+    height: auto;
     z-index: 35;
+  }
+  .note-chat {
+    position: static;
     max-height: 80dvh;
     overflow: auto;
     box-shadow: 0 8px 30px #0002;
@@ -2517,6 +2515,19 @@ textarea {
   .notes-page:has(.note-chat) {
     padding-bottom: 90px;
   }
+}
+@media (max-width: 700px) {
+  .note-chat-rail {
+    left: 12px;
+    width: auto;
+  }
+}
+.reader-surface .note-math[role="button"] {
+  cursor: pointer;
+}
+.reader-surface .note-math[role="button"]:focus-visible {
+  outline: 2px solid var(--animal-primary-color);
+  outline-offset: 4px;
 }
 
 .note-chat {
