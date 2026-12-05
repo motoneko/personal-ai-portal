@@ -2469,9 +2469,9 @@ textarea {
   font-size: 13px;
 }
 .note-chat-selection blockquote {
-  max-height: 90px;
+  max-height: 180px;
   overflow: auto;
-  white-space: pre-wrap;
+  white-space: normal;
   margin: 8px 0;
 }
 .note-chat form label {

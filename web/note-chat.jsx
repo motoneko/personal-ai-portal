@@ -198,7 +198,9 @@ export default function NoteChat({ api, note, article, threads }) {
         {selection && (
           <div className="note-chat-selection">
             <span>已选正文 · {Array.from(selection).length} 字</span>
-            <blockquote>{selection}</blockquote>
+            <blockquote aria-label="已选正文预览">
+              <ChatMarkdown content={selection} />
+            </blockquote>
             <Button
               size="small"
               disabled={busy}
