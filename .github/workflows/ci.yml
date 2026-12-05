@@ -40,6 +40,7 @@ jobs:
           node tests/download-session.mjs
           node tests/sub2api-return.mjs
           npm run test:ui
+          node tests/notes-chat.mjs
           npm run test:markdown
           npm run test:listening
           npm run test:drawing

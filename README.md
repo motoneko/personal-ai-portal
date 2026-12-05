@@ -246,3 +246,16 @@ configuration and gracefully reloads; failures restore the previous file.
 The existing public-font immutable policy and every routing rule are preserved.
 
 AI 翻译复用现有 Sub2API 配置。已有部署升级时运行 `sudo python3 deploy/security/translation_route.py`，在校验并备份 HAProxy 配置后加入翻译路由。
+
+### 笔记旁的 AI 问答
+
+打开 `/notes/` 中的一篇笔记，右侧的「问问这篇笔记」会在发送问题时
+通过现有 Sub2API Responses 接口附上当前笔记。支持选中正文提问、连续追问、
+Markdown/公式/代码回答、停止生成和新对话。手机端使用可展开的底部面板，
+阅读模式下也可使用。
+
+每篇笔记的对话在当前页面内独立保存，刷新或退出登录后清除；请求携带最近
+10 轮消息。后端沿用笔记库的只读、隐藏文件和符号链接限制，只读取指定笔记，
+不自动扫描其他笔记或访问附件/外部链接。超过 120 KB 的正文截取开头并在页面
+提示；选中的最多 3000 字可额外提供后面段落。密钥留在服务器，浏览笔记不会
+自动调用模型，生成请求使用 `store: false`。
