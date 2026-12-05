@@ -4,6 +4,7 @@ import { Button, Card, Input, Tag } from "animal-island-ui";
 import { BookOpenIcon, RefreshIcon, LeafIcon } from "naive-icons";
 import { renderNote } from "./note-markdown.js";
 import NoteListening from "./note-listening.jsx";
+import NoteChat from "./note-chat.jsx";
 import ReaderSettings, {
   useReaderSettings,
   readerStyle,
@@ -124,6 +125,7 @@ export default function Notes({ api }) {
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const article = useRef(null);
+  const chatThreads = useRef(Object.create(null));
   const modeButton = useRef(null);
   const [reading, setReading] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -190,6 +192,7 @@ export default function Notes({ api }) {
       signal: controller.signal,
     })
       .then((data) => {
+        if (controller.signal.aborted) return;
         if (data.content === undefined) throw Error("笔记库尚未连接");
         setNote(data);
       })
@@ -271,7 +274,9 @@ export default function Notes({ api }) {
               刷新副本
             </Button>
           </div>
-          <div className="notes-workspace">
+          <div
+            className={`notes-workspace ${note && note.path === selected ? "has-note-chat" : ""}`}
+          >
             <aside className="notes-directory" aria-label="笔记目录">
               <label htmlFor="notes-search">搜索笔记</label>
               <Input
@@ -389,6 +394,15 @@ export default function Notes({ api }) {
                 )}
               </article>
             </Card>
+            {note && note.path === selected && (
+              <NoteChat
+                key={selected}
+                api={api}
+                note={note}
+                article={article}
+                threads={chatThreads}
+              />
+            )}
           </div>
         </>
       )}
