@@ -5,6 +5,7 @@ export const READER_DEFAULTS = Object.freeze({
   fontSize: 18,
   lineHeight: 1.9,
   width: 1040,
+  unlimitedWidth: false,
   padding: 24,
   paragraphGap: 20,
   letterSpacing: 0,
@@ -17,7 +18,7 @@ export const READER_DEFAULTS = Object.freeze({
 const numeric = [
   ["fontSize", "正文字号", 14, 32, 1, "px"],
   ["lineHeight", "正文行距", 1.3, 2.6, 0.1, "倍"],
-  ["width", "正文最大宽度", 560, 1320, 20, "px"],
+  ["width", "正文最大宽度", 560, Infinity, 20, "px"],
   ["padding", "正文留白", 12, 64, 2, "px"],
   ["paragraphGap", "段落间距", 0, 48, 2, "px"],
   ["letterSpacing", "字间距", 0, 3, 0.1, "px"],
@@ -47,6 +48,8 @@ export function normalizeReaderSettings(input) {
   for (const key of Object.keys(choices))
     if (choices[key].some((option) => option.key === input[key]))
       result[key] = input[key];
+  if (typeof input.unlimitedWidth === "boolean")
+    result.unlimitedWidth = input.unlimitedWidth;
   if (typeof input.wrapCode === "boolean") result.wrapCode = input.wrapCode;
   return result;
 }
@@ -75,7 +78,7 @@ export function readerStyle(settings) {
   return {
     "--reader-size": `${settings.fontSize}px`,
     "--reader-leading": settings.lineHeight,
-    "--reader-width": `${settings.width}px`,
+    "--reader-width": settings.unlimitedWidth ? "none" : `${settings.width}px`,
     "--reader-padding": `${settings.padding}px`,
     "--reader-paragraph": `${settings.paragraphGap}px`,
     "--reader-tracking": `${settings.letterSpacing}px`,
@@ -88,7 +91,7 @@ export function readerStyle(settings) {
     }[settings.font],
   };
 }
-function NumberSetting({ spec, value, onChange }) {
+function NumberSetting({ spec, value, onChange, disabled }) {
   const [key, label, min, max, step, unit] = spec;
   const [draft, setDraft] = useState(String(value));
   useEffect(() => setDraft(String(value)), [value]);
@@ -101,7 +104,8 @@ function NumberSetting({ spec, value, onChange }) {
         id={`reader-${key}`}
         type="number"
         min={min}
-        max={max}
+        max={Number.isFinite(max) ? max : undefined}
+        disabled={disabled}
         step={step}
         value={draft}
         onChange={(event) => {
@@ -171,9 +175,18 @@ export default function ReaderSettings({ settings, setSettings, saved }) {
             key={spec[0]}
             spec={spec}
             value={settings[spec[0]]}
+            disabled={spec[0] === "width" && settings.unlimitedWidth}
             onChange={(value) => update(spec[0], value)}
           />
         ))}
+      </div>
+      <div className="reader-setting-toggle">
+        <span id="reader-unlimited-label">不限制正文宽度</span>
+        <Switch
+          aria-labelledby="reader-unlimited-label"
+          checked={settings.unlimitedWidth}
+          onChange={(value) => update("unlimitedWidth", value)}
+        />
       </div>
       <div className="reader-setting-toggle">
         <span id="reader-wrap-label">代码长行自动换行</span>
@@ -184,7 +197,7 @@ export default function ReaderSettings({ settings, setSettings, saved }) {
         />
       </div>
       <p className="reader-settings-help">
-        关闭代码换行时可横向滚动；小屏会自动适配可用宽度。只调整显示，不修改笔记内容。
+        宽度可自由输入，无最大数值限制；开启“不限制正文宽度”时铺满可用阅读区域。进入阅读模式可使用更宽的空间，小屏自动适配。只调整显示，不修改笔记内容。
       </p>
     </section>
   );

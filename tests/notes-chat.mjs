@@ -246,9 +246,52 @@ for (const engine of [chromium, webkit]) {
     await page.screenshot({
       path: `test-results/notes-chat-${engine.name()}-mobile.png`,
     });
+    await page.setViewportSize({ width: 2560, height: 1200 });
+    await page.getByRole("button", { name: "显示设置", exact: true }).click();
+    const widthInput = page.locator("#reader-width");
+    assert.equal(await widthInput.getAttribute("max"), null);
+    await widthInput.fill("2000");
+    await widthInput.press("Enter");
+    assert.equal(await widthInput.inputValue(), "2000");
+    assert(
+      Math.abs(
+        (await page.locator(".reader-surface").boundingBox()).width - 2000,
+      ) < 2,
+      "custom reading width above 1320 must actually apply",
+    );
+    const unlimited = page.getByRole("switch", { name: "不限制正文宽度" });
+    await unlimited.click();
+    assert(await widthInput.isDisabled());
+    assert.equal(
+      await page
+        .locator(".reader-surface")
+        .evaluate((el) => getComputedStyle(el).maxWidth),
+      "none",
+    );
+    assert((await page.locator(".reader-surface").boundingBox()).width > 2000);
+    await page.reload();
+    await page.getByRole("button", { name: "显示设置", exact: true }).click();
+    assert.equal(await unlimited.getAttribute("aria-checked"), "true");
+    assert.equal(await widthInput.inputValue(), "2000");
+    await unlimited.click();
+    assert.equal(await widthInput.inputValue(), "2000");
+    await unlimited.click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+      "unlimited reading width must still fit mobile",
+    );
+    await page.getByRole("button", { name: "恢复默认", exact: true }).click();
+    await page.waitForFunction(
+      () => document.querySelector("#reader-width").value === "1040",
+    );
+    assert.equal(await widthInput.inputValue(), "1040");
+    assert.equal(await unlimited.getAttribute("aria-checked"), "false");
     assert.deepEqual(errors, []);
     console.log(
-      `PASS ${engine.name()}: original reader widths, LaTeX selection, note context, Markdown/math/code, thread isolation, cancellation and mobile`,
+      `PASS ${engine.name()}: original and unlimited reader widths, LaTeX selection, note context, Markdown/math/code, thread isolation, cancellation and mobile`,
     );
   } catch (error) {
     const pages = browser.contexts().flatMap((c) => c.pages());

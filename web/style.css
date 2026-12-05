@@ -2539,3 +2539,22 @@ textarea {
 .note-chat .markdown-note {
   color: inherit;
 }
+
+/* Explicit wider/unlimited reader settings may use the viewport, not a fixed
+   shell cap. The assistant still occupies separate space on wide screens. */
+.notes-reading-mode
+  .island-shell.page-notes:has(.notes-page[data-wide-reader="true"]) {
+  width: 100%;
+  max-width: none;
+  margin-left: 0;
+  margin-right: 0;
+}
+@media (min-width: 1804px) {
+  .notes-reading-mode
+    .island-shell.page-notes:has(
+      .notes-page[data-wide-reader="true"] .note-chat
+    ) {
+    width: calc(100% - 364px);
+    margin-right: 364px;
+  }
+}
