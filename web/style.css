@@ -2495,6 +2495,7 @@ textarea {
   }
   .note-chat {
     position: fixed;
+    top: auto;
     left: 12px;
     right: 12px;
     bottom: max(12px, env(safe-area-inset-bottom));

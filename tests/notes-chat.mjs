@@ -143,7 +143,21 @@ for (const engine of [chromium, webkit]) {
       .click();
     assert(await chat.isVisible());
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "收起聊天", exact: true }).click();
+    await page.getByRole("button", { name: "展开聊天", exact: true }).waitFor();
+    assert(
+      !(await page.locator("#note-chat-question").isVisible()),
+      "compact transition must collapse chat",
+    );
+    assert(
+      (await chat.boundingBox()).height < 140,
+      "collapsed mobile panel must not cover the reader",
+    );
+    await page
+      .getByRole("button", { name: "退出阅读模式", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "进入阅读模式", exact: true })
+      .click();
     await page.getByRole("button", { name: "展开聊天", exact: true }).click();
     assert(await page.locator("#note-chat-question").isVisible());
     assert(

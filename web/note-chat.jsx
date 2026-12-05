@@ -15,6 +15,12 @@ export default function NoteChat({ api, note, article, threads }) {
   );
   const request = useRef(null);
   const log = useRef(null);
+  useEffect(() => {
+    const compact = matchMedia("(max-width: 1100px)");
+    const changed = () => setOpen(!compact.matches);
+    compact.addEventListener("change", changed);
+    return () => compact.removeEventListener("change", changed);
+  }, []);
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
     log.current?.scrollTo(0, log.current.scrollHeight);
