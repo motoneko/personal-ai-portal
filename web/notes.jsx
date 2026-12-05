@@ -6,6 +6,7 @@ import { renderNote } from "./note-markdown.js";
 import NoteListening from "./note-listening.jsx";
 import NoteChat from "./note-chat.jsx";
 import ReaderSettings, {
+  READER_DEFAULTS,
   useReaderSettings,
   readerStyle,
 } from "./reader-settings.jsx";
@@ -223,7 +224,13 @@ export default function Notes({ api }) {
       article.current?.scrollIntoView({ behavior: "smooth" });
   }
   return (
-    <div className="notes-page" style={readerStyle(display)}>
+    <div
+      className="notes-page"
+      style={readerStyle(display)}
+      data-wide-reader={
+        display.unlimitedWidth || display.width > READER_DEFAULTS.width
+      }
+    >
       <div className="page-heading">
         <div>
           <Tag color="app-green" size="small">
@@ -395,13 +402,15 @@ export default function Notes({ api }) {
               </article>
             </Card>
             {note && note.path === selected && (
-              <NoteChat
-                key={selected}
-                api={api}
-                note={note}
-                article={article}
-                threads={chatThreads}
-              />
+              <aside className="note-chat-rail" aria-label="笔记助手">
+                <NoteChat
+                  key={selected}
+                  api={api}
+                  note={note}
+                  article={article}
+                  threads={chatThreads}
+                />
+              </aside>
             )}
           </div>
         </>

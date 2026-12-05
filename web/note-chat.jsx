@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Card, Tag } from "animal-island-ui";
 import ChatMarkdown from "./chat-markdown.jsx";
+import { selectedNoteText, formulaText } from "./note-selection.js";
 
 export default function NoteChat({ api, note, article, threads }) {
   const [messages, setMessages] = useState(
@@ -11,12 +12,12 @@ export default function NoteChat({ api, note, article, threads }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(
-    () => !matchMedia("(max-width: 1100px)").matches,
+    () => !matchMedia("(max-width: 1803px)").matches,
   );
   const request = useRef(null);
   const log = useRef(null);
   useEffect(() => {
-    const compact = matchMedia("(max-width: 1100px)");
+    const compact = matchMedia("(max-width: 1803px)");
     const changed = () => setOpen(!compact.matches);
     compact.addEventListener("change", changed);
     return () => compact.removeEventListener("change", changed);
@@ -26,21 +27,58 @@ export default function NoteChat({ api, note, article, threads }) {
     log.current?.scrollTo(0, log.current.scrollHeight);
   }, [messages, busy, open]);
   useEffect(() => {
-    function capture() {
-      const range = window.getSelection();
-      const surface = article.current?.querySelector(".reader-surface");
-      if (
-        !range?.isCollapsed &&
-        surface?.contains(range.anchorNode) &&
-        surface.contains(range.focusNode)
-      ) {
-        const quote = range.toString().trim();
-        if (quote) setSelection([...quote].slice(0, 3000).join(""));
+    const surface = article.current?.querySelector(".reader-surface");
+    if (!surface) return;
+    function choose(quote) {
+      if (!quote) return;
+      if (Array.from(quote).length > 3000) {
+        setSelection("");
+        setError("选中内容超过 3000 字，请缩小选区；公式不会被截断。");
+        return;
       }
+      setSelection(quote);
+      setError("");
+    }
+    function capture() {
+      choose(selectedNoteText(surface, window.getSelection()));
+    }
+    function activate(e) {
+      const math = e.target.closest?.(".note-math");
+      if (!math || !surface.contains(math)) return;
+      if (e.type === "keydown" && !["Enter", " "].includes(e.key)) return;
+      if (e.type === "click" && !window.getSelection()?.isCollapsed) return;
+      if (e.type === "keydown") e.preventDefault();
+      choose(formulaText(math));
+      setOpen(true);
+    }
+    const formulas = [...surface.querySelectorAll(".note-math")];
+    const previous = formulas.map((el) => [
+      el,
+      el.getAttribute("role"),
+      el.getAttribute("tabindex"),
+      el.getAttribute("title"),
+    ]);
+    for (const el of formulas) {
+      el.setAttribute("role", "button");
+      el.tabIndex = 0;
+      el.title = "点击或按 Enter 选中完整公式提问";
     }
     document.addEventListener("selectionchange", capture);
-    return () => document.removeEventListener("selectionchange", capture);
-  }, [article]);
+    surface.addEventListener("click", activate);
+    surface.addEventListener("keydown", activate);
+    return () => {
+      document.removeEventListener("selectionchange", capture);
+      surface.removeEventListener("click", activate);
+      surface.removeEventListener("keydown", activate);
+      for (const [el, ...attrs] of previous) {
+        ["role", "tabindex", "title"].forEach((key, i) =>
+          attrs[i] === null
+            ? el.removeAttribute(key)
+            : el.setAttribute(key, attrs[i]),
+        );
+      }
+    };
+  }, [article, note.content]);
   async function send(e) {
     e.preventDefault();
     if (request.current || !text.trim()) return;
@@ -126,7 +164,7 @@ export default function NoteChat({ api, note, article, threads }) {
             <div className="note-chat-empty">
               <p>读到不明白的地方，直接问。</p>
               <p className="muted">
-                也可以先选中正文，问公式含义、代码逻辑或举个例子。选区最多 3000
+                也可以选中正文，或点击公式提问（保留完整 LaTeX）。选区最多 3000
                 字。
               </p>
               {[
