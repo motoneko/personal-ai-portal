@@ -123,20 +123,21 @@ for (const engine of [chromium, webkit]) {
       });
     await page.waitForFunction(
       () =>
-        document.querySelector(".note-chat-selection blockquote")
-          ?.textContent === String.raw`$$X \in \mathbb{R}^{L \times d}$$`,
+        document.querySelector(".note-chat-selection annotation")
+          ?.textContent === String.raw`X \in \mathbb{R}^{L \times d}`,
     );
+    assert(await page.locator(".note-chat-selection .katex-html").isVisible());
     await page.evaluate(() => window.getSelection().removeAllRanges());
     await math.last().click();
     assert.equal(
-      await page.locator(".note-chat-selection blockquote").textContent(),
-      "$$" + matrix + "$$",
+      await page.locator(".note-chat-selection annotation").textContent(),
+      matrix,
     );
     await page.locator(".reader-surface .note-math").first().focus();
     await page.keyboard.press("Enter");
     assert.equal(
-      await page.locator(".note-chat-selection blockquote").textContent(),
-      "$d_h = d / n_h$",
+      await page.locator(".note-chat-selection annotation").textContent(),
+      "d_h = d / n_h",
     );
     await page
       .locator(".reader-surface .markdown-note p")
@@ -150,6 +151,12 @@ for (const engine of [chromium, webkit]) {
         document.dispatchEvent(new Event("selectionchange"));
       });
     await page.locator(".note-chat-selection").waitFor();
+    await page.locator(".note-chat-selection .katex-html").waitFor();
+    assert(
+      (
+        await page.locator(".note-chat-selection blockquote").innerText()
+      ).includes("tensor"),
+    );
     await page.locator("#note-chat-question").fill("解释维度");
     await page.getByRole("button", { name: "发送问题", exact: true }).click();
     await chat.getByRole("heading", { name: "维度解释" }).waitFor();
