@@ -101,9 +101,9 @@ export default function FMHY({ api }) {
     }
   }
   const categoryOptions = [
-    { value: "", label: "全部分类" },
+    { key: "", label: "全部分类" },
     ...(data?.categories || []).map((c) => ({
-      value: c.id,
+      key: c.id,
       label: `${c.name} · ${c.count}`,
     })),
   ];
@@ -171,10 +171,10 @@ export default function FMHY({ api }) {
             <nav>
               {categoryOptions.map((c) => (
                 <button
-                  key={c.value}
-                  className={category === c.value ? "active" : ""}
-                  aria-pressed={category === c.value}
-                  onClick={() => chooseCategory(c.value)}
+                  key={c.key}
+                  className={category === c.key ? "active" : ""}
+                  aria-pressed={category === c.key}
+                  onClick={() => chooseCategory(c.key)}
                 >
                   {c.label}
                 </button>
@@ -196,6 +196,7 @@ export default function FMHY({ api }) {
             <div className="fmhy-mobile-category">
               <Select
                 aria-label="资源分类"
+                placeholder="全部分类"
                 value={category}
                 onChange={chooseCategory}
                 options={categoryOptions}
@@ -226,15 +227,16 @@ export default function FMHY({ api }) {
               {category && (
                 <Select
                   aria-label="细分主题"
+                  placeholder="全部主题"
                   value={section}
                   onChange={(v) => {
                     setSection(v);
                     setPage(1);
                   }}
                   options={[
-                    { value: "", label: "全部主题" },
+                    { key: "", label: "全部主题" },
                     ...(data?.sections || []).map((s) => ({
-                      value: s,
+                      key: s,
                       label: s,
                     })),
                   ]}

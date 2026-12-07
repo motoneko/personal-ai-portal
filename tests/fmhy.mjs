@@ -82,6 +82,30 @@ for (const [name, engine, viewport] of [
     await page.goto(base + "/fmhy/");
     await page.getByRole("link", { name: "Python Notebook" }).waitFor();
     assert.equal(await page.locator(".fmhy-resource").count(), 36);
+    if (name === "iphone") {
+      await page
+        .getByRole("combobox", { name: "资源分类", exact: true })
+        .click();
+      await page
+        .getByRole("option", { name: "开发工具 · 38", exact: true })
+        .click();
+    } else {
+      await page
+        .getByRole("button", { name: "开发工具 · 38", exact: true })
+        .click();
+    }
+    await page.getByRole("combobox", { name: "细分主题", exact: true }).click();
+    await page
+      .getByRole("option", { name: "Development / Learning", exact: true })
+      .click();
+    await page.getByRole("button", { name: "☆ 社区星标", exact: true }).click();
+    await page.waitForFunction(
+      () => document.querySelectorAll(".fmhy-resource").length === 19,
+    );
+    await page.getByRole("button", { name: "☆ 社区星标", exact: true }).click();
+    await page.waitForFunction(
+      () => document.querySelectorAll(".fmhy-resource").length === 36,
+    );
     await page.getByRole("button", { name: "下一页", exact: true }).click();
     await page
       .getByRole("link", { name: "Resource 36", exact: false })
@@ -122,7 +146,7 @@ for (const [name, engine, viewport] of [
     await page.getByRole("button", { name: "更新目录", exact: true }).waitFor();
     await page.screenshot({
       path: `test-results/fmhy-${name}.png`,
-      fullPage: true,
+      fullPage: false,
     });
     assert.equal(
       await page.evaluate(
@@ -132,9 +156,18 @@ for (const [name, engine, viewport] of [
       "horizontal overflow",
     );
     await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForFunction(
+      () => document.documentElement.dataset.portalTheme === "dark",
+    );
+    assert.equal(
+      await page
+        .locator("#fmhy-search")
+        .evaluate((el) => getComputedStyle(el).backgroundColor),
+      "rgb(35, 40, 33)",
+    );
     await page.screenshot({
       path: `test-results/fmhy-${name}-dark.png`,
-      fullPage: true,
+      fullPage: false,
     });
     assert.deepEqual(errors, []);
     await context.close();
