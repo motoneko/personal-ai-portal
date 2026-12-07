@@ -32,6 +32,8 @@ import (
 var files embed.FS
 
 type app struct {
+	fmhyOnce                                        sync.Once
+	fmhy                                            *fmhyLibrary
 	network                                         *networkMonitor
 	boardOnce                                       sync.Once
 	boardHub                                        *boardHub
@@ -83,7 +85,7 @@ func openDB(path string) (*sql.DB, error) {
 	db.SetMaxOpenConns(1)
 	_, e = db.Exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS login_recovery (id TEXT PRIMARY KEY, ip TEXT NOT NULL, ban_expiry INTEGER NOT NULL, expires INTEGER NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS login_bans (ip TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, updated INTEGER NOT NULL);`)
 	if e == nil {
-		_, e = db.Exec(auditSchema + quotaSchema + boardSchema + networkSchema)
+		_, e = db.Exec(auditSchema + quotaSchema + boardSchema + networkSchema + fmhySchema)
 		if e == nil {
 			_, e = db.Exec("INSERT OR IGNORE INTO audit_meta VALUES('enabledAt',?)", strconv.FormatInt(time.Now().Unix(), 10))
 		}
@@ -236,6 +238,8 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasPrefix(p, "/portal-api/boards/"):
 		a.boardAPI(w, r, strings.TrimPrefix(p, "/portal-api/boards/"), boardAccess{Owner: true, Role: "edit", Name: "岛主"})
+	case p == "/portal-api/fmhy" || strings.HasPrefix(p, "/portal-api/fmhy/"):
+		a.fmhyAPI(w, r)
 	case p == "/portal-api/navigation" && r.Method == "GET":
 		b, e := files.ReadFile("web/navigation.json")
 		if e != nil {
@@ -310,7 +314,7 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		w.Header().Set("Content-Security-Policy", strings.ReplaceAll(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'", "frame-ancestors 'self'"))
 		file = "web/drawing.html"
-	case "/portal-login/recover/", "/", "/draw/", "/chat/", "/translate/", "/tools/", "/notes/", "/status/", "/security/", "/quota/", "/ios/", "/portal-login/":
+	case "/fmhy/", "/portal-login/recover/", "/", "/draw/", "/chat/", "/translate/", "/tools/", "/notes/", "/status/", "/security/", "/quota/", "/ios/", "/portal-login/":
 		file = "web/index.html"
 	case "/portal-assets/style.css":
 		file = "web/style.css"
