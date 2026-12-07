@@ -29,8 +29,8 @@ assert.deepEqual(
     await page
       .locator(".cards .destination")
       .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("href")))
-  ).slice(0, 3),
-  ["/codex/", "/translate/", "/notes/"],
+  ),
+  ["/agy/", "/codex/", "/translate/", "/notes/"],
 );
 await page.goto(base + "/translate/");
 let translationRequest;

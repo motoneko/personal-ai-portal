@@ -158,10 +158,10 @@ const modules = [
 ];
 modules.sort((a, b) => {
   const order = [
+    "agy",
     "codex",
     "translate",
     "notes",
-    "agy",
     "draw",
     "chat",
     "quant",
@@ -559,7 +559,7 @@ function Home({ session }) {
       )
       .catch(() => {});
   }, [session.authenticated]);
-  const primary = ["codex", "translate", "notes", "draw"];
+  const primary = ["agy", "codex", "translate", "notes"];
   return (
     <div className="home-content">
       <section className="welcome">

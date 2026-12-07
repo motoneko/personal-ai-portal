@@ -5,14 +5,14 @@
     "href": "/"
   },
   {
-    "id": "codex",
-    "title": "Codex 遥控台",
-    "href": "/codex/"
-  },
-  {
     "id": "agy",
     "title": "agy 遥控台",
     "href": "/agy/"
+  },
+  {
+    "id": "codex",
+    "title": "Codex 遥控台",
+    "href": "/codex/"
   },
   {
     "id": "translate",
