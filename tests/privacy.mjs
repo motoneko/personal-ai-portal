@@ -10,10 +10,11 @@ try {
   const context = await browser.newContext(),
     page = await context.newPage();
   const privateWords =
-    /AI 翻译|Codex|Obsidian|量化|Drawnix|协作白板|额度|AI 聊天|服务状态|访问与安全|工具箱/;
+    /agy|AI 翻译|Codex|Obsidian|量化|Drawnix|协作白板|额度|AI 聊天|服务状态|访问与安全|工具箱/;
   for (const path of [
     "/",
     "/codex/",
+    "/agy/",
     "/quant/",
     "/notes/",
     "/tools/",

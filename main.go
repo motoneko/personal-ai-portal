@@ -182,6 +182,14 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.upstreamWeb(w, r)
 		return
 	}
+	if p == "/agy" || p == "/agy/" {
+		if r.Method != "GET" && r.Method != "HEAD" {
+			fail(w, 405, "不支持的请求")
+			return
+		}
+		http.Redirect(w, r, "/codex/?provider=agy", http.StatusTemporaryRedirect)
+		return
+	}
 	if p == "/codex" || strings.HasPrefix(p, "/codex/") {
 		a.codexProxy(w, r)
 		return

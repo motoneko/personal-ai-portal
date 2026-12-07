@@ -102,6 +102,15 @@ const modules = [
     Icon: ChatIcon,
   },
   {
+    id: "agy",
+    title: "agy 遥控台",
+    short: "Antigravity 工作室",
+    desc: "连接本机 agy，查看会话、发送任务与处理审批。",
+    hint: "本机执行 · 远程协作",
+    color: "app-teal",
+    Icon: SettingsIcon,
+  },
+  {
     id: "codex",
     title: "Codex 遥控台",
     short: "随身工作室",
@@ -152,6 +161,7 @@ modules.sort((a, b) => {
     "codex",
     "translate",
     "notes",
+    "agy",
     "draw",
     "chat",
     "quant",
