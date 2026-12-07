@@ -12,7 +12,7 @@ import (
 func TestAnonymousSiteDoesNotDiscloseModules(t *testing.T) {
 	a := testApp(t)
 	t.Setenv("PORTAL_PRIVATE_UPSTREAM_UI", "true")
-	for _, p := range []string{"/", "/tools/", "/notes/", "/codex/", "/quant/", "/draw/editor", "/draw/workspace", "/admin/dashboard", "/login", "/unknown-page"} {
+	for _, p := range []string{"/", "/tools/", "/notes/", "/codex/", "/agy/", "/quant/", "/draw/editor", "/draw/workspace", "/admin/dashboard", "/login", "/unknown-page"} {
 		w := request(a, "GET", p, "", nil, "")
 		if w.Code != 200 || !strings.Contains(w.Body.String(), "/portal-assets/access.js") {
 			t.Fatalf("generic login absent: %s %d", p, w.Code)

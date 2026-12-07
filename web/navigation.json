@@ -10,6 +10,11 @@
     "href": "/codex/"
   },
   {
+    "id": "agy",
+    "title": "agy 遥控台",
+    "href": "/agy/"
+  },
+  {
     "id": "translate",
     "title": "AI 翻译",
     "href": "/translate/"

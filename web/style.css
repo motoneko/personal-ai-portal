@@ -2070,6 +2070,9 @@ textarea {
   align-items: center;
 }
 .security-page .section-heading > span {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
   display: block;
 }
 @media (max-width: 700px) {

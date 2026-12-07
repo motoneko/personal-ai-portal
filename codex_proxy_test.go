@@ -155,3 +155,16 @@ func TestCodexStaticCacheCannotOutliveAuthentication(t *testing.T) {
 		t.Fatal("logged out asset revalidated")
 	}
 }
+
+func TestAgyEntryRequiresPortalLogin(t *testing.T) {
+	a := testApp(t)
+	w := request(a, "GET", "/agy/", "", nil, "")
+	if w.Code != 200 || strings.Contains(w.Body.String(), "agy 遥控台") {
+		t.Fatal("anonymous entry leaked console")
+	}
+	c := loginCookie(t, a)
+	w = request(a, "GET", "/agy/", "", c, "")
+	if w.Code != 307 || w.Header().Get("Location") != "/codex/?provider=agy" {
+		t.Fatal("authenticated agy redirect failed", w.Code)
+	}
+}
