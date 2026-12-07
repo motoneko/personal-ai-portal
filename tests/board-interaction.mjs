@@ -29,7 +29,7 @@ export async function liveStroke(
   page,
   frame,
   observer,
-  { x = 410, y = 260, ready = async () => {} } = {},
+  { x = 410, y = 260, ready = async () => {}, framePaced = false } = {},
 ) {
   const penTool = frame.getByTestId("toolbar-freedraw");
   await penTool.locator("..").click();
@@ -71,7 +71,13 @@ export async function liveStroke(
         box.x + x + i * 2,
         box.y + y + Math.sin(i / 8) * 35,
       );
-      await new Promise((resolve) => setTimeout(resolve, 16));
+      // WebKit can coalesce native mouse input between compositor frames on
+      // loaded CI hosts. Pace tablet input by the canvas frame, not Node's
+      // wall clock, so the fixture actually draws intermediate points. This
+      // is inside the held stroke; never wait for transport after drawing.
+      if (framePaced)
+        await frame.evaluate(() => new Promise(requestAnimationFrame));
+      else await new Promise((resolve) => setTimeout(resolve, 16));
     }
     // Inspect while the pointer is STILL DOWN, without pausing to wait for a
     // debounced send. An independent deterministic test also covers 60 Hz input.

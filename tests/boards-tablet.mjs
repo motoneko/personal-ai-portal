@@ -123,8 +123,8 @@ try {
   await uniformButtons(f);
   await uniformButtons(gp);
   const ids = await simultaneousStrokes([
-    { page, frame: f, observer: gp, x: 330, y: 270 },
-    { page: gp, frame: gp, observer: f, x: 430, y: 450 },
+    { page, frame: f, observer: gp, x: 330, y: 270, framePaced: true },
+    { page: gp, frame: gp, observer: f, x: 430, y: 450, framePaced: true },
   ]);
   await Promise.all([saved(f), saved(gp)]);
   for (const id of ids)
