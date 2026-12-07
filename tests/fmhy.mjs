@@ -9,7 +9,10 @@ for (const [name, engine, viewport] of [
 ]) {
   const browser = await engine.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport });
+    const context = await browser.newContext({
+      viewport,
+      serviceWorkers: "block",
+    });
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
