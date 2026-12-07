@@ -50,12 +50,22 @@ import "animal-island-ui/style";
 import "./style.css";
 import QRCode from "qrcode";
 import { diffLines } from "diff";
+const FMHY = React.lazy(() => import("./fmhy.jsx"));
 const Notes = React.lazy(() => import("./notes.jsx"));
 const ChatMarkdown = React.lazy(() => import("./chat-markdown.jsx"));
 import IOSInstall from "./ios.jsx";
 import ThemePicker from "./theme-picker.jsx";
 
 const modules = [
+  {
+    id: "fmhy",
+    title: "FMHY 资源库",
+    short: "岛屿发现馆",
+    desc: "从社区精选目录中，发现好用的工具与资源。",
+    hint: "分类浏览 · 搜索 · 收藏",
+    color: "app-green",
+    Icon: CompassIcon,
+  },
   {
     id: "translate",
     title: "AI 翻译",
@@ -165,6 +175,7 @@ modules.sort((a, b) => {
     "draw",
     "chat",
     "quant",
+    "fmhy",
     "tools",
     "security",
     "status",
@@ -456,6 +467,8 @@ function App() {
                 <Chat session={session} />
               ) : pageID === "translate" ? (
                 <Translator api={api} />
+              ) : pageID === "fmhy" ? (
+                <FMHY api={api} />
               ) : pageID === "notes" ? (
                 <Notes api={api} />
               ) : pageID === "security" ? (

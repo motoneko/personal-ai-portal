@@ -40,6 +40,11 @@
     "href": "/quant/"
   },
   {
+    "id": "fmhy",
+    "title": "FMHY 资源库",
+    "href": "/fmhy/"
+  },
+  {
     "id": "tools",
     "title": "个人工具箱",
     "href": "/tools/"
