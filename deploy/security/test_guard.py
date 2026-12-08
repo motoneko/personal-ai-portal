@@ -60,6 +60,17 @@ class GuardTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    with self.assertRaises(OSError):reconcile(self.db,10005,fail,str(Path(d)/'map'))
   self.assertEqual(self.db.execute("SELECT pending,released FROM guard_incidents WHERE scope='web'").fetchone(),(1,0))
+ def test_login_recovery_preserves_newer_ban_and_rearms_jail(self):
+  self.db.execute("INSERT INTO guard_incidents(ip,scope,reason,started,expires,evidence,pending) VALUES('8.8.8.8','login','test',10000,14000,'{}',1)")
+  self.db.execute("INSERT INTO login_bans VALUES('8.8.8.8',16000)");self.db.commit()
+  forgotten=[]
+  with tempfile.TemporaryDirectory() as d:
+   reconcile(self.db,10005,lambda cmd:'',str(Path(d)/'map'),forgotten.append)
+  self.assertEqual(forgotten,[]);self.assertEqual(self.db.execute('SELECT expires FROM login_bans').fetchone()[0],16000)
+  self.db.execute('UPDATE guard_incidents SET expires=16000,released=0,pending=1');self.db.commit()
+  with tempfile.TemporaryDirectory() as d:
+   reconcile(self.db,10006,lambda cmd:'',str(Path(d)/'map'),forgotten.append)
+  self.assertEqual(forgotten,['8.8.8.8']);self.assertEqual(self.db.execute('SELECT count(*) FROM login_bans').fetchone()[0],0)
  def test_parser_handles_malformed_method_without_losing_attack(self):
   line='portal_audit site=1 at=10000 ip=8.8.8.8 kind=probe route=env-file status=404 method='+base64.b64encode(b'GET]').decode()+' guard=probe-deny hash='+'a'*64+' backend=<NOSRV> agent='+base64.b64encode(b'bad\r\nforged').decode()+' end=1\n'
   event,meta=collector.metadata(line);self.assertEqual(event[4],'OTHER');self.assertNotIn('\n',meta[3]);self.assertIsNone(collector.metadata(line+'forged'))

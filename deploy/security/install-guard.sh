@@ -19,6 +19,9 @@ AccuracySec=1
 UNIT
 # Detailed incident notifications replace the older generic duplicate emails.
 sed -i 's@ && python3 /opt/personal-ai-portal-security/notify.py enqueue login-ban <ip>@@' /etc/fail2ban/action.d/portal-ban.conf
+# SQLite expiry releases natural bans; explicit review uses a version-bound delete.
+# An unconditional actionunban would otherwise remove a newer ban on the same IP.
+sed -i 's@actionunban = .*@actionunban = /usr/bin/true@' /etc/fail2ban/action.d/portal-ban.conf
 # Keep global-throttle audit events; the incident worker sends their detailed alerts.
 sed -i 's@actionban = .*@actionban = /usr/bin/true@' /etc/fail2ban/action.d/portal-alert.conf
 python3 - <<'PY'

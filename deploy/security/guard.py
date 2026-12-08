@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import socket
 import sqlite3
+import subprocess
 import time
 
 DB = '/var/lib/docker/volumes/personal-ai-portal_portal-data/_data/portal.db'
@@ -107,7 +108,17 @@ def runtime(command, path=SOCKET):
             if sum(map(len,chunks))>4*1024*1024: raise RuntimeError('map too large')
     return b''.join(chunks).decode()
 
-def reconcile(db,now,call=runtime,map_path=MAP):
+def forget_login(ip):
+    subprocess.run(['/usr/bin/fail2ban-client','set','portal-login','unbanip',str(ipaddress.ip_address(ip))],capture_output=True,timeout=12,check=True)
+
+def reconcile(db,now,call=runtime,map_path=MAP,forget=forget_login):
+    # Fail2Ban's actionunban is deliberately a no-op after guard installation.
+    # Forget jail state so a fresh attack can trigger another ban, then delete
+    # only the exact SQLite expiry under the transaction below. A newer ban wins.
+    for ip,expiry in db.execute("SELECT ip,expires FROM guard_incidents WHERE pending=1 AND released=0 AND scope='login'").fetchall():
+        current=db.execute('SELECT expires FROM login_bans WHERE ip=?',(ip,)).fetchone()
+        if current and current[0]==expiry:
+            forget(ip)
     # BEGIN IMMEDIATE serializes confirmation vs map snapshots and login-bans.
     with db:
         db.execute('BEGIN IMMEDIATE')
