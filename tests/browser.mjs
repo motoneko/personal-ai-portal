@@ -149,8 +149,8 @@ assert.ok(
     .evaluate((el) => el.getBoundingClientRect().width > 1160),
 );
 assert.deepEqual(
-  (await page.locator(".module-nav button").allTextContents()).slice(1, 6),
-  ["agy 遥控台", "Codex 遥控台", "Claude 遥控台", "AI 翻译", "Obsidian 笔记"],
+  (await page.locator(".module-nav button").allTextContents()).slice(1, 7),
+  ["协作房间", "agy 遥控台", "Codex 遥控台", "Claude 遥控台", "AI 翻译", "Obsidian 笔记"],
 );
 // A CDN error document must never reach JSON.parse or remove the user's draft.
 for (const scenario of [
