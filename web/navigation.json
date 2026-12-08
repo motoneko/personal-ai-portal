@@ -15,6 +15,11 @@
     "href": "/codex/"
   },
   {
+    "id": "claude",
+    "title": "Claude 遥控台",
+    "href": "/claude/"
+  },
+  {
     "id": "translate",
     "title": "AI 翻译",
     "href": "/translate/"

@@ -40,6 +40,7 @@ jobs:
           node tests/download-session.mjs
           node tests/sub2api-return.mjs
           npm run test:ui
+          node tests/claude.mjs
           node tests/fmhy.mjs
           node tests/notes-chat.mjs
           npm run test:markdown
@@ -130,3 +131,19 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -f deploy/security/Dockerfile.test -t portal-guard-test deploy/security
       - run: docker run --rm --network none portal-guard-test
+
+  claude-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t qizhan-claude-runtime:ci deploy/claude
+      - name: Real PTY lifecycle, signed access and isolation under production limits
+        run: |
+          docker run --rm --network none --memory 384m --memory-swap 768m --cpus 0.5 --pids-limit 128 --read-only --tmpfs /tmp:size=64m,nosuid -v "$PWD/deploy/claude/test:/app/test:ro" qizhan-claude-runtime:ci npm test
+          docker run --rm --network none --memory 384m --read-only --tmpfs /home/claude:uid=10001,gid=10001 --tmpfs /tmp qizhan-claude-runtime:ci claude --version
+          docker run --rm --network none --memory 384m --read-only --tmpfs /home/claude:uid=10001,gid=10001 --tmpfs /tmp -v "$PWD/deploy/claude/smoke.mjs:/app/smoke.mjs:ro" qizhan-claude-runtime:ci node smoke.mjs
+          if docker run --rm --network none --read-only qizhan-claude-runtime:ci; then
+            echo "Unconfigured runtime must not start"
+            exit 1
+          fi

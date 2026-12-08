@@ -1,0 +1,38 @@
+services:
+  portal:
+    environment:
+      CLAUDE_RUNTIME_URL: http://claude-runtime:8091
+    env_file: [.env, .claude.env]
+    networks: [upstream, claude-control]
+  claude-runtime:
+    build: ./deploy/claude
+    image: qizhan-claude-runtime:local
+    container_name: qizhan-claude-runtime
+    restart: unless-stopped
+    env_file: .claude.env
+    volumes:
+      - claude-home:/home/claude
+      - claude-state:/state
+      - claude-workspaces:/workspaces
+    read_only: true
+    tmpfs: [/tmp:size=64m,nosuid]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 384m
+    memswap_limit: 768m
+    cpus: 0.5
+    pids_limit: 128
+    networks: [claude-control, claude-egress]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8091/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  claude-home:
+  claude-state:
+  claude-workspaces:
+networks:
+  claude-control:
+    internal: true
+  claude-egress:

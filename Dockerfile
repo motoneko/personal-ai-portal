@@ -18,6 +18,7 @@ FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build --chown=10001:10001 /data /data
 COPY --from=build /portal /usr/local/bin/portal
+COPY docs/Xterm-LICENSE /usr/share/doc/portal/Xterm-LICENSE
 COPY THIRD_PARTY_MAP_LICENSES.txt /usr/share/doc/portal/THIRD_PARTY_MAP_LICENSES.txt
 COPY --from=frontend /src/web/dist/boards/licenses.txt /usr/share/doc/portal/THIRD_PARTY_WHITEBOARD_NOTICES.txt
 USER 10001:10001

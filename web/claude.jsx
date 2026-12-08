@@ -1,0 +1,690 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Button, Card, Tag } from "animal-island-ui";
+import { Terminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+import { WebLinksAddon } from "@xterm/addon-web-links";
+import "@xterm/xterm/css/xterm.css";
+import "./claude.css";
+
+function TerminalView({ api, terminal, onFinished, onError }) {
+  const container = useRef(),
+    xterm = useRef(),
+    sendRef = useRef(),
+    [ended, setEnded] = useState(false),
+    [connected, setConnected] = useState(false),
+    [draft, setDraft] = useState("");
+  const callbacks = useRef({ onFinished, onError });
+  callbacks.current = { onFinished, onError };
+  useEffect(() => {
+    let disposed = false,
+      cursor = -1,
+      timer,
+      resizeTimer,
+      queue = Promise.resolve(),
+      failed = false;
+    setEnded(false);
+    setConnected(false);
+    setDraft("");
+    const term = new Terminal({
+      fontSize: 15,
+      fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+      cursorBlink: true,
+      scrollback: 1500,
+      allowProposedApi: false,
+      linkHandler: {
+        activate: (_event, uri) => {
+          if (/^https?:\/\//i.test(uri))
+            window.open(uri, "_blank", "noopener,noreferrer");
+        },
+      },
+    });
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+    term.loadAddon(
+      new WebLinksAddon((event, uri) => {
+        if (/^https?:\/\//i.test(uri))
+          window.open(uri, "_blank", "noopener,noreferrer");
+      }),
+    );
+    term.open(container.current);
+    xterm.current = term;
+    const theme = () => {
+      const dark = document.documentElement.dataset.portalTheme === "dark";
+      term.options.theme = dark
+        ? {
+            background: "#232821",
+            foreground: "#eee8d9",
+            cursor: "#9ed8bd",
+            selectionBackground: "#637b6680",
+          }
+        : {
+            background: "#fcf9ee",
+            foreground: "#574635",
+            cursor: "#527854",
+            selectionBackground: "#9fbd9880",
+          };
+    };
+    theme();
+    const observer = new MutationObserver(theme);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-portal-theme"],
+    });
+    const request = (action, body) =>
+      api(`claude/terminals/${terminal.id}/${action}`, {
+        method: "POST",
+        body,
+      });
+    const send = (data) => {
+      if (disposed || term.options.disableStdin) return Promise.resolve(false);
+      // Serialize keystrokes. Never automatically retry a possibly delivered input.
+      const id = crypto.randomUUID();
+      queue = queue.then(async () => {
+        if (disposed || failed) return false;
+        try {
+          await request("input", { data, id });
+          return true;
+        } catch (e) {
+          failed = true;
+          term.options.disableStdin = true;
+          setConnected(false);
+          callbacks.current.onError(
+            "输入未确认，请重新连接后查看终端，避免重复发送。" + e.message,
+          );
+          return false;
+        }
+      });
+      return queue;
+    };
+    sendRef.current = send;
+    const input = term.onData(send);
+    const resize = () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (disposed) return;
+        fit.fit();
+        if (!term.options.disableStdin)
+          request("resize", {
+            cols: Math.min(300, Math.max(20, term.cols)),
+            rows: Math.min(100, Math.max(5, term.rows)),
+          }).catch((e) => callbacks.current.onError(e.message));
+      }, 150);
+    };
+    const sizes = new ResizeObserver(resize);
+    sizes.observe(container.current);
+    fit.fit();
+    resize();
+    async function poll() {
+      if (disposed) return;
+      try {
+        const out = await api(
+          `claude/terminals/${terminal.id}/output?cursor=${cursor}`,
+        );
+        if (disposed) return;
+        if (out.reset) {
+          term.reset();
+          term.resize(out.cols, out.rows);
+        }
+        await new Promise((done) => term.write(out.data, done));
+        cursor = out.cursor;
+        if (out.reset && !out.exited) resize();
+        setConnected(!failed);
+        setEnded(out.exited);
+        term.options.disableStdin = out.exited || failed;
+        if (out.exited) {
+          if (terminal.kind === "login") term.reset();
+          callbacks.current.onFinished();
+          return;
+        }
+        timer = setTimeout(poll, document.hidden ? 2500 : 300);
+      } catch (e) {
+        if (!disposed) {
+          setConnected(false);
+          callbacks.current.onError(e.message);
+          timer = setTimeout(poll, 3000);
+        }
+      }
+    }
+    poll();
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      clearTimeout(resizeTimer);
+      observer.disconnect();
+      sizes.disconnect();
+      input.dispose();
+      term.dispose();
+      xterm.current = null;
+      sendRef.current = null;
+    };
+  }, [api, terminal.id]);
+  const key = (data) => {
+    sendRef.current?.(data);
+    xterm.current?.focus();
+  };
+  return (
+    <div className="claude-console">
+      <div className="claude-terminal-status" role="status">
+        {ended
+          ? "终端已结束 · 会话可重新打开"
+          : connected
+            ? "已连接 · 输入将发送到服务器上的 Claude"
+            : "正在连接终端…"}
+      </div>
+      <div
+        ref={container}
+        className="claude-terminal"
+        aria-label="Claude 官方交互终端"
+      />
+      <div className="claude-keybar" aria-label="终端快捷键">
+        {[
+          ["Enter", "\r"],
+          ["Esc", "\x1b"],
+          ["Tab", "\t"],
+          ["Shift Tab", "\x1b[Z"],
+          ["↑", "\x1b[A"],
+          ["↓", "\x1b[B"],
+          ["←", "\x1b[D"],
+          ["→", "\x1b[C"],
+          ["中断", "\x03"],
+        ].map(([label, data]) => (
+          <Button
+            key={label}
+            size="small"
+            disabled={ended || !connected}
+            onClick={() => key(data)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      <form
+        className="claude-compose"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!draft.trim()) return;
+          const ok = await sendRef.current?.(
+            xterm.current?.modes.bracketedPasteMode
+              ? "\x1b[200~" + draft.replace(/\r?\n/g, "\r") + "\x1b[201~"
+              : draft.replace(/[\r\n]/g, ""),
+          );
+          if (ok) {
+            setDraft("");
+            xterm.current?.focus();
+          }
+        }}
+      >
+        <label className="sr-only" htmlFor="claude-draft">
+          终端输入
+        </label>
+        <textarea
+          id="claude-draft"
+          rows="2"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={
+            terminal.kind === "login"
+              ? "可在这里粘贴官方登录页提供的授权码"
+              : "输入问题或 /model 等命令；填入后按 Enter 提交"
+          }
+          disabled={ended || !connected}
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+        />
+        <Button
+          htmlType="submit"
+          disabled={ended || !connected || !draft.trim()}
+        >
+          填入终端
+        </Button>
+      </form>
+      <small className="muted">
+        填入后用 Enter 确认；方向键选择，Esc 返回。也可直接点击终端输入。
+      </small>
+    </div>
+  );
+}
+export default function Claude({ api }) {
+  const [status, setStatus] = useState(null),
+    [projects, setProjects] = useState([]),
+    [expanded, setExpanded] = useState(""),
+    [sessions, setSessions] = useState([]),
+    [more, setMore] = useState(false),
+    [archive, setArchive] = useState(false),
+    [terminal, setTerminal] = useState(null),
+    [reconnect, setReconnect] = useState(0),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [name, setName] = useState(""),
+    [sessionName, setSessionName] = useState(""),
+    [full, setFull] = useState(false),
+    [showProjects, setShowProjects] = useState(true),
+    [selected, setSelected] = useState(null);
+  const terminalRef = useRef(terminal);
+  terminalRef.current = terminal;
+  const post = (path, body = {}) =>
+    api("claude/" + path, { method: "POST", body });
+  const loadStatus = async () => {
+    const s = await api("claude/status");
+    setStatus(s);
+    if (s.active && !terminalRef.current) setTerminal(s.active);
+    return s;
+  };
+  const loadProjects = async () =>
+    setProjects((await api("claude/projects")).projects);
+  const loadSessions = async (
+    id = expanded,
+    offset = 0,
+    archived = archive,
+  ) => {
+    if (!id) return;
+    const s = await api(
+      `claude/sessions?project=${id}&offset=${offset}&archived=${archived ? 1 : 0}`,
+    );
+    setSessions((old) => (offset ? [...old, ...s.sessions] : s.sessions));
+    setMore(s.more);
+  };
+  async function action(fn) {
+    setBusy(true);
+    setError("");
+    try {
+      await fn();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    let disposed = false,
+      timer;
+    async function refresh() {
+      try {
+        const s = await api("claude/status");
+        if (disposed) return;
+        setStatus(s);
+        if (s.active && !terminalRef.current) setTerminal(s.active);
+      } catch (e) {
+        if (!disposed) setError(e.message);
+      }
+      if (!disposed) timer = setTimeout(refresh, 5000);
+    }
+    refresh();
+    loadProjects().catch((e) => setError(e.message));
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+    };
+  }, [api]);
+  useEffect(() => {
+    let live = true;
+    setSessions([]);
+    setMore(false);
+    if (expanded)
+      api(`claude/sessions?project=${expanded}&archived=${archive ? 1 : 0}`)
+        .then((s) => {
+          if (live) {
+            setSessions(s.sessions);
+            setMore(s.more);
+          }
+        })
+        .catch((e) => {
+          if (live) setError(e.message);
+        });
+    return () => {
+      live = false;
+    };
+  }, [expanded, archive, api]);
+  useEffect(() => {
+    document.documentElement.classList.toggle("claude-fullscreen", full);
+    const escape = (e) => {
+      if (
+        e.key === "Escape" &&
+        e.target.tagName !== "TEXTAREA" &&
+        e.target.tagName !== "INPUT"
+      )
+        setFull(false);
+    };
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.documentElement.classList.remove("claude-fullscreen");
+      document.removeEventListener("keydown", escape);
+    };
+  }, [full]);
+  async function open(s) {
+    await action(async () => {
+      const t = await post(`sessions/${s.id}/start`);
+      setTerminal(t);
+      setReconnect((n) => n + 1);
+      setSelected(s);
+      await loadStatus();
+      if (innerWidth < 760) setShowProjects(false);
+    });
+  }
+  return (
+    <section className="claude-workspace" aria-label="Claude 遥控台">
+      <div className="claude-heading">
+        <div>
+          <span className="eyebrow">CLOUD WORKSPACE</span>
+          <h1>Claude 遥控台</h1>
+          <p className="muted">项目留在小岛，灵感随时继续。</p>
+        </div>
+        <div className="claude-actions">
+          <Tag color="app-orange">VPS 执行</Tag>
+          <Button size="small" onClick={() => setShowProjects(!showProjects)}>
+            {showProjects ? "收起项目" : "展开项目"}
+          </Button>
+          <Button
+            size="small"
+            aria-pressed={full}
+            onClick={() => setFull(!full)}
+          >
+            {full ? "退出全屏" : "全屏"}
+          </Button>
+        </div>
+      </div>
+      {error && (
+        <div className="claude-error" role="alert">
+          {error}
+          <Button
+            size="small"
+            onClick={() =>
+              action(async () => {
+                await loadStatus();
+                await loadProjects();
+                setReconnect((n) => n + 1);
+              })
+            }
+          >
+            重新连接
+          </Button>
+        </div>
+      )}
+      <div className="claude-account">
+        <span>
+          {status?.auth.loggedIn
+            ? "已登录 Claude 官方账号"
+            : status
+              ? "尚未登录 Claude 官方账号"
+              : "正在检查执行环境…"}
+        </span>
+        <div className="claude-actions">
+          <Button
+            size="small"
+            disabled={busy || !!status?.active}
+            onClick={() =>
+              action(async () => {
+                setTerminal(await post("auth/login"));
+                setSelected(null);
+                await loadStatus();
+              })
+            }
+          >
+            {status?.auth.loggedIn ? "重新登录" : "登录 Claude"}
+          </Button>
+          <Button
+            size="small"
+            disabled={busy || !!status?.active}
+            onClick={() =>
+              action(async () => {
+                await post("auth/refresh");
+                await loadStatus();
+              })
+            }
+          >
+            刷新登录状态
+          </Button>
+          {status?.auth.loggedIn && (
+            <Button
+              size="small"
+              disabled={busy || !!status?.active}
+              onClick={() =>
+                action(async () => {
+                  if (
+                    !window.confirm(
+                      "退出 VPS 上的 Claude 账号？项目与会话仍会保留。",
+                    )
+                  )
+                    return;
+                  await post("auth/logout");
+                  await loadStatus();
+                })
+              }
+            >
+              退出 Claude
+            </Button>
+          )}
+        </div>
+      </div>
+      <div
+        className={
+          "claude-layout" + (showProjects ? "" : " claude-layout-wide")
+        }
+      >
+        {showProjects && (
+          <Card className="claude-projects">
+            <h2>我的项目</h2>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                action(async () => {
+                  const p = await post("projects", { name });
+                  setName("");
+                  setExpanded(p.id);
+                  await loadProjects();
+                });
+              }}
+            >
+              <input
+                aria-label="新项目名称"
+                placeholder="项目名称"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={100}
+              />
+              <Button
+                htmlType="submit"
+                size="small"
+                disabled={busy || !name.trim()}
+              >
+                新建项目
+              </Button>
+            </form>
+            <label className="claude-archive">
+              <input
+                type="checkbox"
+                checked={archive}
+                disabled={busy}
+                onChange={(e) => setArchive(e.target.checked)}
+              />{" "}
+              查看归档会话
+            </label>
+            {projects.length === 0 && (
+              <p className="muted">新建一个项目，开始你的云端工作区。</p>
+            )}
+            {projects.map((p) => (
+              <div className="claude-project" key={p.id}>
+                <button
+                  className="claude-project-toggle"
+                  disabled={busy}
+                  aria-expanded={expanded === p.id}
+                  onClick={() => {
+                    setExpanded(expanded === p.id ? "" : p.id);
+                    setSessionName("");
+                  }}
+                >
+                  <span>
+                    {expanded === p.id ? "▾" : "▸"} {p.name}
+                  </span>
+                </button>
+                {expanded === p.id && (
+                  <div className="claude-session-list">
+                    {!archive && (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          action(async () => {
+                            const s = await post("sessions", {
+                              project: p.id,
+                              name: sessionName || "新会话",
+                            });
+                            setSessionName("");
+                            await loadSessions();
+                            await open(s);
+                          });
+                        }}
+                      >
+                        <input
+                          aria-label="新会话名称"
+                          placeholder="会话名称（可选）"
+                          value={sessionName}
+                          onChange={(e) => setSessionName(e.target.value)}
+                          maxLength={100}
+                        />
+                        <Button htmlType="submit" size="small" disabled={busy}>
+                          新建会话
+                        </Button>
+                      </form>
+                    )}
+                    {sessions.map((s) => (
+                      <div
+                        className={
+                          "claude-session" +
+                          (terminal?.id === s.id ? " is-selected" : "")
+                        }
+                        key={s.id}
+                      >
+                        <button
+                          disabled={busy || archive}
+                          onClick={() => open(s)}
+                        >
+                          <strong>{s.name}</strong>
+                          <small>
+                            {new Date(s.updated).toLocaleString()}{" "}
+                            {status?.active?.id === s.id ? "· 运行中" : ""}
+                          </small>
+                        </button>
+                        <div className="claude-session-actions">
+                          <Button
+                            size="small"
+                            disabled={busy}
+                            onClick={() =>
+                              action(async () => {
+                                const value = window.prompt("会话名称", s.name);
+                                if (value) {
+                                  await post(`sessions/${s.id}/rename`, {
+                                    name: value,
+                                  });
+                                  await loadSessions();
+                                }
+                              })
+                            }
+                          >
+                            重命名
+                          </Button>
+                          <Button
+                            size="small"
+                            disabled={busy || status?.active?.id === s.id}
+                            onClick={() =>
+                              action(async () => {
+                                await post(`sessions/${s.id}/archive`, {
+                                  archived: !archive,
+                                });
+                                await loadSessions();
+                              })
+                            }
+                          >
+                            {archive ? "恢复" : "归档"}
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                    {sessions.length === 0 && (
+                      <p className="muted">
+                        {archive ? "没有归档会话" : "还没有会话"}
+                      </p>
+                    )}
+                    {more && (
+                      <Button
+                        size="small"
+                        disabled={busy}
+                        onClick={() =>
+                          action(() => loadSessions(p.id, sessions.length))
+                        }
+                      >
+                        加载更多
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </Card>
+        )}
+        <Card className="claude-stage">
+          <div className="claude-stage-heading">
+            <h2>
+              {terminal?.kind === "login"
+                ? "官方账号登录"
+                : selected?.name || "Claude 工作区"}
+            </h2>
+            {terminal && (
+              <Button
+                size="small"
+                disabled={busy || status?.active?.id !== terminal.id}
+                onClick={() =>
+                  action(async () => {
+                    if (
+                      !window.confirm(
+                        "结束当前终端？正在执行的任务将中断，已保存会话可以继续。",
+                      )
+                    )
+                      return;
+                    await post(`terminals/${terminal.id}/stop`);
+                  })
+                }
+              >
+                结束终端
+              </Button>
+            )}
+          </div>
+          {terminal?.kind === "login" && (
+            <p className="claude-login-help">
+              打开下方终端中的官方登录链接，完成授权后将官方页面提供的授权码粘贴回来并按
+              Enter。登录过程不会写入栖站日志。
+            </p>
+          )}
+          {terminal ? (
+            <TerminalView
+              key={terminal.id + ":" + reconnect}
+              api={api}
+              terminal={terminal}
+              onError={setError}
+              onFinished={() => {
+                loadStatus().catch((e) => setError(e.message));
+                loadSessions().catch((e) => setError(e.message));
+              }}
+            />
+          ) : (
+            <div className="claude-empty">
+              <span>✦</span>
+              <h3>把下一件事，交给 Claude</h3>
+              <p>
+                先登录官方账号，再创建项目和会话。这里保留 Claude
+                原生的提问、权限确认与执行过程。
+              </p>
+              <p className="muted">
+                使用 /model 切换模型，/help
+                查看命令。关闭页面后任务继续运行，回来即可重连。
+              </p>
+            </div>
+          )}
+        </Card>
+      </div>
+      <p className="claude-footnote muted">
+        项目文件独立保存。当前服务器同时运行一个终端；结束后可切换项目或继续历史会话。
+      </p>
+    </section>
+  );
+}

@@ -1,0 +1,86 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+)
+
+var claudeAction = regexp.MustCompile(`^/(sessions/[a-f0-9-]{36}/(start|rename|archive)|terminals/[a-f0-9-]{36}/(input|resize|stop))$`)
+var claudeOutput = regexp.MustCompile(`^/terminals/[a-f0-9-]{36}/output$`)
+
+func claudeAllowed(method, path string) bool {
+	if method == "GET" {
+		return path == "/status" || path == "/projects" || path == "/sessions" || claudeOutput.MatchString(path)
+	}
+	if method == "POST" {
+		return path == "/projects" || path == "/sessions" || path == "/auth/login" || path == "/auth/logout" || path == "/auth/refresh" || claudeAction.MatchString(path)
+	}
+	return false
+}
+
+// Browser-only gateway: portal session on every request; no agent credentials,
+// public worker port, arbitrary upstream URL, or websocket surviving logout.
+func (a *app) claudeAPI(w http.ResponseWriter, r *http.Request) {
+	path := strings.TrimPrefix(r.URL.Path, "/portal-api/claude")
+	if !claudeAllowed(r.Method, path) {
+		fail(w, 404, "接口不存在")
+		return
+	}
+	target, err := url.Parse(os.Getenv("CLAUDE_RUNTIME_URL"))
+	key := os.Getenv("CLAUDE_GATEWAY_KEY")
+	if err != nil || target == nil || target.Scheme != "http" || target.Host == "" || target.User != nil || len(key) < 32 {
+		fail(w, 503, "Claude 执行环境尚未配置")
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 65536))
+	if err != nil {
+		fail(w, 413, "请求过大")
+		return
+	}
+	target.Path = path
+	target.RawPath = ""
+	target.RawQuery = r.URL.RawQuery
+	target.Fragment = ""
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	upstream, err := http.NewRequestWithContext(ctx, r.Method, target.String(), bytes.NewReader(body))
+	if err != nil {
+		fail(w, 502, "Claude 执行环境不可用")
+		return
+	}
+	stamp, nonce := fmt.Sprint(time.Now().UnixMilli()), token()
+	mac := hmac.New(sha256.New, []byte(key))
+	fmt.Fprintf(mac, "%s\n%s\n%s\n%s\n%s", stamp, nonce, r.Method, target.RequestURI(), digest(string(body)))
+	upstream.Header.Set("Content-Type", "application/json")
+	upstream.Header.Set("X-Claude-Time", stamp)
+	upstream.Header.Set("X-Claude-Nonce", nonce)
+	upstream.Header.Set("X-Claude-Signature", hex.EncodeToString(mac.Sum(nil)))
+	// Never forward browser cookies, Authorization, custom hosts or redirects.
+	client := &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	response, err := client.Do(upstream)
+	if err != nil {
+		fail(w, 502, "Claude 执行环境暂时离线，请稍后重试")
+		return
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(response.Body, (4<<20)+1))
+	if err != nil || len(data) > 4<<20 || !strings.HasPrefix(response.Header.Get("Content-Type"), "application/json") || response.StatusCode >= 300 && response.StatusCode < 400 {
+		fail(w, 502, "Claude 执行环境响应无效")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(response.StatusCode)
+	w.Write(data)
+}

@@ -10,3 +10,5 @@ portal
 test-results/
 
 __pycache__/
+
+.claude.env

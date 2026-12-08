@@ -50,6 +50,7 @@ import "animal-island-ui/style";
 import "./style.css";
 import QRCode from "qrcode";
 import { diffLines } from "diff";
+const Claude = React.lazy(() => import("./claude.jsx"));
 const FMHY = React.lazy(() => import("./fmhy.jsx"));
 const Notes = React.lazy(() => import("./notes.jsx"));
 const ChatMarkdown = React.lazy(() => import("./chat-markdown.jsx"));
@@ -57,6 +58,15 @@ import IOSInstall from "./ios.jsx";
 import ThemePicker from "./theme-picker.jsx";
 
 const modules = [
+  {
+    id: "claude",
+    title: "Claude 遥控台",
+    short: "云端工作室",
+    desc: "在小岛服务器上运行 Claude，继续项目与对话。",
+    hint: "VPS 执行 · 官方登录",
+    color: "app-orange",
+    Icon: SettingsIcon,
+  },
   {
     id: "fmhy",
     title: "FMHY 资源库",
@@ -170,6 +180,7 @@ modules.sort((a, b) => {
   const order = [
     "agy",
     "codex",
+    "claude",
     "translate",
     "notes",
     "draw",
@@ -467,6 +478,8 @@ function App() {
                 <Chat session={session} />
               ) : pageID === "translate" ? (
                 <Translator api={api} />
+              ) : pageID === "claude" ? (
+                <Claude api={api} />
               ) : pageID === "fmhy" ? (
                 <FMHY api={api} />
               ) : pageID === "notes" ? (
