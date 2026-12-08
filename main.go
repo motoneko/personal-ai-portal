@@ -240,6 +240,8 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case strings.HasPrefix(p, "/portal-api/claude/"):
+		a.claudeAPI(w, r)
 	case strings.HasPrefix(p, "/portal-api/boards/"):
 		a.boardAPI(w, r, strings.TrimPrefix(p, "/portal-api/boards/"), boardAccess{Owner: true, Role: "edit", Name: "岛主"})
 	case p == "/portal-api/fmhy" || strings.HasPrefix(p, "/portal-api/fmhy/"):
@@ -320,7 +322,7 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		w.Header().Set("Content-Security-Policy", strings.ReplaceAll(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'", "frame-ancestors 'self'"))
 		file = "web/drawing.html"
-	case "/fmhy/", "/portal-login/recover/", "/", "/draw/", "/chat/", "/translate/", "/tools/", "/notes/", "/status/", "/security/", "/quota/", "/ios/", "/portal-login/":
+	case "/claude/", "/fmhy/", "/portal-login/recover/", "/", "/draw/", "/chat/", "/translate/", "/tools/", "/notes/", "/status/", "/security/", "/quota/", "/ios/", "/portal-login/":
 		file = "web/index.html"
 	case "/portal-assets/style.css":
 		file = "web/style.css"
@@ -353,7 +355,7 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		for _, v := range []string{"draw", "chat", "translate", "tools", "notes", "status", "security", "quota", "ios", "portal-login"} {
+		for _, v := range []string{"claude", "draw", "chat", "translate", "tools", "notes", "status", "security", "quota", "ios", "portal-login"} {
 			if p == "/"+v {
 				http.Redirect(w, r, p+"/", 308)
 				return

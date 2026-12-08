@@ -1,0 +1,228 @@
+import { test } from "node:test";
+import pty from "node-pty";
+import assert from "node:assert/strict";
+import {
+  mkdtempSync,
+  writeFileSync,
+  mkdirSync,
+  symlinkSync,
+  readFileSync,
+  existsSync,
+} from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { randomBytes, randomUUID } from "node:crypto";
+import { createRuntime, signature, childEnvironment } from "../server.mjs";
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function setup(t) {
+  const dir = mkdtempSync(join(tmpdir(), "claude-test-")),
+    key = randomBytes(32).toString("hex");
+  const fixture = join(dir, "cli");
+  writeFileSync(
+    fixture,
+    `#!/usr/bin/python3\nimport os,sys,tty,json,time\nprint('ARGS:'+json.dumps(sys.argv[1:]),flush=True)\nprint('ENV:'+json.dumps(dict(os.environ)),flush=True)\ntty.setraw(0)\nprint('READY',flush=True)\nwhile True:\n c=os.read(0,4096)\n if b'EXIT' in c: sys.exit(0)\n if b'FLOOD' in c:\n  for i in range(2000): print('line'+str(i)+'x'*300,flush=True)\n else: os.write(1,b'ECHO:'+c)\n`,
+    { mode: 0o700 },
+  );
+  const options = {
+    state: join(dir, "state"),
+    home: join(dir, "home"),
+    workspace: join(dir, "workspaces"),
+    key,
+    executable: fixture,
+    spawn: (exe, args, opts) =>
+      pty.spawn("/usr/bin/python3", [exe, ...args], opts),
+    execStatus: async () => ({
+      stdout: JSON.stringify({
+        loggedIn: true,
+        authMethod: "claude.ai",
+        accessToken: "NEVER-RETURN-ME",
+      }),
+    }),
+  };
+  const runtime = createRuntime(options);
+  await new Promise((r) => runtime.server.listen(0, "127.0.0.1", r));
+  t.after(() => runtime.close());
+  const base = "http://127.0.0.1:" + runtime.server.address().port;
+  async function request(path, body, overrides = {}) {
+    const method = body === undefined ? "GET" : "POST",
+      raw = body === undefined ? "" : JSON.stringify(body),
+      stamp = String(Date.now()),
+      nonce = randomBytes(32).toString("hex");
+    const headers = {
+      "X-Claude-Time": stamp,
+      "X-Claude-Nonce": nonce,
+      "X-Claude-Signature": signature(key, method, path, stamp, nonce, raw),
+      ...overrides,
+    };
+    const response = await fetch(base + path, {
+      method,
+      headers,
+      body: raw || undefined,
+    });
+    return { status: response.status, data: await response.json(), headers };
+  }
+  async function until(path, predicate) {
+    let last;
+    for (let i = 0; i < 100; i++) {
+      const out = await request(path);
+      last = out.data;
+      if (predicate(out.data)) return out.data;
+      await wait(30);
+    }
+    throw new Error("timed out: " + path + " " + JSON.stringify(last));
+  }
+  return { ...options, dir, base, request, until, runtime };
+}
+test("signed portal gateway denies missing, forged and replayed requests", async (t) => {
+  const f = await setup(t);
+  assert.equal((await fetch(f.base + "/projects")).status, 403);
+  assert.equal(
+    (
+      await f.request("/projects", undefined, {
+        "X-Claude-Signature": "0".repeat(64),
+      })
+    ).status,
+    403,
+  );
+  const valid = await f.request("/projects");
+  assert.equal(valid.status, 200);
+  assert.equal(
+    (await fetch(f.base + "/projects", { headers: valid.headers })).status,
+    403,
+  );
+  assert.equal((await f.request("/agent/enroll", {})).status, 404);
+  assert.equal((await f.request("/exec", { command: "id" })).status, 404);
+  assert.equal((await f.request("/status")).data.auth.accessToken, undefined);
+  assert.deepEqual(
+    Object.keys(childEnvironment("/home/test")).filter((k) =>
+      /TOKEN|KEY|BASE_URL|PROXY/.test(k),
+    ),
+    [],
+  );
+});
+test("real PTY: projects, pagination, input deduplication, snapshot reconnect, archive and stop", async (t) => {
+  const f = await setup(t),
+    p = (await f.request("/projects", { name: "学习工程" })).data;
+  for (let i = 0; i < 7; i++)
+    assert.equal(
+      (await f.request("/sessions", { project: p.id, name: "会话" + i }))
+        .status,
+      200,
+    );
+  const first = (await f.request("/sessions?project=" + p.id)).data;
+  assert.equal(first.sessions.length, 5);
+  assert.equal(first.more, true);
+  assert.equal(
+    (await f.request("/sessions?project=" + p.id + "&offset=5")).data.sessions
+      .length,
+    2,
+  );
+  const s = first.sessions[0],
+    start = await f.request(`/sessions/${s.id}/start`, {});
+  assert.equal(start.status, 200);
+  const path = `/terminals/${s.id}`;
+  let output = await f.until(path + "/output", (o) =>
+    o.data?.includes("READY"),
+  );
+  assert.match(output.data, /--session-id/);
+  assert.doesNotMatch(output.data, /CLAUDE_GATEWAY_KEY|ANTHROPIC_AUTH_TOKEN/);
+  assert.equal((await f.request("/auth/login", {})).status, 409);
+  assert.equal(
+    (await f.request(`/sessions/${first.sessions[1].id}/start`, {})).status,
+    409,
+  );
+  assert.equal(
+    (await f.request(path + "/resize", { cols: 0, rows: 30 })).status,
+    400,
+  );
+  assert.equal(
+    (await f.request(path + "/resize", { cols: 80, rows: 24 })).status,
+    200,
+  );
+  const input = { id: randomUUID(), data: "hello-中文" };
+  await f.request(path + "/input", input);
+  await f.request(path + "/input", input);
+  output = await f.until(path + "/output", (o) =>
+    o.data?.includes("ECHO:hello-中文"),
+  );
+  assert.equal(output.data.match(/ECHO:hello-中文/g).length, 1);
+  assert.equal(
+    (await f.request(path + "/output?cursor=" + output.cursor)).data.data,
+    "",
+  );
+  assert.equal((await f.request(path + "/output?cursor=-1")).data.reset, true);
+  await f.request(path + "/input", { id: randomUUID(), data: "FLOOD" });
+  output = await f.until(
+    path + "/output?cursor=0",
+    (o) => o.reset && o.data?.includes("line1999"),
+  );
+  assert.ok(output.data.length < 600000);
+  assert.equal((await f.request(`/sessions/${s.id}/archive`, {})).status, 409);
+  await f.request(path + "/stop", {});
+  await f.until(path + "/output", (o) => o.exited);
+  assert.equal((await f.request(`/sessions/${s.id}/archive`, {})).status, 200);
+  assert.equal((await f.request(`/sessions/${s.id}/start`, {})).status, 409);
+  assert.equal(
+    (await f.request("/sessions?project=" + p.id + "&archived=1")).data
+      .sessions[0].id,
+    s.id,
+  );
+  await f.request(`/sessions/${s.id}/archive`, { archived: false });
+  const transcript = join(f.home, ".claude", "projects", "example");
+  mkdirSync(transcript, { recursive: true });
+  writeFileSync(join(transcript, s.id + ".jsonl"), "{}\n");
+  await f.request(`/sessions/${s.id}/start`, {});
+  output = await f.until(path + "/output", (o) => o.data?.includes("READY"));
+  assert.match(output.data, /--resume/);
+});
+test("login screen is ephemeral; workspace paths cannot escape via symlinks", async (t) => {
+  const f = await setup(t),
+    login = (await f.request("/auth/login", {})).data,
+    path = `/terminals/${login.id}`;
+  assert.match(
+    (await f.until(path + "/output", (o) => o.data?.includes("READY"))).data,
+    /auth.*login.*--claudeai/,
+  );
+  await f.request(path + "/input", { id: randomUUID(), data: "PRIVATE-CODE" });
+  await f.until(path + "/output", (o) => o.data?.includes("PRIVATE-CODE"));
+  await f.request(path + "/input", { id: randomUUID(), data: "EXIT" });
+  const out = await f.until(path + "/output", (o) => o.exited);
+  assert.doesNotMatch(out.data, /PRIVATE-CODE/);
+  assert.equal(
+    (await f.request("/sessions", { project: "../../root", name: "escape" }))
+      .status,
+    400,
+  );
+  const p = (await f.request("/projects", { name: "project" })).data;
+  assert.equal(
+    (await f.request("/projects", { name: "bad\nname" })).status,
+    400,
+  );
+  const id = randomUUID();
+  const dbfile = join(f.state, "sessions.sqlite");
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(dbfile);
+  db.prepare("INSERT INTO projects VALUES(?,?,?)").run(
+    id,
+    "symlink",
+    Date.now(),
+  );
+  db.close();
+  symlinkSync(f.home, join(f.workspace, id));
+  assert.equal(
+    (await f.request("/sessions", { project: id, name: "escape" })).status,
+    400,
+  );
+});
+test("managed policy uses official service only and disables external remote control", () => {
+  const policy = JSON.parse(
+    readFileSync(
+      existsSync("/etc/claude-code/managed-settings.json")
+        ? "/etc/claude-code/managed-settings.json"
+        : new URL("../managed-settings.json", import.meta.url),
+    ),
+  );
+  assert.equal(policy.disableRemoteControl, true);
+  assert.deepEqual(policy.allowedProviders, ["anthropic"]);
+  assert.equal(policy.forceLoginMethod, "claudeai");
+});
