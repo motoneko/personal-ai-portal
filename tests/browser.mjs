@@ -23,14 +23,14 @@ await page
 await page.locator("#login-form button").click();
 
 await page.locator(".cards .destination").first().waitFor();
-assert.equal(await page.locator(".cards .destination").count(), 4);
+assert.equal(await page.locator(".cards .destination").count(), 5);
 assert.deepEqual(
   (
     await page
       .locator(".cards .destination")
       .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("href")))
   ),
-  ["/agy/", "/codex/", "/translate/", "/notes/"],
+  ["/rooms/", "/agy/", "/codex/", "/translate/", "/notes/"],
 );
 await page.goto(base + "/translate/");
 let translationRequest;
