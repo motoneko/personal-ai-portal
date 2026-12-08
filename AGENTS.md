@@ -15,3 +15,7 @@ when Claude is enabled. Preserve all named volumes; keep the notes mount read-on
 Never mount the Obsidian config or Claude home/state/workspaces into the portal.
 Do not restart a running Claude terminal without coordinating its interruption.
 See `docs/CLAUDE.md` for login, isolation, validation and rollback details.
+
+When collaboration rooms are enabled, add `-f compose.rooms.yml` as the fourth
+production overlay. Keep `.rooms.env` private. See `docs/ROOMS.md`; never drop
+Obsidian or Claude overlays when deploying or rolling back rooms integration.

@@ -30,6 +30,11 @@
     "href": "/notes/"
   },
   {
+    "id": "rooms",
+    "title": "协作房间",
+    "href": "/rooms/"
+  },
+  {
     "id": "draw",
     "title": "协作白板",
     "href": "/draw/"
