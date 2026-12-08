@@ -48,6 +48,7 @@ jobs:
           npm run test:boards
           node tests/boards-tablet.mjs
           node tests/security.mjs
+          node tests/security-guard.mjs
           node tests/bandwidth.mjs
           node tests/quota.mjs
           PORTAL_DB=/tmp/portal-test.db node tests/recovery.mjs
@@ -121,3 +122,11 @@ jobs:
       - run: docker build -f deploy/network/Dockerfile.test -t portal-tunnel-test deploy/network
       - name: Tunnel WebSocket routing and trusted PROXY ingress
         run: docker run --rm --network none portal-tunnel-test
+
+  security-routing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f deploy/security/Dockerfile.test -t portal-guard-test deploy/security
+      - run: docker run --rm --network none portal-guard-test

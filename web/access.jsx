@@ -31,10 +31,15 @@ function Recovery() {
   async function inspect() {
     try {
       setData(
-        await api("recovery/inspect", {
-          method: "POST",
-          body: { token: token.current },
-        }),
+        await api(
+          token.current.startsWith("guard.")
+            ? "guard-recovery/inspect"
+            : "recovery/inspect",
+          {
+            method: "POST",
+            body: { token: token.current },
+          },
+        ),
       );
     } catch (e) {
       setError(e.message);
@@ -53,10 +58,15 @@ function Recovery() {
     setBusy(true);
     try {
       setData(
-        await api("recovery/redeem", {
-          method: "POST",
-          body: { token: token.current },
-        }),
+        await api(
+          token.current.startsWith("guard.")
+            ? "guard-recovery/redeem"
+            : "recovery/redeem",
+          {
+            method: "POST",
+            body: { token: token.current },
+          },
+        ),
       );
     } catch (e) {
       setError(e.message);
@@ -70,7 +80,7 @@ function Recovery() {
         <Title color="app-yellow" size="small">
           邮件解封确认
         </Title>
-        <h1>恢复登录访问</h1>
+        <h1>恢复访问</h1>
         {error ? (
           <p role="alert">{error}</p>
         ) : !data ? (
@@ -83,8 +93,9 @@ function Recovery() {
             {data.status === "ready" ? (
               <>
                 <p>
-                  仅解除这个 IP
-                  当前的一次登录封禁，不修改密码或关闭防护。请确认这是你要恢复的来源。
+                  {data.scope
+                    ? `事件 #${data.incident}：${data.reason}。确认后将此事件记为误封，并解除它仍有效的封禁；不会解除后来发生的其他封禁。路径拒绝和仅告警事件只登记误报，不关闭防护。`
+                    : "仅解除这个 IP 当前的一次登录封禁，不修改密码或关闭防护。请确认这是你要恢复的来源。"}
                 </p>
                 <Button
                   id="confirm-recovery"
@@ -102,7 +113,7 @@ function Recovery() {
             ) : data.status === "done" ? (
               <>
                 <p role="status">
-                  已解除封禁，可以重新登录。后续异常尝试仍会触发防护。
+                  {data.scope ? "此事件已处理。其他封禁和后续异常尝试仍会触发防护。" : "已解除封禁，可以重新登录。后续异常尝试仍会触发防护。"}
                 </p>
                 <Button type="primary" onClick={() => go("/portal-login/")}>
                   前往登录

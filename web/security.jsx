@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Button, Card, Input, Select, Tag } from "animal-island-ui";
 import L from "leaflet";
+import SecurityGuard from "./security-guard.jsx";
 import "leaflet/dist/leaflet.css";
 import world from "world-atlas/countries-110m.json";
 import { feature } from "topojson-client";
@@ -296,6 +297,7 @@ export default function Security({ api }) {
           刷新记录
         </Button>
       </div>
+      <SecurityGuard api={api} />
       <Card className="security-filter-card">
         <form onSubmit={applyFilters}>
           <div className="security-filters">

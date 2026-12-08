@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Incremental, bounded import of sanitized HAProxy events into the portal database."""
 
+import base64
 import gzip
 import hashlib
 import ipaddress
@@ -12,14 +13,34 @@ import sqlite3
 import time
 
 PATTERN = re.compile(
-    r"portal_audit site=1 at=(\d+) ip=([\da-fA-F:.]+) kind=(visit|request|probe) route=([/\w-]+) status=(\d{3}) method=(GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)\s*$"
+    r"portal_audit site=1 at=(\d+) ip=([\da-fA-F:.]+) kind=(visit|request|probe) route=([/\w-]+) status=(\d{3}) method=(GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS|CONNECT|TRACE|OTHER)\s*$"
 )
+V2 = re.compile(r"portal_audit site=(0|1) at=(\d+) ip=([\da-fA-F:.]+) kind=(visit|request|probe) route=([/\w-]+) status=(\d{3}) method=([A-Za-z0-9+/=]+) guard=(none|probe-deny|ip-deny) hash=([A-Fa-f0-9]{64}|-) backend=([\w<>.-]+) agent=([A-Za-z0-9+/=]+|-) end=1\s*$")
+
+def metadata(line):
+    m=V2.search(line)
+    if not m: return None
+    site,at,ip,kind,route,status,method,action,fp,backend,agent=m.groups()
+    if site=="0": route="unknown-host-"+kind
+    try:
+        method=base64.b64decode(method,validate=True).decode('ascii')
+        if method not in ('GET','HEAD','POST','PUT','DELETE','PATCH','OPTIONS','CONNECT','TRACE'): method='OTHER'
+        agent='' if agent=='-' else base64.b64decode(agent,validate=True).decode('utf8','replace')
+        agent=''.join(c if c.isprintable() else '?' for c in agent)[:160]
+    except (ValueError,UnicodeError): return None
+    legacy=f'portal_audit site=1 at={at} ip={ip} kind={kind} route={route} status={status} method={method}\n'
+    # Application global-throttle logs describe an episode, not every 429.
+    # Count actual edge responses once, including every rejected login request.
+    if site=="1" and route=="portal-login-api" and status=="429" and action=="none": action="login-deny"
+    event=parse(legacy,include_login=action!="none")
+    return event,(action,fp,backend,agent)
+
 AUTH = re.compile(
     r"^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) portal_security event=(login_failed|global_throttle) ip=([\da-fA-F:.]+)$"
 )
 
 
-def parse(line):
+def parse(line, include_login=False):
     m = PATTERN.search(line)
     if not m:
         return None
@@ -28,7 +49,7 @@ def parse(line):
         ip = str(ipaddress.ip_address(ip))
     except ValueError:
         return None
-    if route == "portal-login-api":
+    if route == "portal-login-api" and not include_login:
         return None  # application records exact authentication outcome
     if kind == "request":
         if int(status) < 400:
@@ -70,13 +91,20 @@ def collect(db_path, log_path, state_path):
                         stream.seek(start)
                         break
                     count += 1
-                    event = parse(line.decode("utf8", "replace"))
+                    decoded = line.decode("utf8", "replace")
+                    meta = metadata(decoded)
+                    event = meta[0] if meta else parse(decoded)
+                    if ('portal_audit site=1 ' in decoded or ' guard=' in decoded) and not (meta is not None or PATTERN.search(decoded)):
+                        db.execute("INSERT INTO audit_meta VALUES('parseErrors','1') ON CONFLICT(key) DO UPDATE SET value=cast(value AS INTEGER)+1")
                     if event:
                         source = f"edge:{identity}:{start}"
                         db.execute(
                             "INSERT OR IGNORE INTO audit_events(source,at,kind,ip,route,method,status) VALUES(?,?,?,?,?,?,?)",
                             (source, *event),
                         )
+                        if meta:
+                            eid=db.execute('SELECT id FROM audit_events WHERE source=?',(source,)).fetchone()[0]
+                            db.execute('INSERT OR IGNORE INTO guard_events VALUES(?,?,?,?,?)',(eid,*meta[1]))
                     if count % 500 == 0:
                         db.commit()
                 state[identity] = stream.tell()
