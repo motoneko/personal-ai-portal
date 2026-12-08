@@ -586,7 +586,7 @@ function Home({ session }) {
       )
       .catch(() => {});
   }, [session.authenticated]);
-  const primary = ["codex", "translate", "notes", "draw"];
+  const primary = ["agy", "codex", "translate", "notes"];
   return (
     <div className="home-content">
       <section className="welcome">
