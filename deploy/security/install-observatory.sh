@@ -21,6 +21,7 @@ rsyslogd -N1
 systemctl restart rsyslog
 cat > /etc/logrotate.d/portal-audit <<'CONF'
 /var/log/portal-audit.log {
+  su root root
   size 20M
   rotate 5
   missingok

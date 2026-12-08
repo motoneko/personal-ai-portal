@@ -67,3 +67,23 @@ assert 'guard=probe-deny' in text and 'guard=ip-deny' in text
 assert 'end=1' in text and 'method=R0VU' in text
 assert '/test-private-vpn' not in text and '/.git/config' not in text
 print('HAProxy: probes blocked; spoofing rejected; API/transport/recovery preserved; stale bans expire; logs sanitized')
+
+# Reproduce Ubuntu's group-writable /var/log parent instead of depending on the
+# global /etc/logrotate.conf (the audit service invokes its fragment directly).
+import tempfile
+import grp
+from guard_logrotate import patch as rotation_patch
+with tempfile.TemporaryDirectory() as folder:
+    parent=Path(folder)/'logs';parent.mkdir();parent.chmod(0o775)
+    os.chown(parent,0,grp.getgrnam('haproxy').gr_gid)
+    logfile=parent/'audit.log';logfile.write_text('test audit evidence\n');logfile.chmod(0o600)
+    config=Path(folder)/'rotation';state=Path(folder)/'state'
+    source=f'{logfile} {{\n size 1\n rotate 1\n create 0600 root root\n}}\n'
+    config.write_text(source)
+    failed=subprocess.run(['logrotate','-f','--state',str(state),str(config)],capture_output=True,text=True)
+    assert failed.returncode!=0 and 'insecure permissions' in failed.stderr
+    config.write_text(rotation_patch(source,str(logfile)))
+    subprocess.run(['logrotate','-f','--state',str(state),str(config)],check=True)
+    assert logfile.exists() and (parent/'audit.log.1').read_text()=='test audit evidence\n'
+    assert logfile.stat().st_mode & 0o777 == 0o600
+print('Log rotation: group-writable parent reproduced; explicit identity preserves evidence and private file mode')

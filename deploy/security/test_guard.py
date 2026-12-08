@@ -8,6 +8,7 @@ import unittest
 from guard import evaluate,reconcile
 from guard_mail import deliver
 from guard_proxy import patch
+from guard_logrotate import patch as rotation_patch
 from observatory_proxy import patch as audit_patch
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -90,6 +91,9 @@ class GuardTests(unittest.TestCase):
   self.assertEqual(collector.metadata(line.replace('site=1','site=0'))[0][3],'unknown-host-probe')
   login=line.replace('route=env-file','route=portal-login-api').replace('guard=probe-deny','guard=none').replace('status=404','status=429')
   self.assertEqual(collector.metadata(login)[1][0],'login-deny')
+ def test_rotation_patch_preserves_owner_hooks_and_is_idempotent(self):
+  source='/var/log/portal-audit.log {\n size 20M\n create 0600 syslog adm\n postrotate\n  /usr/bin/systemctl kill -s HUP rsyslog.service\n endscript\n}\n'
+  out=rotation_patch(source);self.assertEqual(rotation_patch(out),out);self.assertIn('su root root',out);self.assertIn('create 0600 syslog adm',out);self.assertIn('systemctl kill',out)
  def test_proxy_patch_is_scoped_and_idempotent(self):
   source='global\n'+''.join(f'frontend f{i}\n    mode http\n    acl vless_path path /private-test-transport\n    use_backend transport if vless_path\n' for i in range(3))+'backend transport\n    mode http\n'
   out=patch(audit_patch(source));self.assertEqual(patch(out),out);self.assertEqual(out.count('# portal guard v1'),3);self.assertIn('acl guard_exempt path /private-test-transport',out);self.assertIn('sub(txn.guard_now)',out);self.assertNotIn('%HU',out)

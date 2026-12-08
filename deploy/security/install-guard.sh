@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+python3 guard_logrotate.py
 install -m 0755 guard.py /opt/personal-ai-portal-security/guard.py
 install -m 0644 guard_mail.py /opt/personal-ai-portal-security/guard_mail.py
 install -m 0755 notify.py collect-audit.py /opt/personal-ai-portal-security/
@@ -8,7 +9,9 @@ install -m 0755 notify.py collect-audit.py /opt/personal-ai-portal-security/
 install -d -m 0755 /etc/systemd/system/portal-audit.service.d /etc/systemd/system/portal-audit.timer.d
 cat >/etc/systemd/system/portal-audit.service.d/guard.conf <<'UNIT'
 [Service]
+ExecStartPost=
 ExecStartPost=/usr/bin/python3 /opt/personal-ai-portal-security/guard.py
+ExecStartPost=/usr/sbin/logrotate --state /var/lib/personal-ai-portal-security/audit-logrotate.status /etc/logrotate.d/portal-audit
 TimeoutStartSec=55
 UNIT
 cat >/etc/systemd/system/portal-audit.timer.d/guard.conf <<'UNIT'
