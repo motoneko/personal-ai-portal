@@ -147,3 +147,5 @@ jobs:
             echo "Unconfigured runtime must not start"
             exit 1
           fi
+      - name: Actual production compose overlays start the Claude runtime
+        run: sh deploy/claude/compose-smoke.sh
