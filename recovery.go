@@ -166,6 +166,12 @@ func recoveryCommand() bool {
 			} else if current != ban {
 				status = "failed"
 			}
+			if status == "done" {
+				_, err = db.Exec("UPDATE guard_incidents SET review='false_positive',reviewed=?,released=? WHERE ip=? AND scope='login' AND expires=? AND review='unappealed'", now, now, ip, ban)
+				if err != nil {
+					log.Fatal("cannot record recovery outcome")
+				}
+			}
 			if status != "processing" {
 				_, err = db.Exec("UPDATE login_recovery SET status=?,updated=? WHERE id=?", status, now, arg)
 			}

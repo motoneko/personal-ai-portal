@@ -142,6 +142,8 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX)
             try:
                 print(deliver(db, os.environ, now))
+                from guard_mail import deliver as guard_deliver
+                print(guard_deliver(os.environ))
             except Exception as exc:
                 # Never print server error text; it may contain credentials or message data.
                 print('SMTP delivery failed; queued events retained. Error type:', type(exc).__name__)

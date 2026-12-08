@@ -85,7 +85,7 @@ func openDB(path string) (*sql.DB, error) {
 	db.SetMaxOpenConns(1)
 	_, e = db.Exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS login_recovery (id TEXT PRIMARY KEY, ip TEXT NOT NULL, ban_expiry INTEGER NOT NULL, expires INTEGER NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS login_bans (ip TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, updated INTEGER NOT NULL);`)
 	if e == nil {
-		_, e = db.Exec(auditSchema + quotaSchema + boardSchema + networkSchema + fmhySchema)
+		_, e = db.Exec(auditSchema + quotaSchema + boardSchema + networkSchema + fmhySchema + guardSchema)
 		if e == nil {
 			_, e = db.Exec("INSERT OR IGNORE INTO audit_meta VALUES('enabledAt',?)", strconv.FormatInt(time.Now().Unix(), 10))
 		}
@@ -93,7 +93,7 @@ func openDB(path string) (*sql.DB, error) {
 	return db, e
 }
 func main() {
-	if recoveryCommand() || securityCommand() || lessonMailCommand() {
+	if guardCommand() || recoveryCommand() || securityCommand() || lessonMailCommand() {
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
@@ -227,6 +227,10 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		jsonOut(w, 200, map[string]any{"authenticated": true, "model": a.model, "imageModel": a.imageModel, "aiConfigured": a.key != ""})
 		return
 	}
+	if strings.HasPrefix(p, "/portal-api/guard-recovery/") {
+		a.guardRecovery(w, r)
+		return
+	}
 	if p == "/portal-api/recovery/inspect" || p == "/portal-api/recovery/redeem" {
 		a.recovery(w, r)
 		return
@@ -274,6 +278,8 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.generate(w, r)
 	case p == "/portal-api/records":
 		a.records(w, r)
+	case strings.HasPrefix(p, "/portal-api/security/guard"):
+		a.guardAPI(w, r)
 	case p == "/portal-api/security" && r.Method == "GET":
 		a.observatory(w, r)
 	case p == "/portal-api/status" && r.Method == "GET":

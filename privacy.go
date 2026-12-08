@@ -81,7 +81,7 @@ func (a *app) anonymousGate(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	switch p {
-	case "/portal-api/login", "/portal-api/session", "/portal-api/health", "/portal-api/recovery/inspect", "/portal-api/recovery/redeem":
+	case "/portal-api/guard-recovery/inspect", "/portal-api/guard-recovery/redeem", "/portal-api/login", "/portal-api/session", "/portal-api/health", "/portal-api/recovery/inspect", "/portal-api/recovery/redeem":
 		return false
 	}
 	if p == "/portal-login/recover/" || p == "/portal-login/" || p == "/portal-login" {

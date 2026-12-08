@@ -109,7 +109,8 @@ func parseAuditFilter(q url.Values, now int64) (auditFilter, error) {
 	switch q.Get("banned") {
 	case "":
 	case "active":
-		add("EXISTS (SELECT 1 FROM login_bans b WHERE b.ip=audit_events.ip AND b.expires>?)", now)
+		f.where += " AND (EXISTS (SELECT 1 FROM login_bans b WHERE b.ip=audit_events.ip AND b.expires>?) OR EXISTS (SELECT 1 FROM guard_incidents g WHERE g.ip=audit_events.ip AND g.scope='web' AND g.released=0 AND g.pending=0 AND g.expires>?))"
+		f.args = append(f.args, now, now)
 	default:
 		return f, fmt.Errorf("封禁筛选无效")
 	}
