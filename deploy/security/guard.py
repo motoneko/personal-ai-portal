@@ -50,7 +50,7 @@ def evaluate(db, now):
             cursor=eid
             if at<enabled:
                 continue
-            if action in ('probe-deny','ip-deny') or kind in ('login_blocked','global_throttle','origin_rejected'):
+            if action in ('probe-deny','ip-deny','login-deny') or kind=='origin_rejected':
                 count(db,at,'blocked')
                 count(db,at,action or kind)
             # Never apply delayed logs as a new current ban. Still count the evidence.

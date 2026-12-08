@@ -24,7 +24,7 @@ The authenticated security page provides the same review flow, with an additiona
 
 ## Reporting definitions
 
-* **Blocked requests:** actual edge `probe-deny`/`ip-deny`, app login-blocked/global-throttle/origin-rejected events. A login API request is not double-counted at the edge.
+* **Blocked requests:** actual edge `probe-deny`/`ip-deny`, all edge login 429 responses, and app origin-rejected events. App login-blocked/global-throttle logs remain incident evidence but are not counted again. In particular, one global-throttle log marks an episode, while every actual rejected request is counted from the edge. Direct host-internal login requests that bypass HAProxy are outside the edge-request count.
 * **Ban incidents:** web or login bans, including the short web cooldown.
 * **Policy incidents:** path denials, bans and alert episodes. These are not the same denominator as requests.
 * **False positives:** incidents explicitly marked by email confirmation or the owner; ordinary administrative releases are separate.

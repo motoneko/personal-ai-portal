@@ -25,6 +25,12 @@ class GuardTests(unittest.TestCase):
   for i in range(3):self.event(14000+i)
   evaluate(self.db,14003)
   self.assertEqual(self.db.execute("SELECT expires-started FROM guard_incidents WHERE scope='web' ORDER BY id").fetchall(),[(3600,),(86400,)])
+ def test_login_denials_count_requests_not_throttle_episodes(self):
+  for i in range(15):self.event(10001+i,'login-deny',kind='request_rejected')
+  self.event(10002,'none',kind='global_throttle')
+  self.event(10003,'none',kind='login_blocked')
+  evaluate(self.db,10017)
+  self.assertEqual(self.db.execute("SELECT sum(count) FROM guard_daily WHERE kind='blocked'").fetchone()[0],15)
  def test_distinct_paths_and_owner_errors(self):
   for i in range(40):self.event(10001,'none',kind='request_rejected',fp='a'*64)
   evaluate(self.db,10002);self.assertEqual(self.db.execute('SELECT count(*) FROM guard_incidents').fetchone()[0],0)
@@ -82,6 +88,8 @@ class GuardTests(unittest.TestCase):
   event,meta=collector.metadata(line);self.assertEqual(event[4],'OTHER');self.assertNotIn('\n',meta[3]);self.assertIsNone(collector.metadata(line+'forged'))
   self.assertEqual(collector.metadata(line.replace('route=env-file','route=portal-login-api').replace('guard=probe-deny','guard=ip-deny'))[0][3],'portal-login-api')
   self.assertEqual(collector.metadata(line.replace('site=1','site=0'))[0][3],'unknown-host-probe')
+  login=line.replace('route=env-file','route=portal-login-api').replace('guard=probe-deny','guard=none').replace('status=404','status=429')
+  self.assertEqual(collector.metadata(login)[1][0],'login-deny')
  def test_proxy_patch_is_scoped_and_idempotent(self):
   source='global\n'+''.join(f'frontend f{i}\n    mode http\n    acl vless_path path /private-test-transport\n    use_backend transport if vless_path\n' for i in range(3))+'backend transport\n    mode http\n'
   out=patch(audit_patch(source));self.assertEqual(patch(out),out);self.assertEqual(out.count('# portal guard v1'),3);self.assertIn('acl guard_exempt path /private-test-transport',out);self.assertIn('sub(txn.guard_now)',out);self.assertNotIn('%HU',out)

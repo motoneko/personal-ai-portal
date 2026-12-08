@@ -29,6 +29,9 @@ def metadata(line):
         agent=''.join(c if c.isprintable() else '?' for c in agent)[:160]
     except (ValueError,UnicodeError): return None
     legacy=f'portal_audit site=1 at={at} ip={ip} kind={kind} route={route} status={status} method={method}\n'
+    # Application global-throttle logs describe an episode, not every 429.
+    # Count actual edge responses once, including every rejected login request.
+    if site=="1" and route=="portal-login-api" and status=="429" and action=="none": action="login-deny"
     event=parse(legacy,include_login=action!="none")
     return event,(action,fp,backend,agent)
 
