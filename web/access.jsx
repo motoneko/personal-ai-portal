@@ -113,7 +113,7 @@ function Recovery() {
             ) : data.status === "done" ? (
               <>
                 <p role="status">
-                  此事件已处理。其他封禁和后续异常尝试仍会触发防护。
+                  {data.scope ? "此事件已处理。其他封禁和后续异常尝试仍会触发防护。" : "已解除封禁，可以重新登录。后续异常尝试仍会触发防护。"}
                 </p>
                 <Button type="primary" onClick={() => go("/portal-login/")}>
                   前往登录
