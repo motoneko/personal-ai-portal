@@ -184,6 +184,7 @@ modules.sort((a, b) => {
     "claude",
     "translate",
     "notes",
+    "rooms",
     "draw",
     "chat",
     "quant",
