@@ -5,6 +5,11 @@
     "href": "/"
   },
   {
+    "id": "rooms",
+    "title": "协作房间",
+    "href": "/rooms/"
+  },
+  {
     "id": "agy",
     "title": "agy 遥控台",
     "href": "/agy/"

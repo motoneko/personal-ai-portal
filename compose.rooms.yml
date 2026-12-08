@@ -1,0 +1,5 @@
+services:
+  portal:
+    env_file: [.env, .claude.env, .rooms.env]
+    environment:
+      ROOMS_URL: http://qizhan-dev-rooms:8096

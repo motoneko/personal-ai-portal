@@ -192,6 +192,10 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/codex/?provider=agy", http.StatusTemporaryRedirect)
 		return
 	}
+	if p == "/rooms" || strings.HasPrefix(p, "/rooms/") || strings.HasPrefix(p, "/codex/api/rooms/") {
+		a.roomsProxy(w, r)
+		return
+	}
 	if p == "/codex" || strings.HasPrefix(p, "/codex/") {
 		a.codexProxy(w, r)
 		return

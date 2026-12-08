@@ -58,6 +58,7 @@ import IOSInstall from "./ios.jsx";
 import ThemePicker from "./theme-picker.jsx";
 
 const modules = [
+  { id: "rooms", title: "协作房间", short: "开发协作岛", desc: "让 agy 主持、Codex 开发与独立审查，重要分歧由你决定。", hint: "Issue 开发 · PR 审查 · 群聊决策", color: "app-teal", Icon: ChatIcon },
   {
     id: "claude",
     title: "Claude 遥控台",
@@ -585,7 +586,7 @@ function Home({ session }) {
       )
       .catch(() => {});
   }, [session.authenticated]);
-  const primary = ["agy", "codex", "translate", "notes"];
+  const primary = ["codex", "translate", "notes", "draw"];
   return (
     <div className="home-content">
       <section className="welcome">
