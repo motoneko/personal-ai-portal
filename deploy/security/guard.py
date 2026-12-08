@@ -27,7 +27,7 @@ def eligible(ip):
         return False
 
 def incident(db, ip, scope, reason, at, duration, evidence):
-    if db.execute("SELECT 1 FROM guard_incidents WHERE ip=? AND scope=? AND expires>? AND released=0",(ip,scope,at)).fetchone():
+    if db.execute("SELECT 1 FROM guard_incidents WHERE ip=? AND scope=? AND reason=? AND expires>? AND released=0",(ip,scope,reason,at)).fetchone():
         return
     db.execute('INSERT INTO guard_incidents(ip,scope,reason,started,expires,evidence) VALUES(?,?,?,?,?,?)',
                (ip,scope,reason,at,at+duration,json.dumps(evidence,ensure_ascii=False)))
@@ -70,6 +70,10 @@ def evaluate(db, now):
                 ev.update(threshold='跨站来源或 JSON 内容类型校验失败',action='拒绝此次写请求，不封禁 IP')
                 incident(db,ip,'alert','origin-check-rejected',at,3600,ev)
             if action=='probe-deny':
+                # Once this exact rule has a live ban, repeated blocked requests
+                # only increment counters; avoid quadratic window scans under load.
+                if db.execute("SELECT 1 FROM guard_incidents WHERE ip=? AND scope='web' AND reason='repeated-sensitive-probe' AND released=0 AND expires>?",(ip,at)).fetchone():
+                    continue
                 n,first=db.execute("SELECT count(*),min(a.at) FROM audit_events a JOIN guard_events g ON a.id=g.id WHERE a.ip=? AND a.at BETWEEN ? AND ? AND g.action='probe-deny'",(ip,at-60,at)).fetchone()
                 ev.update(count=n,first=first,threshold='60 秒内 3 次敏感路径探测',action='敏感路径请求立即返回 404')
                 incident(db,ip,'path','sensitive-path-denied',at,3600,ev)

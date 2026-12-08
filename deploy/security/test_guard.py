@@ -30,6 +30,12 @@ class GuardTests(unittest.TestCase):
   evaluate(self.db,10002);self.assertEqual(self.db.execute('SELECT count(*) FROM guard_incidents').fetchone()[0],0)
   for i in range(10):self.event(10003,'none',kind='request_rejected',fp=f'{i:064x}')
   evaluate(self.db,10004);self.assertEqual(self.db.execute("SELECT expires-started FROM guard_incidents WHERE scope='web'").fetchone()[0],60)
+ def test_distinct_policies_do_not_hide_escalation(self):
+  for i in range(30):self.event(10001,'none',kind='request_rejected',fp=f'{i:064x}')
+  evaluate(self.db,10002)
+  for i in range(3):self.event(10003+i)
+  evaluate(self.db,10006)
+  self.assertEqual(self.db.execute("SELECT reason,expires-started FROM guard_incidents WHERE scope='web' ORDER BY id").fetchall(),[('unknown-path-burst',60),('repeated-sensitive-probe',3600)])
  def test_shared_worker_and_stale_logs_not_banned(self):
   for ip in ('2a06:98c0:3600::103','127.0.0.1','8.8.8.8'):
    for i in range(3):self.event(10001+i,ip=ip)
