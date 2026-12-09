@@ -33,7 +33,9 @@ docker compose -f compose.yml -f compose.obsidian.yml -f compose.claude.yml up -
 
 门户逐次校验登录 cookie、写请求的同源 Origin 和 JSON 类型。内部请求含方法、路径、查询、正文摘要、时间和一次性 nonce 的 HMAC，执行器拒绝重放。没有跨登出继续可用的独立客户端令牌。终端使用同源 WebSocket 双向长连接，经门户校验后通过签名握手连接私有执行器；门户逐帧和定时检查登录状态，退出登录主动关闭连接。
 
-输入以 8ms 小批次发送，Enter、Esc 和控制键立即发送；多个批次可同时等待确认，以 UUID 去重，不再逐次等待 HTTP 往返。确认丢失时停止发送并提示手动重连，不重放不确定的指令。输出实时推送，由浏览器完成渲染后确认游标，每个连接限制待确认帧数和字节量，允许多帧连续推送；慢客户端断开后按游标或有界快照恢复。HTTP 输出接口仅用于兼容与断线探测，正常连接不轮询。心跳、前台唤醒和在线事件负责恢复连接，软键盘及视口变化会同步终端尺寸。
+普通输入在当前任务结束后的微任务中发送，不额外等待 8ms 定时器；Enter、Esc 和控制键立即发送。同一任务的输入仍按顺序合并，多个批次可同时等待确认，以 UUID 去重，不再逐次等待 HTTP 往返。确认丢失时停止发送并提示手动重连，不重放不确定的指令。
+
+尺寸调整单独按序处理，不阻塞按键、Ctrl-C、渲染确认或心跳。服务端将等待解析的 PTY 碎片按最多 64KiB 合并，保留字符、ANSI 顺序与现有背压；解析提交后在事件循环中推送，不再添加 8ms 输出定时器。浏览器完成渲染后确认游标，每个连接限制待确认帧数和字节量，允许多帧连续推送；慢客户端断开后按游标或有界快照恢复。HTTP 输出接口仅用于兼容与断线探测，正常连接不轮询。心跳、前台唤醒和在线事件负责恢复连接，软键盘及视口变化会同步终端尺寸。
 
 只给子进程固定环境变量，不继承门户密钥、代理地址或本机 Claude 的 API 配置。不可修改的 managed settings 将 provider 限为 `anthropic`、登录方式限为 `claudeai`，关闭 Remote Control。工作会话通过启动参数 `--dangerously-skip-permissions` 默认跳过工具权限审批，登录终端不带此参数；独立容器的文件与网络隔离保持不变。
 
@@ -55,3 +57,5 @@ docker compose -f compose.yml -f compose.obsidian.yml -f compose.claude.yml up -
 `tests/claude-live.mjs` 使用隔离的 PTY fixture，通过实际门户和签名 WebSocket 验证 Chromium/WebKit 回显、重连、终止与无输出轮询。CI 会启动 `deploy/claude/test/live-fixture.mjs`，不调用模型。
 
 同一隔离环境可运行 `BENCH_URL=http://127.0.0.1:8190 BENCH_LABEL=websocket BENCH_RESULTS=/tmp/claude-latency.json node tests/claude-latency.mjs`，测试 0/100/200ms 注入往返延迟，每档 20 个单键回显样本和一次 20 字符连续输入，输出 p50/p95。基线需用旧版本门户连接同一 fixture；这些结果只衡量交互链路，不代表真实模型生成时间或手机网络。
+
+fixture 设置 `CLAUDE_TEST_REDRAW=true` 可在输入时持续重绘 26 行 ANSI 画面，每秒 30 次，用于对照执行过程大量输出时的按键回显。比较版本必须使用相同 CPU/内存限额；不向真实 Claude 会话发送测试指令。`socket.test.mjs` 刻意挂起尺寸调整，验证普通输入、Ctrl-C 和心跳在解除挂起前完成，防止回归到共用队列的阻塞。

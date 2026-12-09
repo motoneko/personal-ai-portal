@@ -41,7 +41,7 @@ export function attachSockets(server, { authenticate, terminals, route }) {
       first = true,
       sentExit = false,
       queued = 0;
-    let commands = Promise.resolve();
+    let resizes = Promise.resolve();
     const base = "/terminals/" + terminal.id;
     const send = (value) => {
       if (ws.readyState !== WebSocket.OPEN) return;
@@ -56,7 +56,7 @@ export function attachSockets(server, { authenticate, terminals, route }) {
         !flushing &&
         ws.readyState === WebSocket.OPEN
       )
-        timer = setTimeout(flush, 8);
+        timer = setImmediate(flush);
     };
     async function flush() {
       timer = null;
@@ -103,16 +103,23 @@ export function attachSockets(server, { authenticate, terminals, route }) {
     terminal.listeners.add(schedule);
     ws.on("error", () => {});
     ws.on("close", () => {
-      clearTimeout(timer);
+      clearImmediate(timer);
       clearTimeout(deadline);
       terminal.listeners.delete(schedule);
     });
     ws.on("message", (raw, binary) => {
       if (binary || ++queued > 64) return ws.close(1008, "invalid input");
-      commands = commands.then(async () => {
+      let m;
+      try {
+        m = JSON.parse(raw.toString());
+        if (!m || typeof m !== "object") throw Error("invalid message");
+      } catch {
+        queued--;
+        return ws.close(1008, "invalid input");
+      }
+      const process = async () => {
         try {
           if (ws.readyState !== WebSocket.OPEN) return;
-          const m = JSON.parse(raw.toString());
           if (m.type === "output-ack") {
             const index = pending.findIndex(
               (p) => p.frame === m.frame && p.cursor === m.cursor,
@@ -145,7 +152,12 @@ export function attachSockets(server, { authenticate, terminals, route }) {
         } finally {
           queued--;
         }
-      });
+      };
+      // Resize waits for the headless screen to drain. It must not hold up
+      // keystrokes, Ctrl-C, render acknowledgements or heartbeat responses.
+      // Input routes write to the PTY synchronously, preserving arrival order.
+      if (m.type === "resize") resizes = resizes.then(process);
+      else void process();
     });
     schedule();
   }

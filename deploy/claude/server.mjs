@@ -191,23 +191,40 @@ export function createRuntime({
       rows: 30,
       writes: new Map(),
       pendingBytes: 0,
+      outputBatch: null,
       listeners: new Set(),
       queue: Promise.resolve(),
     };
     terminals.set(id, t);
     active = t;
     proc.onData((data) => {
-      t.pendingBytes += Buffer.byteLength(data);
+      const bytes = Buffer.byteLength(data);
+      t.pendingBytes += bytes;
       if (t.pendingBytes > 262144) proc.pause();
+      // PTYs often emit many tiny fragments during a redraw. Combine fragments
+      // waiting behind a screen write into bounded batches, preserving ANSI and
+      // Unicode order without one asynchronous parser cycle per fragment.
+      if (t.outputBatch && t.outputBatch.bytes + bytes <= 65536) {
+        t.outputBatch.parts.push(data);
+        t.outputBatch.bytes += bytes;
+        return;
+      }
+      const batch = { parts: [data], bytes, data: "" };
+      t.outputBatch = batch;
       // Feed xterm in order before acknowledging a cursor/snapshot.
       t.queue = t.queue
-        .then(() => new Promise((done) => screen.write(data, done)))
         .then(() => {
-          t.pendingBytes -= Buffer.byteLength(data);
+          if (t.outputBatch === batch) t.outputBatch = null;
+          batch.data = batch.parts.join("");
+          batch.parts = [];
+          return new Promise((done) => screen.write(batch.data, done));
+        })
+        .then(() => {
+          t.pendingBytes -= batch.bytes;
           if (t.pendingBytes < 131072 && !t.exited) proc.resume();
-          const chunk = { seq: ++t.cursor, data };
+          const chunk = { seq: ++t.cursor, data: batch.data };
           t.chunks.push(chunk);
-          t.bytes += Buffer.byteLength(data);
+          t.bytes += batch.bytes;
           while (t.bytes > 512 * 1024 && t.chunks.length > 1)
             t.bytes -= Buffer.byteLength(t.chunks.shift().data);
           for (const notify of t.listeners) notify();
