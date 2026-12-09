@@ -13,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && chown -R 10001:10001 /home/claude /state /workspaces
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
-COPY package.json server.mjs ./
+COPY package.json server.mjs socket.mjs ./
 COPY managed-settings.json /etc/claude-code/managed-settings.json
 USER 10001:10001
 ENV HOME=/home/claude NODE_ENV=production

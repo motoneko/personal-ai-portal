@@ -18,6 +18,7 @@ jobs:
           go-version-file: go.mod
       - run: npm ci
       - run: npm run build
+      - run: node --test tests/claude-transport.mjs
       - run: node --test tests/api-response.mjs
       - run: node --test tests/board-connection.mjs
       - run: node --test deploy/obsidian/guard.test.cjs
@@ -53,6 +54,23 @@ jobs:
           node tests/bandwidth.mjs
           node tests/quota.mjs
           PORTAL_DB=/tmp/portal-test.db node tests/recovery.mjs
+
+      - name: Claude live browser through actual portal, signed socket and PTY
+        run: |
+          docker build -t claude-live-fixture deploy/claude
+          docker run -d --name claude-live-fixture -p 127.0.0.1:8191:8091 --read-only --tmpfs /tmp:size=64m,nosuid -v "$PWD/deploy/claude/test:/app/test:ro" claude-live-fixture node test/live-fixture.mjs
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8191/health; then break; fi
+            sleep 1
+          done
+          CLAUDE_RUNTIME_URL=http://127.0.0.1:8191 CLAUDE_GATEWAY_KEY=live-browser-fixture-key-0000000000000000 PORTAL_DB=/tmp/portal-claude-live.db PORTAL_LISTEN=127.0.0.1:8190 PORTAL_ORIGIN=http://127.0.0.1:8190 PORTAL_SECURE_COOKIE=false PORTAL_PASSWORD=preview-only-password-not-for-production /tmp/portal &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8190/portal-api/health; then break; fi
+            sleep 1
+          done
+          node tests/claude-live.mjs
+          docker stop claude-live-fixture
+          docker rm claude-live-fixture
 
       - uses: actions/upload-artifact@v4
         if: always()

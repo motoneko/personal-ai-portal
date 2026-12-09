@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import pty from "node-pty";
+import WebSocket from "ws";
 import assert from "node:assert/strict";
 import {
   mkdtempSync,
@@ -232,4 +233,152 @@ test("managed policy uses official service only and disables external remote con
   assert.equal(policy.disableRemoteControl, true);
   assert.deepEqual(policy.allowedProviders, ["anthropic"]);
   assert.equal(policy.forceLoginMethod, "claudeai");
+});
+
+test("live terminal pushes output, pipelines input, deduplicates and resumes by cursor", async (t) => {
+  const f = await setup(t),
+    p = (await f.request("/projects", { name: "live" })).data;
+  const s = (await f.request("/sessions", { project: p.id, name: "socket" }))
+    .data;
+  await f.request(`/sessions/${s.id}/start`, {});
+  await f.until(`/terminals/${s.id}/output`, (o) => o.data?.includes("READY"));
+  async function connect(cursor) {
+    const path = `/terminals/${s.id}/socket?cursor=${cursor}`,
+      stamp = String(Date.now()),
+      nonce = randomBytes(32).toString("hex");
+    const ws = new WebSocket(f.base.replace("http:", "ws:") + path, {
+      headers: {
+        "X-Claude-Time": stamp,
+        "X-Claude-Nonce": nonce,
+        "X-Claude-Signature": signature(f.key, "GET", path, stamp, nonce, ""),
+      },
+    });
+    const frames = [];
+    ws.on("message", (raw) => {
+      const m = JSON.parse(raw);
+      frames.push(m);
+      if (m.type === "output")
+        ws.send(
+          JSON.stringify({
+            type: "output-ack",
+            cursor: m.cursor,
+            frame: m.frame,
+          }),
+        );
+    });
+    ws.on("error", () => {});
+    t.after(() => ws.terminate());
+    await new Promise((resolve, reject) => {
+      ws.once("open", resolve);
+      ws.once("error", reject);
+    });
+    return { ws, frames };
+  }
+  const { ws, frames } = await connect(-1);
+  const until = async (predicate) => {
+    for (let i = 0; i < 100; i++) {
+      if (predicate()) return;
+      await wait(20);
+    }
+    assert.fail("live frame timeout");
+  };
+  await until(() =>
+    frames.some(
+      (m) => m.type === "output" && m.reset && m.data.includes("READY"),
+    ),
+  );
+  const one = { type: "input", id: randomUUID(), data: "alpha" },
+    two = { type: "input", id: randomUUID(), data: "beta" };
+  for (const m of [one, two, one]) ws.send(JSON.stringify(m));
+  await until(
+    () =>
+      frames.filter((m) => m.type === "ack").length === 3 &&
+      frames
+        .filter((m) => m.type === "output")
+        .map((m) => m.data)
+        .join("")
+        .includes("beta"),
+  );
+  const transcript = frames
+    .filter((m) => m.type === "output")
+    .map((m) => m.data)
+    .join("");
+  assert.equal(transcript.match(/alpha/g).length, 1);
+  const cursor = frames.filter((m) => m.type === "output").at(-1).cursor;
+  ws.close();
+  await new Promise((r) => ws.once("close", r));
+  const again = await connect(cursor);
+  await until(() => again.frames.some((m) => m.type === "output"));
+  assert.equal(again.frames.find((m) => m.type === "output").reset, false);
+  assert.equal(again.frames.find((m) => m.type === "output").data, "");
+  await f.request(`/terminals/${s.id}/stop`, {});
+  await until(() => again.frames.some((m) => m.type === "output" && m.exited));
+});
+test("unsigned live upgrades cannot attach to a terminal", async (t) => {
+  const f = await setup(t);
+  const ws = new WebSocket(
+    f.base.replace("http:", "ws:") +
+      "/terminals/12345678-1234-1234-1234-123456789abc/socket?cursor=-1",
+  );
+  const status = await new Promise((resolve) => {
+    ws.once("unexpected-response", (_req, res) => {
+      resolve(res.statusCode);
+      res.resume();
+      ws.terminate();
+    });
+    ws.on("error", () => {});
+  });
+  assert.equal(status, 403);
+});
+
+test("output window keeps streaming while previous render acknowledgements are delayed", async (t) => {
+  const f = await setup(t),
+    p = (await f.request("/projects", { name: "slow ack" })).data;
+  const s = (await f.request("/sessions", { project: p.id, name: "window" }))
+    .data;
+  await f.request(`/sessions/${s.id}/start`, {});
+  await f.until(`/terminals/${s.id}/output`, (o) => o.data?.includes("READY"));
+  const path = `/terminals/${s.id}/socket?cursor=-1`,
+    stamp = String(Date.now()),
+    nonce = randomBytes(32).toString("hex");
+  const ws = new WebSocket(f.base.replace("http:", "ws:") + path, {
+    headers: {
+      "X-Claude-Time": stamp,
+      "X-Claude-Nonce": nonce,
+      "X-Claude-Signature": signature(f.key, "GET", path, stamp, nonce, ""),
+    },
+  });
+  const frames = [];
+  ws.on("message", (raw) => frames.push(JSON.parse(raw)));
+  ws.on("error", () => {});
+  t.after(() => ws.terminate());
+  await new Promise((resolve, reject) => {
+    ws.once("open", resolve);
+    ws.once("error", reject);
+  });
+  for (let i = 0; i < 100 && !frames.some((m) => m.type === "output"); i++)
+    await wait(20);
+  assert.ok(frames.some((m) => m.type === "output"));
+  await f.request(`/terminals/${s.id}/input`, {
+    id: randomUUID(),
+    data: "second-frame",
+  });
+  for (
+    let i = 0;
+    i < 100 && !frames.some((m) => m.data?.includes("second-frame"));
+    i++
+  )
+    await wait(20);
+  assert.ok(
+    frames.some((m) => m.data?.includes("second-frame")),
+    "new output must not wait one network round-trip for the previous ACK",
+  );
+  const last = frames.filter((m) => m.type === "output").at(-1);
+  ws.send(
+    JSON.stringify({
+      type: "output-ack",
+      frame: last.frame,
+      cursor: last.cursor,
+    }),
+  );
 });

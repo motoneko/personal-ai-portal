@@ -261,6 +261,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case p == "/portal-api/logout" && r.Method == "POST":
 		c, _ := r.Cookie("portal_session")
 		a.db.Exec("DELETE FROM sessions WHERE id=?", digest(c.Value))
+		a.closeClaudeSession(digest(c.Value))
 		http.SetCookie(w, &http.Cookie{Name: "portal_session", Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteStrictMode})
 		jsonOut(w, 200, map[string]bool{"ok": true})
 	case strings.HasPrefix(p, "/portal-api/image/") && r.Method == "GET":

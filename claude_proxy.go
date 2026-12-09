@@ -33,6 +33,10 @@ func claudeAllowed(method, path string) bool {
 // public worker port, arbitrary upstream URL, or websocket surviving logout.
 func (a *app) claudeAPI(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/portal-api/claude")
+	if isClaudeSocket(r) {
+		a.claudeSocket(w, r, path)
+		return
+	}
 	if !claudeAllowed(r.Method, path) {
 		fail(w, 404, "接口不存在")
 		return
