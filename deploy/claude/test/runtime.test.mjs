@@ -408,7 +408,7 @@ test("fragmented ANSI and Unicode output preserves deltas, resize snapshots and 
   const path = `/terminals/${s.id}`;
   const text = Array.from(
     { length: 2000 },
-    (_, i) => `\x1b[32mline-${i} 中文\x1b[0m\r\n`,
+      (_, i) => `\x1b[32mline-${i} 中文🙂\x1b[0m\r\n`,
   ).join("");
   for (let i = 0; i < text.length; i += 5) emit(text.slice(i, i + 5));
   const out = (await f.request(path + "/output?cursor=0")).data;
@@ -422,7 +422,7 @@ test("fragmented ANSI and Unicode output preserves deltas, resize snapshots and 
   const snapshot = (await f.request(path + "/output?cursor=-1")).data;
   assert.equal(snapshot.cols, 90);
   assert.equal(snapshot.rows, 35);
-  assert.match(snapshot.data, /line-1999 中文/);
+  assert.match(snapshot.data, /line-1999 中文🙂/);
   emit("FINAL-中文");
   exit({ exitCode: 0 });
   const final = (await f.request(path + "/output?cursor=" + out.cursor)).data;

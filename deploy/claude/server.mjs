@@ -224,7 +224,9 @@ export function createRuntime({
           if (t.pendingBytes < 131072 && !t.exited) proc.resume();
           const chunk = { seq: ++t.cursor, data: batch.data };
           t.chunks.push(chunk);
-          t.bytes += batch.bytes;
+          // Fragment byte counts can differ from the joined string when a
+          // surrogate pair straddles fragments. Track retained data exactly.
+          t.bytes += Buffer.byteLength(batch.data);
           while (t.bytes > 512 * 1024 && t.chunks.length > 1)
             t.bytes -= Buffer.byteLength(t.chunks.shift().data);
           for (const notify of t.listeners) notify();
