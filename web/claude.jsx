@@ -5,6 +5,8 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import "@xterm/xterm/css/xterm.css";
 import "./claude.css";
+import { createClaudeTransport } from "./claude-transport.mjs";
+import { readAPIResponse } from "./api-response.js";
 
 function TerminalView({ api, terminal, onFinished, onError }) {
   const container = useRef(),
@@ -17,11 +19,8 @@ function TerminalView({ api, terminal, onFinished, onError }) {
   callbacks.current = { onFinished, onError };
   useEffect(() => {
     let disposed = false,
-      cursor = -1,
-      timer,
       resizeTimer,
-      queue = Promise.resolve(),
-      failed = false;
+      transport;
     setEnded(false);
     setConnected(false);
     setDraft("");
@@ -70,85 +69,99 @@ function TerminalView({ api, terminal, onFinished, onError }) {
       attributes: true,
       attributeFilter: ["data-portal-theme"],
     });
-    const request = (action, body) =>
-      api(`claude/terminals/${terminal.id}/${action}`, {
-        method: "POST",
-        body,
-      });
-    const send = (data) => {
-      if (disposed || term.options.disableStdin) return Promise.resolve(false);
-      // Serialize keystrokes. Never automatically retry a possibly delivered input.
-      const id = crypto.randomUUID();
-      queue = queue.then(async () => {
-        if (disposed || failed) return false;
-        try {
-          await request("input", { data, id });
-          return true;
-        } catch (e) {
-          failed = true;
-          term.options.disableStdin = true;
-          setConnected(false);
-          callbacks.current.onError(
-            "输入未确认，请重新连接后查看终端，避免重复发送。" + e.message,
-          );
-          return false;
-        }
-      });
-      return queue;
-    };
+    const send = (data) => transport?.send(data) || Promise.resolve(false);
     sendRef.current = send;
     const input = term.onData(send);
+    let lastCols = 0,
+      lastRows = 0;
     const resize = () => {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
         if (disposed) return;
         fit.fit();
-        if (!term.options.disableStdin)
-          request("resize", {
-            cols: Math.min(300, Math.max(20, term.cols)),
-            rows: Math.min(100, Math.max(5, term.rows)),
-          }).catch((e) => callbacks.current.onError(e.message));
-      }, 150);
+        const cols = Math.min(300, Math.max(20, term.cols));
+        const rows = Math.min(100, Math.max(5, term.rows));
+        if (
+          !term.options.disableStdin &&
+          (cols !== lastCols || rows !== lastRows)
+        ) {
+          transport?.resize(cols, rows);
+          lastCols = cols;
+          lastRows = rows;
+        }
+      }, 50);
     };
     const sizes = new ResizeObserver(resize);
     sizes.observe(container.current);
     fit.fit();
     resize();
-    async function poll() {
-      if (disposed) return;
-      try {
-        const out = await api(
-          `claude/terminals/${terminal.id}/output?cursor=${cursor}`,
+    term.options.disableStdin = true;
+    transport = createClaudeTransport({
+      url: (cursor) =>
+        `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/portal-api/claude/terminals/${terminal.id}/socket?cursor=${cursor}`,
+      connected: (value) => {
+        if (!disposed) {
+          setConnected(value);
+          term.options.disableStdin = !value;
+          if (value) resize();
+        }
+      },
+      error: (message) => {
+        if (!disposed) callbacks.current.onError(message);
+      },
+      expired: () => window.dispatchEvent(new Event("portal-session-expired")),
+      check: async (cursor) => {
+        const response = await fetch(
+          `/portal-api/claude/terminals/${terminal.id}/output?cursor=${cursor}`,
+          {
+            credentials: "same-origin",
+            headers: { Accept: "application/json" },
+          },
         );
+        try {
+          return await readAPIResponse(response, () =>
+            window.dispatchEvent(new Event("portal-session-expired")),
+          );
+        } catch (error) {
+          error.status = response.status;
+          throw error;
+        }
+      },
+      output: async (out) => {
         if (disposed) return;
         if (out.reset) {
           term.reset();
           term.resize(out.cols, out.rows);
+          lastCols = 0;
+          lastRows = 0;
         }
-        await new Promise((done) => term.write(out.data, done));
-        cursor = out.cursor;
-        if (out.reset && !out.exited) resize();
-        setConnected(!failed);
+        if (out.data) await new Promise((done) => term.write(out.data, done));
+        if (disposed) return;
         setEnded(out.exited);
-        term.options.disableStdin = out.exited || failed;
         if (out.exited) {
+          term.options.disableStdin = true;
           if (terminal.kind === "login") term.reset();
           callbacks.current.onFinished();
-          return;
         }
-        timer = setTimeout(poll, document.hidden ? 2500 : 300);
-      } catch (e) {
-        if (!disposed) {
-          setConnected(false);
-          callbacks.current.onError(e.message);
-          timer = setTimeout(poll, 3000);
-        }
+      },
+    });
+    const wake = () => {
+      if (!document.hidden) {
+        transport.wake();
+        resize();
       }
-    }
-    poll();
+    };
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", wake);
+    window.addEventListener("pageshow", wake);
+    window.visualViewport?.addEventListener("resize", resize);
     return () => {
       disposed = true;
-      clearTimeout(timer);
+      transport.close();
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", wake);
+      window.removeEventListener("pageshow", wake);
+      window.visualViewport?.removeEventListener("resize", resize);
       clearTimeout(resizeTimer);
       observer.disconnect();
       sizes.disconnect();

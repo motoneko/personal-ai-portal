@@ -31,7 +31,9 @@ docker compose -f compose.yml -f compose.obsidian.yml -f compose.claude.yml up -
 - 执行器非 root、只读系统目录、无 Docker socket、无宿主目录挂载、无 host 端口；384 MiB 内存、总内存加交换 768 MiB、0.5 CPU、128 PID。实际大型项目可能需要增加资源。
 - 内部控制网络只供门户与执行器通信，执行器另有出站网络访问官方服务和开发依赖。它不是恶意代码多租户沙箱，适用于岛主自己的任务。
 
-门户逐次校验登录 cookie、写请求的同源 Origin 和 JSON 类型。内部请求含方法、路径、查询、正文摘要、时间和一次性 nonce 的 HMAC，执行器拒绝重放。没有跨登出继续可用的独立客户端令牌或长连接。终端输出采用带游标的短轮询，后台降低频率；断线从有界屏幕快照恢复。输入串行发送，失败后需手动重连，不自动重发不确定的指令。
+门户逐次校验登录 cookie、写请求的同源 Origin 和 JSON 类型。内部请求含方法、路径、查询、正文摘要、时间和一次性 nonce 的 HMAC，执行器拒绝重放。没有跨登出继续可用的独立客户端令牌。终端使用同源 WebSocket 双向长连接，经门户校验后通过签名握手连接私有执行器；门户逐帧和定时检查登录状态，退出登录主动关闭连接。
+
+输入以 8ms 小批次发送，Enter、Esc 和控制键立即发送；多个批次可同时等待确认，以 UUID 去重，不再逐次等待 HTTP 往返。确认丢失时停止发送并提示手动重连，不重放不确定的指令。输出实时推送，由浏览器完成渲染后确认游标，每个连接限制待确认帧数和字节量，允许多帧连续推送；慢客户端断开后按游标或有界快照恢复。HTTP 输出接口仅用于兼容与断线探测，正常连接不轮询。心跳、前台唤醒和在线事件负责恢复连接，软键盘及视口变化会同步终端尺寸。
 
 只给子进程固定环境变量，不继承门户密钥、代理地址或本机 Claude 的 API 配置。不可修改的 managed settings 将 provider 限为 `anthropic`、登录方式限为 `claudeai`，关闭 Remote Control。工作会话通过启动参数 `--dangerously-skip-permissions` 默认跳过工具权限审批，登录终端不带此参数；独立容器的文件与网络隔离保持不变。
 
@@ -40,10 +42,16 @@ docker compose -f compose.yml -f compose.obsidian.yml -f compose.claude.yml up -
 ## 验证与依赖
 
 - Go：匿名保护、同源检查、登录撤销、路由白名单、请求签名和正文上限。
-- 真实 PTY 测试：并发互斥、输入去重、输出有界与断线恢复、归档、历史恢复、终止、路径逃逸防护、登录屏幕清理。
+- 真实 PTY 测试：并发互斥、输入去重、实时推送与游标恢复、签名握手、输出有界、归档、历史恢复、终止、路径逃逸防护、登录屏幕清理。
 - Chromium / WebKit：官方登录流程模拟、项目、移动端输入、全屏、归档和退出。
 - 容器内直接运行官方 CLI，检查未登录状态、provider 策略及 Remote Control 禁用；不消耗模型额度。
 
-网页和桥接代码沿用本仓库 MIT。终端采用 MIT 的 [xterm.js](https://github.com/xtermjs/xterm.js)、[node-pty](https://github.com/microsoft/node-pty)，依赖许可保留在安装包中。官方 Claude Code 不是本仓库 MIT 的一部分，由镜像通过 npm 安装，遵循其[使用条款](https://code.claude.com/docs/en/legal-and-compliance)，未复制或发布用户凭据。
+网页和桥接代码沿用本仓库 MIT。终端采用 MIT 的 [xterm.js](https://github.com/xtermjs/xterm.js)、[node-pty](https://github.com/microsoft/node-pty)、[ws](https://github.com/websockets/ws)，依赖许可保留在安装包中。官方 Claude Code 不是本仓库 MIT 的一部分，由镜像通过 npm 安装，遵循其[使用条款](https://code.claude.com/docs/en/legal-and-compliance)，未复制或发布用户凭据。
 
 参考：[CLI 命令](https://code.claude.com/docs/en/cli-reference)、[托管设置](https://code.claude.com/docs/en/settings-reference)。
+
+### 交互延迟回归
+
+`tests/claude-live.mjs` 使用隔离的 PTY fixture，通过实际门户和签名 WebSocket 验证 Chromium/WebKit 回显、重连、终止与无输出轮询。CI 会启动 `deploy/claude/test/live-fixture.mjs`，不调用模型。
+
+同一隔离环境可运行 `BENCH_URL=http://127.0.0.1:8190 BENCH_LABEL=websocket BENCH_RESULTS=/tmp/claude-latency.json node tests/claude-latency.mjs`，测试 0/100/200ms 注入往返延迟，每档 20 个单键回显样本和一次 20 字符连续输入，输出 p50/p95。基线需用旧版本门户连接同一 fixture；这些结果只衡量交互链路，不代表真实模型生成时间或手机网络。

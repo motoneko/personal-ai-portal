@@ -1,3 +1,4 @@
+import { attachSockets } from "./socket.mjs";
 import http from "node:http";
 import {
   createHash,
@@ -190,6 +191,7 @@ export function createRuntime({
       rows: 30,
       writes: new Map(),
       pendingBytes: 0,
+      listeners: new Set(),
       queue: Promise.resolve(),
     };
     terminals.set(id, t);
@@ -208,6 +210,7 @@ export function createRuntime({
           t.bytes += Buffer.byteLength(data);
           while (t.bytes > 512 * 1024 && t.chunks.length > 1)
             t.bytes -= Buffer.byteLength(t.chunks.shift().data);
+          for (const notify of t.listeners) notify();
         });
     });
     proc.onExit(({ exitCode }) => {
@@ -221,6 +224,9 @@ export function createRuntime({
           Date.now(),
           id,
         );
+      t.queue.then(() => {
+        for (const notify of t.listeners) notify();
+      });
       // Login output (OAuth URL/code) is never retained after completion.
       if (kind === "login")
         t.queue.then(() => {
@@ -431,6 +437,25 @@ export function createRuntime({
     }
     throw problem(404, "接口不存在");
   }
+  function authenticate(req, body) {
+    const stamp = req.headers["x-claude-time"],
+      nonce = req.headers["x-claude-nonce"],
+      sig = req.headers["x-claude-signature"];
+    if (
+      !/^\d{13}$/.test(stamp || "") ||
+      Math.abs(Date.now() - Number(stamp)) > 30000 ||
+      !/^[a-f0-9]{64}$/.test(nonce || "") ||
+      !/^[a-f0-9]{64}$/.test(sig || "")
+    )
+      throw problem(403, "仅允许栖站访问");
+    const expected = signature(key, req.method, req.url, stamp, nonce, body);
+    if (!timingSafeEqual(Buffer.from(expected), Buffer.from(sig)))
+      throw problem(403, "签名无效");
+    for (const [n, ts] of nonces) if (ts < Date.now() - 30000) nonces.delete(n);
+    if (nonces.has(nonce)) throw problem(403, "请求已使用");
+    if (nonces.size > 10000) throw problem(429, "请求过多");
+    nonces.set(nonce, Date.now());
+  }
   const server = http.createServer(async (req, res) => {
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     res.setHeader("Cache-Control", "no-store");
@@ -439,16 +464,6 @@ export function createRuntime({
         res.end('{"ok":true}');
         return;
       }
-      const stamp = req.headers["x-claude-time"],
-        nonce = req.headers["x-claude-nonce"],
-        sig = req.headers["x-claude-signature"];
-      if (
-        !/^\d{13}$/.test(stamp || "") ||
-        Math.abs(Date.now() - Number(stamp)) > 30000 ||
-        !/^[a-f0-9]{64}$/.test(nonce || "") ||
-        !/^[a-f0-9]{64}$/.test(sig || "")
-      )
-        throw problem(403, "仅允许栖站访问");
       const buffers = [];
       let size = 0;
       for await (const chunk of req) {
@@ -457,14 +472,7 @@ export function createRuntime({
         buffers.push(chunk);
       }
       const body = Buffer.concat(buffers);
-      const expected = signature(key, req.method, req.url, stamp, nonce, body);
-      if (!timingSafeEqual(Buffer.from(expected), Buffer.from(sig)))
-        throw problem(403, "签名无效");
-      for (const [n, ts] of nonces)
-        if (ts < Date.now() - 30000) nonces.delete(n);
-      if (nonces.has(nonce)) throw problem(403, "请求已使用");
-      if (nonces.size > 10000) throw problem(429, "请求过多");
-      nonces.set(nonce, Date.now());
+      authenticate(req, body);
       let b;
       try {
         b = body.length ? JSON.parse(body.toString("utf8")) : {};
@@ -486,9 +494,15 @@ export function createRuntime({
       );
     }
   });
+  const closeSockets = attachSockets(server, {
+    authenticate,
+    terminals,
+    route,
+  });
   server.requestTimeout = 20000;
   server.headersTimeout = 10000;
   async function close() {
+    closeSockets();
     if (active) stop(active);
     await new Promise((resolve) => server.close(resolve));
     await new Promise((resolve) => setTimeout(resolve, 2100));

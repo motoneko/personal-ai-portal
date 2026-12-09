@@ -38,6 +38,62 @@ for (const [name, engine, viewport] of [
     const project = "12345678-1234-1234-1234-123456789abc",
       login = "12345678-1234-1234-1234-123456789abd",
       sid = "12345678-1234-1234-1234-123456789abe";
+    const sockets = new Set();
+    let socketInputs = 0,
+      outputReads = 0;
+    const finishSockets = () => {
+      for (const ws of sockets)
+        ws.send(
+          JSON.stringify({
+            type: "output",
+            cursor: 2,
+            reset: false,
+            data: "",
+            cols: 100,
+            rows: 30,
+            exited: true,
+          }),
+        );
+    };
+    await page.routeWebSocket(
+      "**/portal-api/claude/terminals/*/socket*",
+      (ws) => {
+        sockets.add(ws);
+        ws.onClose(() => sockets.delete(ws));
+        ws.send(
+          JSON.stringify({
+            type: "output",
+            cursor: 1,
+            reset: true,
+            data:
+              active?.kind === "login"
+                ? "Official login: https://claude.ai/oauth/authorize\r\nEnter code:"
+                : "Claude Code\r\nReady > <img src=x onerror=alert(1)>",
+            cols: 100,
+            rows: 30,
+            exited: ended,
+          }),
+        );
+        ws.onMessage((raw) => {
+          const m = JSON.parse(raw);
+          if (m.type === "ping") ws.send(JSON.stringify({ type: "pong" }));
+          else if (m.type === "input") {
+            socketInputs++;
+            inputs.push(m.data);
+            ws.send(JSON.stringify({ type: "ack", id: m.id, ok: true }));
+            if (active?.kind === "login" && m.data === "\r") {
+              loggedIn = true;
+              active = null;
+              ended = true;
+              finishSockets();
+            }
+          } else if (m.type === "resize") {
+            assert.ok(m.cols >= 20 && m.rows >= 5);
+            ws.send(JSON.stringify({ type: "ack", id: m.id, ok: true }));
+          }
+        });
+      },
+    );
     await page.route("**/portal-api/claude/**", async (route) => {
       const request = route.request(),
         url = new URL(request.url()),
@@ -87,7 +143,8 @@ for (const [name, engine, viewport] of [
         active = { id: p.split("/")[2], kind: "session" };
         ended = false;
         data = active;
-      } else if (p.endsWith("/output"))
+      } else if (p.endsWith("/output")) {
+        outputReads++;
         data = {
           cursor: 1,
           reset: url.searchParams.get("cursor") === "-1",
@@ -102,7 +159,7 @@ for (const [name, engine, viewport] of [
           exited: ended,
           exitCode: ended ? 0 : undefined,
         };
-      else if (p.endsWith("/input")) {
+      } else if (p.endsWith("/input")) {
         inputs.push(body.data);
         if (p.includes(login) && body.data === "\r") {
           loggedIn = true;
@@ -116,6 +173,7 @@ for (const [name, engine, viewport] of [
       } else if (p.endsWith("/stop")) {
         active = null;
         ended = true;
+        finishSockets();
         data = { ok: true };
       } else if (p.endsWith("/archive")) {
         sessions.find((s) => s.id === p.split("/")[2]).archived = body.archived
@@ -154,6 +212,8 @@ for (const [name, engine, viewport] of [
       () => document.querySelector("#claude-draft")?.value === "",
     );
     assert.ok(inputs.includes("/model"));
+    assert.ok(socketInputs >= 3);
+    assert.equal(outputReads, 0, "healthy terminal must not poll HTTP output");
     await page.getByRole("button", { name: "Enter", exact: true }).click();
     await page.getByRole("button", { name: "↑", exact: true }).click();
     await page.getByRole("button", { name: "中断", exact: true }).click();
@@ -202,7 +262,7 @@ for (const [name, engine, viewport] of [
     await page.locator(".claude-session").first().waitFor();
     assert.ok(reads > before);
     assert.equal(await page.locator(".claude-session").count(), 5);
-    // Reopening an ended terminal with the same session ID must restart polling.
+    // Reopening an ended terminal with the same session ID must reconnect the live socket.
     await page.locator(".claude-session > button").first().click();
     await page.getByText("已连接 · 输入将发送到服务器上的 Claude").waitFor();
     await page.getByRole("button", { name: "结束终端", exact: true }).click();
