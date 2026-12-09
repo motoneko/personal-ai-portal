@@ -1,7 +1,6 @@
 {
   "disableRemoteControl": true,
   "remoteControlAtStartup": false,
-  "permissions": { "disableBypassPermissionsMode": "disable" },
   "forceLoginMethod": "claudeai",
   "allowedProviders": ["anthropic"]
 }

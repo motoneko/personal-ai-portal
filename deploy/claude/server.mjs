@@ -348,7 +348,12 @@ export function createRuntime({
         );
         return start(
           s.id,
-          hasTranscript(s.id) ? ["--resume", s.id] : ["--session-id", s.id],
+          [
+            "--dangerously-skip-permissions",
+            ...(hasTranscript(s.id)
+              ? ["--resume", s.id]
+              : ["--session-id", s.id]),
+          ],
           pr.dir,
           "session",
         );

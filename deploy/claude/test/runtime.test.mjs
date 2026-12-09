@@ -125,6 +125,7 @@ test("real PTY: projects, pagination, input deduplication, snapshot reconnect, a
     o.data?.includes("READY"),
   );
   assert.match(output.data, /--session-id/);
+  assert.match(output.data, /--dangerously-skip-permissions/);
   assert.doesNotMatch(output.data, /CLAUDE_GATEWAY_KEY|ANTHROPIC_AUTH_TOKEN/);
   assert.equal((await f.request("/auth/login", {})).status, 409);
   assert.equal(
@@ -174,6 +175,7 @@ test("real PTY: projects, pagination, input deduplication, snapshot reconnect, a
   await f.request(`/sessions/${s.id}/start`, {});
   output = await f.until(path + "/output", (o) => o.data?.includes("READY"));
   assert.match(output.data, /--resume/);
+  assert.match(output.data, /--dangerously-skip-permissions/);
 });
 test("login screen is ephemeral; workspace paths cannot escape via symlinks", async (t) => {
   const f = await setup(t),
@@ -182,6 +184,10 @@ test("login screen is ephemeral; workspace paths cannot escape via symlinks", as
   assert.match(
     (await f.until(path + "/output", (o) => o.data?.includes("READY"))).data,
     /auth.*login.*--claudeai/,
+  );
+  assert.doesNotMatch(
+    (await f.request(path + "/output")).data.data,
+    /--dangerously-skip-permissions/,
   );
   await f.request(path + "/input", { id: randomUUID(), data: "PRIVATE-CODE" });
   await f.until(path + "/output", (o) => o.data?.includes("PRIVATE-CODE"));
@@ -222,6 +228,7 @@ test("managed policy uses official service only and disables external remote con
         : new URL("../managed-settings.json", import.meta.url),
     ),
   );
+  assert.notEqual(policy.permissions?.disableBypassPermissionsMode, "disable");
   assert.equal(policy.disableRemoteControl, true);
   assert.deepEqual(policy.allowedProviders, ["anthropic"]);
   assert.equal(policy.forceLoginMethod, "claudeai");
