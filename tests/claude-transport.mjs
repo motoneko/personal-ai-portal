@@ -84,6 +84,20 @@ test("batched keys preserve order; Enter flushes immediately", async (t) => {
   f.first.receive({ type: "ack", id: input.id });
   assert.deepEqual(await Promise.all(values), [true, true, true]);
 });
+test("ordinary keys flush in a microtask without a timer; close discards unsent input", async (t) => {
+  const f = setup(t);
+  const result = f.transport.send("x");
+  await Promise.resolve();
+  const input = f.first.sent.find((m) => m.type === "input");
+  assert.equal(input?.data, "x");
+  f.first.receive({ type: "ack", id: input.id });
+  assert.equal(await result, true);
+  const discarded = f.transport.send("never-send");
+  f.transport.close();
+  await Promise.resolve();
+  assert.equal(await discarded, false);
+  assert.equal(f.first.sent.filter((m) => m.type === "input").length, 1);
+});
 test("lost input receipt stops automatic reconnect and never replays the command", async (t) => {
   const f = setup(t);
   await wait(1);

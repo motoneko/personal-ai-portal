@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createRuntime, signature, childEnvironment } from "../server.mjs";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function setup(t) {
+async function setup(t, overrides = {}) {
   const dir = mkdtempSync(join(tmpdir(), "claude-test-")),
     key = randomBytes(32).toString("hex");
   const fixture = join(dir, "cli");
@@ -39,6 +39,7 @@ async function setup(t) {
         accessToken: "NEVER-RETURN-ME",
       }),
     }),
+    ...overrides,
   };
   const runtime = createRuntime(options);
   await new Promise((r) => runtime.server.listen(0, "127.0.0.1", r));
@@ -381,4 +382,50 @@ test("output window keeps streaming while previous render acknowledgements are d
       cursor: last.cursor,
     }),
   );
+});
+
+test("fragmented ANSI and Unicode output preserves deltas, resize snapshots and final output", async (t) => {
+  let emit, exit;
+  const f = await setup(t, {
+    spawn: () => ({
+      onData: (fn) => {
+        emit = fn;
+      },
+      onExit: (fn) => {
+        exit = fn;
+      },
+      pause() {},
+      resume() {},
+      resize() {},
+      write() {},
+      kill: () => exit({ exitCode: 0 }),
+    }),
+  });
+  const p = (await f.request("/projects", { name: "fragmented output" })).data;
+  const s = (await f.request("/sessions", { project: p.id, name: "ordering" }))
+    .data;
+  await f.request(`/sessions/${s.id}/start`, {});
+  const path = `/terminals/${s.id}`;
+  const text = Array.from(
+    { length: 2000 },
+      (_, i) => `\x1b[32mline-${i} 中文🙂\x1b[0m\r\n`,
+  ).join("");
+  for (let i = 0; i < text.length; i += 5) emit(text.slice(i, i + 5));
+  const out = (await f.request(path + "/output?cursor=0")).data;
+  assert.equal(out.reset, false);
+  assert.equal(
+    out.data,
+    text,
+    "deltas must retain every fragment exactly once and in order",
+  );
+  await f.request(path + "/resize", { cols: 90, rows: 35 });
+  const snapshot = (await f.request(path + "/output?cursor=-1")).data;
+  assert.equal(snapshot.cols, 90);
+  assert.equal(snapshot.rows, 35);
+  assert.match(snapshot.data, /line-1999 中文🙂/);
+  emit("FINAL-中文");
+  exit({ exitCode: 0 });
+  const final = (await f.request(path + "/output?cursor=" + out.cursor)).data;
+  assert.equal(final.data, "FINAL-中文");
+  assert.equal(final.exited, true);
 });

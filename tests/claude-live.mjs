@@ -42,7 +42,14 @@ for (const [name, engine] of [
     const terminal = page.locator(".xterm-helper-textarea");
     await terminal.focus();
     const start = Date.now();
-    await page.keyboard.type("qizhan-live-1234567890", { delay: 5 });
+    const typing = page.keyboard.type("qizhan-live-1234567890", { delay: 5 });
+    if (process.env.CLAUDE_TEST_REDRAW === "true")
+      await page.setViewportSize(
+        name === "webkit"
+          ? { width: 430, height: 760 }
+          : { width: 1280, height: 900 },
+      );
+    await typing;
     await page.waitForFunction(() =>
       document
         .querySelector(".xterm-screen")
@@ -67,7 +74,7 @@ for (const [name, engine] of [
     await page.getByText("终端已结束 · 会话可重新打开").waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      `PASS ${name}: real browser -> portal WebSocket -> signed runtime -> PTY; echo ${elapsed}ms including paced typing, no HTTP output polling, reconnect snapshot and stop`,
+      `PASS ${name}${process.env.CLAUDE_TEST_REDRAW === "true" ? " continuous redraw + concurrent resize" : ""}: real browser -> portal WebSocket -> signed runtime -> PTY; echo ${elapsed}ms including paced typing, no HTTP output polling, reconnect snapshot and stop`,
     );
   } finally {
     await browser.close();

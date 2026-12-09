@@ -71,6 +71,14 @@ jobs:
           node tests/claude-live.mjs
           docker stop claude-live-fixture
           docker rm claude-live-fixture
+          docker run -d --name claude-live-fixture -p 127.0.0.1:8191:8091 --memory 384m --memory-swap 768m --cpus 0.5 --pids-limit 128 --read-only --tmpfs /tmp:size=64m,nosuid -e CLAUDE_TEST_REDRAW=true -v "$PWD/deploy/claude/test:/app/test:ro" claude-live-fixture node test/live-fixture.mjs
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8191/health; then break; fi
+            sleep 1
+          done
+          CLAUDE_TEST_REDRAW=true node tests/claude-live.mjs
+          docker stop claude-live-fixture
+          docker rm claude-live-fixture
 
       - uses: actions/upload-artifact@v4
         if: always()

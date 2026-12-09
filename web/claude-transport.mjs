@@ -15,7 +15,7 @@ export function createClaudeTransport({
     uncertain = false,
     cursor = -1;
   let batch = [],
-    batchTimer,
+    batchScheduled = false,
     retryTimer,
     heartbeat,
     attempts = 0,
@@ -36,8 +36,7 @@ export function createClaudeTransport({
   };
   const failPending = () => {
     const count = batch.length + pending.size;
-    clearTimeout(batchTimer);
-    batchTimer = null;
+    batchScheduled = false;
     for (const part of batch) part.resolve(false);
     batch = [];
     for (const item of pending.values()) {
@@ -51,8 +50,7 @@ export function createClaudeTransport({
     }
   };
   const flush = () => {
-    clearTimeout(batchTimer);
-    batchTimer = null;
+    batchScheduled = false;
     if (!batch.length) return;
     if (pending.size >= 32) {
       failPending();
@@ -185,9 +183,13 @@ export function createClaudeTransport({
       if (batch.reduce((n, p) => n + p.data.length, 0) + data.length > 32768)
         flush();
       const promise = new Promise((resolve) => batch.push({ data, resolve }));
-      // Enter/escape/control keys should not sit behind the batching timer.
+      // Coalesce same-task input without delaying an ordinary key by a timer.
+      // Enter/escape/control keys still flush synchronously and preserve order.
       if (/[\x00-\x1f]/.test(data)) flush();
-      else if (!batchTimer) batchTimer = setTimeout(flush, 8);
+      else if (!batchScheduled) {
+        batchScheduled = true;
+        queueMicrotask(flush);
+      }
       return promise;
     },
     resize(cols, rows) {
@@ -204,7 +206,7 @@ export function createClaudeTransport({
     close() {
       disposed = true;
       clearTimeout(retryTimer);
-      clearTimeout(batchTimer);
+      batchScheduled = false;
       clearInterval(heartbeat);
       for (const p of batch) p.resolve(false);
       for (const p of pending.values()) {
