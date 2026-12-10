@@ -53,17 +53,18 @@ for (const [name, engine] of [
       .getByRole("combobox", { name: "终端字体", exact: true })
       .selectOption("courier");
     await page.getByRole("button", { name: "显示设置", exact: true }).click();
-    // Chromium CDP cannot setWindowBounds in native fullscreen. The redraw
-    // scenario covers viewport fullscreen + concurrent resize; the normal run
-    // and presentation suite exercise native fullscreen separately.
-    if (process.env.CLAUDE_TEST_REDRAW === "true")
-      await page.evaluate(() =>
-        Object.defineProperty(document, "fullscreenEnabled", {
-          configurable: true,
-          value: false,
-        }),
+    const webFullscreen = process.env.CLAUDE_TEST_REDRAW === "true";
+    await page
+      .getByRole("button", {
+        name: webFullscreen ? "网页全屏" : "终端全屏",
+        exact: true,
+      })
+      .click();
+    if (webFullscreen)
+      assert.equal(
+        await page.evaluate(() => document.fullscreenElement === null),
+        true,
       );
-    await page.getByRole("button", { name: "终端全屏", exact: true }).click();
     await page.locator(".is-terminal-fullscreen").waitFor();
     const terminal = page.locator(".xterm-helper-textarea");
     await terminal.focus();
@@ -91,7 +92,10 @@ for (const [name, engine] of [
       "healthy terminal must receive pushed output without HTTP polling",
     );
     await page
-      .getByRole("button", { name: "退出终端全屏", exact: true })
+      .getByRole("button", {
+        name: webFullscreen ? "退出网页全屏" : "退出终端全屏",
+        exact: true,
+      })
       .click();
     assert.equal(
       connections,

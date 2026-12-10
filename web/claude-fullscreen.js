@@ -12,6 +12,7 @@ export function useTerminalFullscreen() {
     return node;
   });
   const [full, setFull] = useState(false);
+  const [mode, setMode] = useState("native");
   const native = useRef(false);
   function leave() {
     if (!active.current) return;
@@ -27,10 +28,12 @@ export function useTerminalFullscreen() {
     }
     setFull(false);
     host
-      .querySelector("[data-terminal-fullscreen]")
+      .querySelector(
+        `[data-terminal-fullscreen="${previous.current?.mode || "native"}"]`,
+      )
       ?.focus({ preventScroll: true });
   }
-  function toggle() {
+  function toggle(requestedMode = "native") {
     if (active.current) {
       if (document.fullscreenElement === host)
         void document.exitFullscreen().catch(() => {});
@@ -38,16 +41,27 @@ export function useTerminalFullscreen() {
       return;
     }
     const app = document.getElementById("app");
-    previous.current = { app, inert: app.inert, x: scrollX, y: scrollY };
+    previous.current = {
+      app,
+      inert: app.inert,
+      x: scrollX,
+      y: scrollY,
+      mode: requestedMode,
+    };
     anchor.current.style.minHeight = host.getBoundingClientRect().height + "px";
     document.body.appendChild(host);
     app.inert = true;
     active.current = true;
     host.classList.add("is-terminal-fullscreen");
     document.documentElement.classList.add("claude-terminal-focused");
+    setMode(requestedMode);
     setFull(true);
     // iPhone and browsers denying native fullscreen keep viewport fullscreen.
-    if (document.fullscreenEnabled && host.requestFullscreen)
+    if (
+      requestedMode === "native" &&
+      document.fullscreenEnabled &&
+      host.requestFullscreen
+    )
       void host.requestFullscreen().catch(() => {});
   }
   useLayoutEffect(() => {
@@ -101,5 +115,5 @@ export function useTerminalFullscreen() {
       host.remove();
     };
   }, [host]);
-  return { anchor, host, full, toggle };
+  return { anchor, host, full, mode, toggle };
 }

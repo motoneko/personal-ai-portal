@@ -71,6 +71,74 @@ export async function checkPresentation(page, name, connectionCount) {
     "explicit theme must not change with system appearance",
   );
   await page.getByRole("button", { name: "显示设置", exact: true }).click();
+  // Page fullscreen must never request browser fullscreen, even on desktop.
+  await page.evaluate(() => {
+    window.nativeRequests = 0;
+    window.originalRequestFullscreen = Element.prototype.requestFullscreen;
+    Element.prototype.requestFullscreen = function (...args) {
+      window.nativeRequests++;
+      return window.originalRequestFullscreen.apply(this, args);
+    };
+  });
+  await page.getByRole("button", { name: "网页全屏", exact: true }).click();
+  await page
+    .getByRole("button", { name: "退出网页全屏", exact: true })
+    .waitFor();
+  assert.equal(await page.evaluate(() => document.fullscreenElement), null);
+  assert.equal(await page.evaluate(() => window.nativeRequests), 0);
+  await page.waitForFunction(() => {
+    const rect = document
+      .querySelector(".is-terminal-fullscreen")
+      .getBoundingClientRect();
+    return (
+      Math.abs(rect.width - visualViewport.width) < 2 &&
+      Math.abs(rect.height - visualViewport.height) < 2
+    );
+  });
+  await page.locator(".xterm-helper-textarea").focus();
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await page.locator(".is-terminal-fullscreen").count(),
+    1,
+    "terminal Escape stays available to Claude",
+  );
+  await page.screenshot({ path: `test-results/claude-web-full-${name}.png` });
+  await page.getByRole("button", { name: "退出网页全屏", exact: true }).focus();
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(
+    () => !document.querySelector(".is-terminal-fullscreen"),
+  );
+  assert.equal(
+    await page.evaluate(
+      () => document.activeElement?.dataset.terminalFullscreen,
+    ),
+    "web",
+  );
+  assert.equal(
+    await page.evaluate(() => document.getElementById("app").inert),
+    false,
+  );
+  assert.equal(
+    await page.getByLabel("终端输入", { exact: true }).inputValue(),
+    "保留这份草稿",
+  );
+  assert.equal(
+    connectionCount(),
+    count,
+    "page fullscreen must keep the live connection",
+  );
+  assert.equal(
+    await page.evaluate(
+      () => window.originalTerminal === document.querySelector(".xterm"),
+    ),
+    true,
+  );
+  // Also cover the explicit exit button, independent of Escape.
+  await page.getByRole("button", { name: "网页全屏", exact: true }).click();
+  await page.getByRole("button", { name: "退出网页全屏", exact: true }).click();
+  await page.evaluate(() => {
+    Element.prototype.requestFullscreen = window.originalRequestFullscreen;
+  });
   // Exercise iPhone's viewport fallback even if the test engine offers fullscreen.
   if (name === "iphone")
     await page.evaluate(() =>
@@ -175,6 +243,6 @@ export async function checkPresentation(page, name, connectionCount) {
     .selectOption("paper");
   await page.getByRole("button", { name: "显示设置", exact: true }).click();
   console.log(
-    `PASS ${name}: terminal fullscreen, native/fallback exit, live appearance, rendered typography, draft/DOM/socket preservation and preferences`,
+    `PASS ${name}: web/native terminal fullscreen, native/fallback exit, live appearance, rendered typography, draft/DOM/socket preservation and preferences`,
   );
 }
