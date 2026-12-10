@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button, Card, Tag } from "animal-island-ui";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -7,16 +8,47 @@ import "@xterm/xterm/css/xterm.css";
 import "./claude.css";
 import { createClaudeTransport } from "./claude-transport.mjs";
 import { readAPIResponse } from "./api-response.js";
+import {
+  AppearanceSettings,
+  appearanceKey,
+  fonts,
+  readAppearance,
+  terminalTheme,
+} from "./claude-appearance.jsx";
+import { useTerminalFullscreen } from "./claude-fullscreen.js";
 
 function TerminalView({ api, terminal, onFinished, onError }) {
   const container = useRef(),
     xterm = useRef(),
     sendRef = useRef(),
+    applyAppearance = useRef(),
+    resizeRef = useRef(),
     [ended, setEnded] = useState(false),
     [connected, setConnected] = useState(false),
-    [draft, setDraft] = useState("");
+    [draft, setDraft] = useState(""),
+    [appearance, setAppearance] = useState(readAppearance),
+    [settingsOpen, setSettingsOpen] = useState(false),
+    [toolsOpen, setToolsOpen] = useState(false);
+  const { anchor, host, full, toggle } = useTerminalFullscreen();
+  const appearanceRef = useRef(appearance);
+  appearanceRef.current = appearance;
   const callbacks = useRef({ onFinished, onError });
   callbacks.current = { onFinished, onError };
+  useEffect(() => {
+    try {
+      localStorage.setItem(appearanceKey, JSON.stringify(appearance));
+    } catch {}
+    applyAppearance.current?.();
+    resizeRef.current?.();
+  }, [appearance]);
+  useEffect(() => {
+    const sync = (event) => {
+      if (event.key === appearanceKey || event.key === null)
+        setAppearance(readAppearance());
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
   useEffect(() => {
     let disposed = false,
       resizeTimer,
@@ -48,21 +80,20 @@ function TerminalView({ api, terminal, onFinished, onError }) {
     term.open(container.current);
     xterm.current = term;
     const theme = () => {
-      const dark = document.documentElement.dataset.portalTheme === "dark";
-      term.options.theme = dark
-        ? {
-            background: "#232821",
-            foreground: "#eee8d9",
-            cursor: "#9ed8bd",
-            selectionBackground: "#637b6680",
-          }
-        : {
-            background: "#fcf9ee",
-            foreground: "#574635",
-            cursor: "#527854",
-            selectionBackground: "#9fbd9880",
-          };
+      const a = appearanceRef.current;
+      const palette = terminalTheme(a.theme);
+      term.options.theme = palette;
+      term.options.fontFamily = fonts[a.font];
+      term.options.fontSize = a.fontSize;
+      term.options.lineHeight = a.lineHeight;
+      term.options.cursorStyle = a.cursor;
+      term.options.cursorBlink = a.blink;
+      term.options.minimumContrastRatio = 4.5;
+      container.current.style.backgroundColor = palette.background;
+      container.current.dataset.terminalTheme = a.theme;
+      container.current.dataset.cursor = a.cursor;
     };
+    applyAppearance.current = theme;
     theme();
     const observer = new MutationObserver(theme);
     observer.observe(document.documentElement, {
@@ -81,6 +112,7 @@ function TerminalView({ api, terminal, onFinished, onError }) {
         fit.fit();
         const cols = Math.min(300, Math.max(20, term.cols));
         const rows = Math.min(100, Math.max(5, term.rows));
+        if (term.cols !== cols || term.rows !== rows) term.resize(cols, rows);
         if (
           !term.options.disableStdin &&
           (cols !== lastCols || rows !== lastRows)
@@ -91,6 +123,7 @@ function TerminalView({ api, terminal, onFinished, onError }) {
         }
       }, 50);
     };
+    resizeRef.current = resize;
     const sizes = new ResizeObserver(resize);
     sizes.observe(container.current);
     fit.fit();
@@ -169,6 +202,8 @@ function TerminalView({ api, terminal, onFinished, onError }) {
       term.dispose();
       xterm.current = null;
       sendRef.current = null;
+      applyAppearance.current = null;
+      resizeRef.current = null;
     };
   }, [api, terminal.id]);
   const key = (data) => {
@@ -176,85 +211,130 @@ function TerminalView({ api, terminal, onFinished, onError }) {
     xterm.current?.focus();
   };
   return (
-    <div className="claude-console">
-      <div className="claude-terminal-status" role="status">
-        {ended
-          ? "终端已结束 · 会话可重新打开"
-          : connected
-            ? "已连接 · 输入将发送到服务器上的 Claude"
-            : "正在连接终端…"}
-      </div>
-      <div
-        ref={container}
-        className="claude-terminal"
-        aria-label="Claude 官方交互终端"
-      />
-      <div className="claude-keybar" aria-label="终端快捷键">
-        {[
-          ["Enter", "\r"],
-          ["Esc", "\x1b"],
-          ["Tab", "\t"],
-          ["Shift Tab", "\x1b[Z"],
-          ["↑", "\x1b[A"],
-          ["↓", "\x1b[B"],
-          ["←", "\x1b[D"],
-          ["→", "\x1b[C"],
-          ["中断", "\x03"],
-        ].map(([label, data]) => (
-          <Button
-            key={label}
-            size="small"
-            disabled={ended || !connected}
-            onClick={() => key(data)}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
-      <form
-        className="claude-compose"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!draft.trim()) return;
-          const ok = await sendRef.current?.(
-            xterm.current?.modes.bracketedPasteMode
-              ? "\x1b[200~" + draft.replace(/\r?\n/g, "\r") + "\x1b[201~"
-              : draft.replace(/[\r\n]/g, ""),
-          );
-          if (ok) {
-            setDraft("");
-            xterm.current?.focus();
+    <div ref={anchor} className="claude-terminal-anchor">
+      {createPortal(
+        <div
+          className={
+            "claude-console" + (full && !toolsOpen ? " is-focused" : "")
           }
-        }}
-      >
-        <label className="sr-only" htmlFor="claude-draft">
-          终端输入
-        </label>
-        <textarea
-          id="claude-draft"
-          rows="2"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={
-            terminal.kind === "login"
-              ? "可在这里粘贴官方登录页提供的授权码"
-              : "输入问题或 /model 等命令；填入后按 Enter 提交"
-          }
-          disabled={ended || !connected}
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-        />
-        <Button
-          htmlType="submit"
-          disabled={ended || !connected || !draft.trim()}
         >
-          填入终端
-        </Button>
-      </form>
-      <small className="muted">
-        填入后用 Enter 确认；方向键选择，Esc 返回。也可直接点击终端输入。
-      </small>
+          <div className="claude-console-toolbar">
+            <span className="claude-console-title">
+              {terminal.kind === "login" ? "Claude 登录终端" : "Claude 终端"}
+            </span>
+            <div className="claude-console-actions">
+              {full && (
+                <Button
+                  size="small"
+                  aria-pressed={toolsOpen}
+                  onClick={() => setToolsOpen(!toolsOpen)}
+                >
+                  {toolsOpen ? "收起输入工具" : "输入工具"}
+                </Button>
+              )}
+              <Button
+                size="small"
+                aria-expanded={settingsOpen}
+                onClick={() => setSettingsOpen(!settingsOpen)}
+              >
+                显示设置
+              </Button>
+              <Button
+                size="small"
+                data-terminal-fullscreen
+                aria-pressed={full}
+                onClick={toggle}
+              >
+                {full ? "退出终端全屏" : "终端全屏"}
+              </Button>
+            </div>
+          </div>
+          {settingsOpen && (
+            <AppearanceSettings value={appearance} onChange={setAppearance} />
+          )}
+          <div className="claude-terminal-status" role="status">
+            {ended
+              ? "终端已结束 · 会话可重新打开"
+              : connected
+                ? "已连接 · 输入将发送到服务器上的 Claude"
+                : "正在连接终端…"}
+          </div>
+          <div
+            ref={container}
+            className="claude-terminal"
+            aria-label="Claude 官方交互终端"
+          />
+          <div className="claude-input-tools">
+            <div className="claude-keybar" aria-label="终端快捷键">
+              {[
+                ["Enter", "\r"],
+                ["Esc", "\x1b"],
+                ["Tab", "\t"],
+                ["Shift Tab", "\x1b[Z"],
+                ["↑", "\x1b[A"],
+                ["↓", "\x1b[B"],
+                ["←", "\x1b[D"],
+                ["→", "\x1b[C"],
+                ["中断", "\x03"],
+              ].map(([label, data]) => (
+                <Button
+                  key={label}
+                  size="small"
+                  disabled={ended || !connected}
+                  onClick={() => key(data)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+            <form
+              className="claude-compose"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!draft.trim()) return;
+                const ok = await sendRef.current?.(
+                  xterm.current?.modes.bracketedPasteMode
+                    ? "\x1b[200~" + draft.replace(/\r?\n/g, "\r") + "\x1b[201~"
+                    : draft.replace(/[\r\n]/g, ""),
+                );
+                if (ok) {
+                  setDraft("");
+                  xterm.current?.focus();
+                }
+              }}
+            >
+              <label className="sr-only" htmlFor="claude-draft">
+                终端输入
+              </label>
+              <textarea
+                id="claude-draft"
+                rows="2"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                placeholder={
+                  terminal.kind === "login"
+                    ? "可在这里粘贴官方登录页提供的授权码"
+                    : "输入问题或 /model 等命令；填入后按 Enter 提交"
+                }
+                disabled={ended || !connected}
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+              />
+              <Button
+                htmlType="submit"
+                disabled={ended || !connected || !draft.trim()}
+              >
+                填入终端
+              </Button>
+            </form>
+            <small className="muted">
+              填入后用 Enter 确认；方向键选择，Esc 返回。也可直接点击终端输入。
+            </small>
+          </div>
+        </div>,
+        host,
+      )}
     </div>
   );
 }

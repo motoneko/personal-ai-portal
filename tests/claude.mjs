@@ -1,6 +1,7 @@
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { checkPresentation } from "./claude-presentation.mjs";
 const base = process.env.PORTAL_TEST_URL || "http://127.0.0.1:8090";
 fs.mkdirSync("test-results", { recursive: true });
 for (const [name, engine, viewport] of [
@@ -40,6 +41,7 @@ for (const [name, engine, viewport] of [
       sid = "12345678-1234-1234-1234-123456789abe";
     const sockets = new Set();
     let socketInputs = 0,
+      socketConnections = 0,
       outputReads = 0;
     const finishSockets = () => {
       for (const ws of sockets)
@@ -58,6 +60,7 @@ for (const [name, engine, viewport] of [
     await page.routeWebSocket(
       "**/portal-api/claude/terminals/*/socket*",
       (ws) => {
+        socketConnections++;
         sockets.add(ws);
         ws.onClose(() => sockets.delete(ws));
         ws.send(
@@ -206,6 +209,7 @@ for (const [name, engine, viewport] of [
     await page.getByRole("button", { name: "新建会话", exact: true }).click();
     await page.getByRole("heading", { name: "Study session" }).waitFor();
     await page.getByText("已连接 · 输入将发送到服务器上的 Claude").waitFor();
+    await checkPresentation(page, name, () => socketConnections);
     await page.getByLabel("终端输入", { exact: true }).fill("/model");
     await page.getByRole("button", { name: "填入终端", exact: true }).click();
     await page.waitForFunction(
@@ -226,6 +230,11 @@ for (const [name, engine, viewport] of [
     await page.getByRole("button", { name: "退出全屏", exact: true }).click();
     await page.reload();
     await page.getByText("已连接 · 输入将发送到服务器上的 Claude").waitFor();
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".claude-terminal")?.dataset.terminalTheme ===
+        "paper",
+    );
     assert.equal(await page.locator(".claude-terminal img").count(), 0);
     await page.emulateMedia({ colorScheme: "dark" });
     await page.waitForFunction(
@@ -283,13 +292,23 @@ for (const [name, engine, viewport] of [
     );
     await page.getByRole("button", { name: "恢复", exact: true }).waitFor();
     assert.equal(await page.locator(".claude-session").count(), 1);
+    if (name === "iphone")
+      await page.getByRole("button", { name: "终端全屏", exact: true }).click();
     await context.clearCookies();
     revoked = true;
-    await page
-      .getByRole("button", { name: "刷新登录状态", exact: true })
-      .click();
+    if (name !== "iphone")
+      await page
+        .getByRole("button", { name: "刷新登录状态", exact: true })
+        .click();
+    // In fullscreen, the regular status poll must still revoke and conceal
+    // the terminal even though the background account controls are inert.
     await page.locator("#password").waitFor();
     assert.equal(await page.locator(".claude-workspace").count(), 0);
+    assert.equal(await page.locator(".claude-terminal-mount").count(), 0);
+    assert.equal(
+      await page.evaluate(() => document.getElementById("app").inert),
+      false,
+    );
     assert.deepEqual(errors, []);
     console.log(
       name +

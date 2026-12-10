@@ -153,11 +153,6 @@
   resize: vertical;
   font-size: 16px;
 }
-.claude-console > small {
-  display: block;
-  font-size: 12px;
-  margin-top: 8px;
-}
 .claude-empty {
   min-height: 380px;
   display: flex;
@@ -293,4 +288,197 @@
 :root[data-portal-theme="dark"] .claude-workspace .claude-stage,
 :root[data-portal-theme="dark"] .claude-workspace .claude-projects {
   background: var(--animal-bg-color-secondary);
+}
+
+/* Terminal presentation is independent of the page's expanded layout. */
+.claude-terminal-mount {
+  min-width: 0;
+  color: var(--animal-text-color);
+}
+.claude-console-toolbar,
+.claude-console-actions,
+.claude-appearance-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.claude-console-toolbar {
+  padding: 6px 0;
+}
+.claude-console-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--animal-text-color-muted);
+}
+.claude-console-actions {
+  justify-content: flex-end;
+}
+.claude-console-toolbar button {
+  min-height: 36px;
+}
+.claude-appearance {
+  background: var(--animal-bg-color-secondary);
+  border: 1px solid var(--animal-border-color);
+  border-radius: 14px;
+  padding: 14px;
+  margin: 8px 0;
+  color: var(--animal-text-color);
+}
+.claude-appearance-heading {
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.claude-appearance-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.claude-appearance label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+.claude-appearance select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px;
+  border: 1px solid var(--animal-border-color);
+  border-radius: 10px;
+  background: var(--animal-bg-color);
+  color: var(--animal-text-color);
+  font: inherit;
+}
+.claude-appearance input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--animal-primary-color);
+}
+.claude-appearance input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--animal-primary-color);
+}
+.claude-appearance output {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--animal-text-color-muted);
+}
+.claude-appearance small {
+  display: block;
+  font-size: 12px;
+  margin-top: 12px;
+  color: var(--animal-text-color-muted);
+}
+html.claude-terminal-focused,
+.claude-terminal-focused body {
+  overflow: hidden;
+}
+.claude-terminal-mount.is-terminal-fullscreen {
+  position: fixed;
+  top: var(--terminal-top, 0px);
+  left: var(--terminal-left, 0px);
+  width: var(--terminal-width, 100vw);
+  height: var(--terminal-height, 100dvh);
+  z-index: 1000;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: max(10px, env(safe-area-inset-top))
+    max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+  background: var(--animal-bg-color, #f7f3df);
+}
+.claude-terminal-mount:fullscreen {
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+.claude-terminal-mount::backdrop {
+  background: var(--animal-bg-color, #f7f3df);
+}
+.is-terminal-fullscreen .claude-console {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.is-terminal-fullscreen .claude-console-toolbar {
+  flex: 0 0 auto;
+}
+.is-terminal-fullscreen .claude-terminal-status {
+  flex: 0 0 auto;
+  margin: 3px 0 8px;
+}
+.is-terminal-fullscreen .claude-terminal {
+  height: auto;
+  flex: 1 1 0;
+  min-height: 40px;
+}
+.is-terminal-fullscreen .claude-appearance {
+  flex: 0 1 auto;
+  max-height: 45%;
+  overflow: auto;
+}
+.is-terminal-fullscreen .claude-keybar {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.is-terminal-fullscreen .claude-keybar > * {
+  flex-shrink: 0;
+}
+.is-terminal-fullscreen .claude-compose {
+  flex: 0 0 auto;
+}
+.is-terminal-fullscreen .claude-compose textarea {
+  resize: none;
+  max-height: 72px;
+}
+/* Native fullscreen must also conceal its top-layer contents during re-auth. */
+html[data-session-pending] .claude-terminal-mount {
+  visibility: hidden !important;
+}
+@media (max-width: 760px) {
+  .claude-console-title {
+    display: none;
+  }
+  .claude-console-actions {
+    width: 100%;
+  }
+  .claude-console-toolbar button {
+    min-height: 44px;
+  }
+  .claude-appearance-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .is-terminal-fullscreen .claude-compose {
+    flex-direction: row;
+  }
+  .is-terminal-fullscreen .claude-compose button {
+    flex-shrink: 0;
+  }
+}
+.claude-input-tools > small {
+  display: block;
+  font-size: 12px;
+  margin-top: 8px;
+}
+.is-terminal-fullscreen .claude-input-tools {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 40%;
+  overflow: auto;
+}
+.is-terminal-fullscreen .claude-input-tools > small {
+  display: none;
+}
+.is-focused .claude-input-tools {
+  display: none;
 }
