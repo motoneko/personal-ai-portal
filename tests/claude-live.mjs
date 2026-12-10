@@ -18,17 +18,19 @@ for (const [name, engine] of [
       errors = [],
       wsFrames = [],
       outputRequests = [];
+    let connections = 0;
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("request", (r) => {
       if (r.url().includes("/output?")) outputRequests.push(r.url());
     });
-    page.on("websocket", (ws) =>
+    page.on("websocket", (ws) => {
+      connections++;
       ws.on("framereceived", (event) => {
         try {
           wsFrames.push(JSON.parse(event.payload.toString()));
         } catch {}
-      }),
-    );
+      });
+    });
     await page.goto(base + "/claude/");
     await page
       .locator("#password")
@@ -39,17 +41,43 @@ for (const [name, engine] of [
     await page.getByRole("button", { name: "新建项目", exact: true }).click();
     await page.getByRole("button", { name: "新建会话", exact: true }).click();
     await page.getByText("已连接 · 输入将发送到服务器上的 Claude").waitFor();
+    const originalConnections = connections;
+    await page.evaluate(() => {
+      window.originalTerminal = document.querySelector(".xterm");
+    });
+    await page.getByRole("button", { name: "显示设置", exact: true }).click();
+    await page
+      .getByRole("combobox", { name: "终端配色", exact: true })
+      .selectOption("midnight");
+    await page
+      .getByRole("combobox", { name: "终端字体", exact: true })
+      .selectOption("courier");
+    await page.getByRole("button", { name: "显示设置", exact: true }).click();
+    // Chromium CDP cannot setWindowBounds in native fullscreen. The redraw
+    // scenario covers viewport fullscreen + concurrent resize; the normal run
+    // and presentation suite exercise native fullscreen separately.
+    if (process.env.CLAUDE_TEST_REDRAW === "true")
+      await page.evaluate(() =>
+        Object.defineProperty(document, "fullscreenEnabled", {
+          configurable: true,
+          value: false,
+        }),
+      );
+    await page.getByRole("button", { name: "终端全屏", exact: true }).click();
+    await page.locator(".is-terminal-fullscreen").waitFor();
     const terminal = page.locator(".xterm-helper-textarea");
     await terminal.focus();
     const start = Date.now();
     const typing = page.keyboard.type("qizhan-live-1234567890", { delay: 5 });
-    if (process.env.CLAUDE_TEST_REDRAW === "true")
-      await page.setViewportSize(
-        name === "webkit"
-          ? { width: 430, height: 760 }
-          : { width: 1280, height: 900 },
-      );
-    await typing;
+    const resizing =
+      process.env.CLAUDE_TEST_REDRAW === "true"
+        ? page.setViewportSize(
+            name === "webkit"
+              ? { width: 430, height: 760 }
+              : { width: 1280, height: 900 },
+          )
+        : Promise.resolve();
+    await Promise.all([typing, resizing]);
     await page.waitForFunction(() =>
       document
         .querySelector(".xterm-screen")
@@ -62,12 +90,39 @@ for (const [name, engine] of [
       0,
       "healthy terminal must receive pushed output without HTTP polling",
     );
+    await page
+      .getByRole("button", { name: "退出终端全屏", exact: true })
+      .click();
+    assert.equal(
+      connections,
+      originalConnections,
+      "presentation must preserve live socket",
+    );
+    assert.equal(
+      await page.evaluate(
+        () => window.originalTerminal === document.querySelector(".xterm"),
+      ),
+      true,
+    );
+    await terminal.focus();
+    await page.keyboard.type("-after-fullscreen", { delay: 5 });
+    await page.waitForFunction(() =>
+      document
+        .querySelector(".xterm-screen")
+        ?.textContent.includes("-after-fullscreen"),
+    );
     await page.reload();
     await page.getByText("已连接 · 输入将发送到服务器上的 Claude").waitFor();
     await page.waitForFunction(() =>
       document
         .querySelector(".xterm-screen")
         ?.textContent.includes("qizhan-live-1234567890"),
+    );
+    assert.equal(
+      await page
+        .locator(".claude-terminal")
+        .evaluate((e) => getComputedStyle(e).backgroundColor),
+      "rgb(17, 24, 39)",
     );
     page.on("dialog", (d) => d.accept());
     await page.getByRole("button", { name: "结束终端", exact: true }).click();
