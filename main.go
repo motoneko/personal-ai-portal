@@ -177,6 +177,9 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if a.whiteboardRoute(w, r) {
 		return
 	}
+	if a.agyShareProxy(w, r) {
+		return
+	}
 	if a.anonymousGate(w, r) {
 		return
 	}
