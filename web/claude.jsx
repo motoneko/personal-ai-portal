@@ -15,16 +15,29 @@ import {
   readAppearance,
   terminalTheme,
 } from "./claude-appearance.jsx";
+import { ConnectionQuality } from "./claude-quality.jsx";
+import { TerminalCopy } from "./claude-copy.jsx";
 import { useTerminalFullscreen } from "./claude-fullscreen.js";
 
-function TerminalView({ api, terminal, onFinished, onError }) {
+function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
   const container = useRef(),
     xterm = useRef(),
     sendRef = useRef(),
+    copyRef = useRef(),
+    transportRef = useRef(),
+    previousReconnect = useRef(reconnectSignal),
     applyAppearance = useRef(),
     resizeRef = useRef(),
     [ended, setEnded] = useState(false),
     [connected, setConnected] = useState(false),
+    [quality, setQuality] = useState({
+      phase: "connecting",
+      latency: null,
+      loss: null,
+      samples: 0,
+    }),
+    [connectionStatus, setConnectionStatus] = useState("正在连接终端…"),
+    [inputNotice, setInputNotice] = useState(""),
     [draft, setDraft] = useState(""),
     [appearance, setAppearance] = useState(readAppearance),
     [settingsOpen, setSettingsOpen] = useState(false),
@@ -50,6 +63,12 @@ function TerminalView({ api, terminal, onFinished, onError }) {
     return () => window.removeEventListener("storage", sync);
   }, []);
   useEffect(() => {
+    if (previousReconnect.current !== reconnectSignal) {
+      previousReconnect.current = reconnectSignal;
+      transportRef.current?.wake(true);
+    }
+  }, [reconnectSignal]);
+  useEffect(() => {
     let disposed = false,
       resizeTimer,
       transport;
@@ -68,6 +87,21 @@ function TerminalView({ api, terminal, onFinished, onError }) {
             window.open(uri, "_blank", "noopener,noreferrer");
         },
       },
+    });
+    term.attachCustomKeyEventHandler((event) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        event.key.toLowerCase() === "c" &&
+        term.hasSelection()
+      ) {
+        if (event.type === "keydown") {
+          event.preventDefault();
+          void copyRef.current?.("selection");
+        }
+        return false;
+      }
+      return true;
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -129,7 +163,7 @@ function TerminalView({ api, terminal, onFinished, onError }) {
     fit.fit();
     resize();
     term.options.disableStdin = true;
-    transport = createClaudeTransport({
+    transport = transportRef.current = createClaudeTransport({
       url: (cursor) =>
         `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/portal-api/claude/terminals/${terminal.id}/socket?cursor=${cursor}`,
       connected: (value) => {
@@ -139,14 +173,25 @@ function TerminalView({ api, terminal, onFinished, onError }) {
           if (value) resize();
         }
       },
+      quality: (value) => {
+        if (!disposed) setQuality(value);
+      },
+      isVisible: () => !document.hidden,
+      status: (message) => {
+        if (!disposed) setConnectionStatus(message);
+      },
+      notice: (message) => {
+        if (!disposed) setInputNotice(message);
+      },
       error: (message) => {
         if (!disposed) callbacks.current.onError(message);
       },
       expired: () => window.dispatchEvent(new Event("portal-session-expired")),
-      check: async (cursor) => {
+      check: async (cursor, signal) => {
         const response = await fetch(
           `/portal-api/claude/terminals/${terminal.id}/output?cursor=${cursor}`,
           {
+            signal,
             credentials: "same-origin",
             headers: { Accept: "application/json" },
           },
@@ -182,7 +227,7 @@ function TerminalView({ api, terminal, onFinished, onError }) {
       if (!document.hidden) {
         transport.wake();
         resize();
-      }
+      } else transport.suspend();
     };
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("online", wake);
@@ -202,6 +247,7 @@ function TerminalView({ api, terminal, onFinished, onError }) {
       term.dispose();
       xterm.current = null;
       sendRef.current = null;
+      transportRef.current = null;
       applyAppearance.current = null;
       resizeRef.current = null;
     };
@@ -219,10 +265,14 @@ function TerminalView({ api, terminal, onFinished, onError }) {
           }
         >
           <div className="claude-console-toolbar">
-            <span className="claude-console-title">
-              {terminal.kind === "login" ? "Claude 登录终端" : "Claude 终端"}
-            </span>
+            <div className="claude-terminal-heading">
+              <span className="claude-console-title">
+                {terminal.kind === "login" ? "Claude 登录终端" : "Claude 终端"}
+              </span>
+              <ConnectionQuality value={quality} />
+            </div>
             <div className="claude-console-actions">
+              <TerminalCopy terminal={xterm} shortcut={copyRef} />
               {full && (
                 <Button
                   size="small"
@@ -271,8 +321,16 @@ function TerminalView({ api, terminal, onFinished, onError }) {
               ? "终端已结束 · 会话可重新打开"
               : connected
                 ? "已连接 · 输入将发送到服务器上的 Claude"
-                : "正在连接终端…"}
+                : connectionStatus || "正在连接终端…"}
           </div>
+          {inputNotice && (
+            <div className="claude-input-notice" role="alert">
+              <span>{inputNotice}</span>
+              <Button size="small" onClick={() => setInputNotice("")}>
+                知道了
+              </Button>
+            </div>
+          )}
           <div
             ref={container}
             className="claude-terminal"
@@ -361,6 +419,7 @@ export default function Claude({ api }) {
     [archive, setArchive] = useState(false),
     [terminal, setTerminal] = useState(null),
     [reconnect, setReconnect] = useState(0),
+    [terminalEpoch, setTerminalEpoch] = useState(0),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [name, setName] = useState(""),
@@ -463,7 +522,7 @@ export default function Claude({ api }) {
     await action(async () => {
       const t = await post(`sessions/${s.id}/start`);
       setTerminal(t);
-      setReconnect((n) => n + 1);
+      setTerminalEpoch((n) => n + 1);
       setSelected(s);
       await loadStatus();
       if (innerWidth < 760) setShowProjects(false);
@@ -764,7 +823,8 @@ export default function Claude({ api }) {
           )}
           {terminal ? (
             <TerminalView
-              key={terminal.id + ":" + reconnect}
+              key={terminal.id + ":" + terminalEpoch}
+              reconnectSignal={reconnect}
               api={api}
               terminal={terminal}
               onError={setError}

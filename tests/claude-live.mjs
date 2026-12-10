@@ -1,5 +1,9 @@
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
+import {
+  installRecoveryFixture,
+  verifyLiveRecovery,
+} from "./claude-live-recovery.mjs";
 const base = process.env.CLAUDE_LIVE_URL || "http://127.0.0.1:8190";
 for (const [name, engine] of [
   ["chromium", chromium],
@@ -31,6 +35,7 @@ for (const [name, engine] of [
         } catch {}
       });
     });
+    await installRecoveryFixture(page);
     await page.goto(base + "/claude/");
     await page
       .locator("#password")
@@ -115,6 +120,7 @@ for (const [name, engine] of [
         .querySelector(".xterm-screen")
         ?.textContent.includes("-after-fullscreen"),
     );
+    await verifyLiveRecovery(page);
     await page.reload();
     await page.getByText("已连接 · 输入将发送到服务器上的 Claude").waitFor();
     await page.waitForFunction(() =>
@@ -133,7 +139,7 @@ for (const [name, engine] of [
     await page.getByText("终端已结束 · 会话可重新打开").waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      `PASS ${name}${process.env.CLAUDE_TEST_REDRAW === "true" ? " continuous redraw + concurrent resize" : ""}: real browser -> portal WebSocket -> signed runtime -> PTY; echo ${elapsed}ms including paced typing, no HTTP output polling, reconnect snapshot and stop`,
+      `PASS ${name}${process.env.CLAUDE_TEST_REDRAW === "true" ? " continuous redraw + concurrent resize" : ""}: real browser -> portal WebSocket -> signed runtime -> PTY; echo ${elapsed}ms including paced typing, no HTTP output polling, automatic lost-receipt recovery without replay, live quality, reconnect snapshot and stop`,
     );
   } finally {
     await browser.close();
