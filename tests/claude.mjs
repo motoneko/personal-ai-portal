@@ -1,6 +1,7 @@
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { checkRecoveryAndCopy } from "./claude-recovery.mjs";
 import { checkPresentation } from "./claude-presentation.mjs";
 const base = process.env.PORTAL_TEST_URL || "http://127.0.0.1:8090";
 fs.mkdirSync("test-results", { recursive: true });
@@ -42,7 +43,9 @@ for (const [name, engine, viewport] of [
     const sockets = new Set();
     let socketInputs = 0,
       socketConnections = 0,
-      outputReads = 0;
+      outputReads = 0,
+      dropNextReceipt = false,
+      stallProbe = false;
     const finishSockets = () => {
       for (const ws of sockets)
         ws.send(
@@ -83,6 +86,11 @@ for (const [name, engine, viewport] of [
           else if (m.type === "input") {
             socketInputs++;
             inputs.push(m.data);
+            if (dropNextReceipt) {
+              dropNextReceipt = false;
+              ws.close({ code: 1011, reason: "lost receipt fixture" });
+              return;
+            }
             ws.send(JSON.stringify({ type: "ack", id: m.id, ok: true }));
             if (active?.kind === "login" && m.data === "\r") {
               loggedIn = true;
@@ -148,6 +156,7 @@ for (const [name, engine, viewport] of [
         data = active;
       } else if (p.endsWith("/output")) {
         outputReads++;
+        if (stallProbe) return; // Deliberately leave recovery fetch pending.
         data = {
           cursor: 1,
           reset: url.searchParams.get("cursor") === "-1",
@@ -228,6 +237,17 @@ for (const [name, engine, viewport] of [
       "claude-fullscreen",
     );
     await page.getByRole("button", { name: "退出全屏", exact: true }).click();
+    await checkRecoveryAndCopy(page, name, {
+      sockets,
+      inputs,
+      count: () => socketConnections,
+      dropReceipt: () => {
+        dropNextReceipt = true;
+      },
+      stall: (value) => {
+        stallProbe = value;
+      },
+    });
     await page.reload();
     await page.getByText("已连接 · 输入将发送到服务器上的 Claude").waitFor();
     await page.waitForFunction(
