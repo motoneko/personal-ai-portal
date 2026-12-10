@@ -29,7 +29,7 @@ function TerminalView({ api, terminal, onFinished, onError }) {
     [appearance, setAppearance] = useState(readAppearance),
     [settingsOpen, setSettingsOpen] = useState(false),
     [toolsOpen, setToolsOpen] = useState(false);
-  const { anchor, host, full, toggle } = useTerminalFullscreen();
+  const { anchor, host, full, mode, toggle } = useTerminalFullscreen();
   const appearanceRef = useRef(appearance);
   appearanceRef.current = appearance;
   const callbacks = useRef({ onFinished, onError });
@@ -239,14 +239,28 @@ function TerminalView({ api, terminal, onFinished, onError }) {
               >
                 显示设置
               </Button>
-              <Button
-                size="small"
-                data-terminal-fullscreen
-                aria-pressed={full}
-                onClick={toggle}
-              >
-                {full ? "退出终端全屏" : "终端全屏"}
-              </Button>
+              {(!full || mode === "web") && (
+                <Button
+                  size="small"
+                  data-terminal-fullscreen="web"
+                  title="铺满网页，保留浏览器标签栏和地址栏"
+                  aria-pressed={full && mode === "web"}
+                  onClick={() => toggle("web")}
+                >
+                  {full ? "退出网页全屏" : "网页全屏"}
+                </Button>
+              )}
+              {(!full || mode === "native") && (
+                <Button
+                  size="small"
+                  data-terminal-fullscreen="native"
+                  title="进入浏览器原生全屏"
+                  aria-pressed={full && mode === "native"}
+                  onClick={() => toggle("native")}
+                >
+                  {full ? "退出终端全屏" : "终端全屏"}
+                </Button>
+              )}
             </div>
           </div>
           {settingsOpen && (
