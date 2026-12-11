@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import base64
 import http.server
+import ipaddress
+import os
 import json
 import pathlib
 import urllib.parse
@@ -72,6 +74,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def load_profile(self):
         deployment = json.loads(DEPLOYMENT.read_text(encoding='utf-8'))
         shadowsocks = json.loads(SS_CONFIG.read_text(encoding='utf-8'))
+        public_ipv4 = str(ipaddress.IPv4Address(os.environ.get('VPN_PUBLIC_IPV4', PUBLIC_IPV4)))
+        public_ipv6 = str(ipaddress.IPv6Address(os.environ.get('VPN_PUBLIC_IPV6', PUBLIC_IP)))
+        public_port = int(os.environ.get('VPN_IPV6_PORT', str(PUBLIC_PORT)))
+        if not 1 <= public_port <= 65535:
+            raise ValueError('VPN_IPV6_PORT must be between 1 and 65535')
         clash_path = '/clash/' + deployment['subscription_id']
         universal_path = '/sub/' + deployment['subscription_id']
         request = urllib.parse.urlsplit(self.path)
@@ -161,8 +168,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             {
                 'name': websocket_ss,
                 'type': 'ss',
-                'server': PUBLIC_IP,
-                'port': PUBLIC_PORT,
+                'server': public_ipv6,
+                'port': public_port,
                 'cipher': shadowsocks['method'],
                 'password': shadowsocks['password'],
                 'udp': False,
@@ -170,7 +177,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 'plugin-opts': {
                     'mode': 'websocket',
                     'tls': True,
-                    'host': PUBLIC_IP,
+                    'host': 'sg.996cjz.com',
                     'path': deployment['ss_websocket_path'],
                     'mux': False,
                 },
@@ -178,8 +185,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             {
                 'name': direct_ss,
                 'type': 'ss',
-                'server': PUBLIC_IP,
-                'port': PUBLIC_PORT,
+                'server': public_ipv6,
+                'port': public_port,
                 'cipher': shadowsocks['method'],
                 'password': shadowsocks['password'],
                 'udp': False,
@@ -187,24 +194,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
             {
                 'name': vless,
                 'type': 'vless',
-                'server': PUBLIC_IP,
-                'port': PUBLIC_PORT,
+                'server': public_ipv6,
+                'port': public_port,
                 'uuid': deployment['client_uuid'],
                 'network': 'ws',
                 'tls': True,
-                'servername': PUBLIC_IP,
+                'servername': 'sg.996cjz.com',
                 'client-fingerprint': 'chrome',
                 'udp': True,
                 'ws-opts': {
                     'path': deployment['websocket_path'],
-                    'headers': {'Host': PUBLIC_IP},
+                    'headers': {'Host': 'sg.996cjz.com'},
                 },
             },
         ]
         # Reuse TLS SNI / WebSocket Host from the public certificate, while
         # connecting straight to the origin IPv4 to avoid the CDN detour.
-        direct_vless = dict(proxies[3], name='🇸🇬 SG · Direct-VLESS-WS-TLS-IPv4', server=PUBLIC_IPV4)
-        direct_ws_ss = dict(proxies[2], name='🇸🇬 SG · Direct-Shadowsocks-WS-TLS-IPv4', server=PUBLIC_IPV4)
+        direct_vless = dict(proxies[3], name='🇸🇬 SG · Direct-VLESS-WS-TLS-IPv4', server=public_ipv4)
+        direct_ws_ss = dict(proxies[2], name='🇸🇬 SG · Direct-Shadowsocks-WS-TLS-IPv4', server=public_ipv4)
         proxies = [direct_vless, direct_ws_ss] + proxies[:4] + (proxies[4:] if include_ipv6 else [])
         names = [proxy['name'] for proxy in proxies]
         if request_path == universal_path:
