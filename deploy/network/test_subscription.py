@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -111,6 +112,40 @@ class SubscriptionTest(unittest.TestCase):
         self.assertNotIn('DIRECT', auto['proxies'])
         self.assertEqual(auto['timeout'], 15000)
         self.assertEqual(auto['expected-status'], 204)
+
+    def test_migrated_addresses_preserve_credentials_and_domain_tls(self):
+        before = json.loads(self.profile('clash', '?ipv6=1')[0])
+        with patch.dict(os.environ, {'VPN_PUBLIC_IPV4': '192.0.2.20',
+                                    'VPN_PUBLIC_IPV6': '2001:db8::20',
+                                    'VPN_IPV6_PORT': '443'}):
+            after = json.loads(self.profile('clash', '?ipv6=1')[0])
+            uris = base64.b64decode(self.profile('sub', '?ipv6=1')[0]).decode().splitlines()
+        self.assertTrue(all(p['server'] == '192.0.2.20' for p in after['proxies'][:2]))
+        self.assertEqual(after['proxies'][2:6], before['proxies'][2:6])
+        self.assertEqual(after['proxy-groups'], before['proxy-groups'])
+        for old, new in zip(before['proxies'], after['proxies']):
+            self.assertEqual(new.get('password'), old.get('password'))
+            self.assertEqual(new.get('uuid'), old.get('uuid'))
+        for p in after['proxies'][6:]:
+            self.assertEqual((p['server'], p['port']), ('2001:db8::20', 443))
+            if p.get('tls'):
+                self.assertEqual(p['servername'], 'sg.996cjz.com')
+            if p.get('plugin'):
+                self.assertEqual(p['plugin-opts']['host'], 'sg.996cjz.com')
+                self.assertFalse(p['plugin-opts']['mux'])
+        for uri in uris:
+            p = urlsplit(uri)
+            self.assertNotIn(p.hostname, [subscription.PUBLIC_IP, subscription.PUBLIC_IPV4])
+            if p.hostname == '2001:db8::20' and p.scheme == 'vless':
+                self.assertEqual(parse_qs(p.query)['sni'], ['sg.996cjz.com'])
+
+    def test_invalid_migration_addresses_are_rejected(self):
+        for env in [{'VPN_PUBLIC_IPV4': 'not-an-ip'},
+                    {'VPN_PUBLIC_IPV6': '192.0.2.20'},
+                    {'VPN_IPV6_PORT': '0'}, {'VPN_IPV6_PORT': '65536'}]:
+            with self.subTest(env=env), patch.dict(os.environ, env):
+                with self.assertRaises(ValueError):
+                    self.profile('clash')
 
     def test_wrong_subscription_identifier_does_not_return_profile(self):
         self.handler.path = '/sub/not-the-token'

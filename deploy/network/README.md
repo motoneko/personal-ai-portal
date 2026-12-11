@@ -65,3 +65,20 @@ After all PR checks succeed:
 `Dockerfile.test` runs a real HAProxy 2.8 integration test with isolated loopback
 sockets, both WebSocket backends, duplex payloads, PROXY source-IP preservation,
 and rejection of private portal/API paths and forged forwarding headers.
+
+## Moving to another VPS
+
+Set `VPN_PUBLIC_IPV4`, `VPN_PUBLIC_IPV6`, and optionally `VPN_IPV6_PORT` in the
+subscription service environment (for example through a systemd drop-in with
+`EnvironmentFile=/etc/default/private-subscription-server`). Existing deployments
+retain their default addresses when no override is set. Address overrides are
+validated; TLS SNI and WebSocket Host remain `sg.996cjz.com`, including optional
+IPv6 routes, so the domain certificate remains valid after an IP change.
+
+Keep the deployment subscription ID and node credentials unchanged. Also update
+HAProxy bind addresses and any host-specific firewall rules before starting the
+new origin. A snapshot does not transfer live process/terminal state. Keep cloned
+Tunnel connectors, sync workers and scheduled mail jobs stopped while staging.
+Verify data consistency and decide the final write cutover before changing DNS.
+Clients must refresh subscriptions to receive the new direct IP; DNS changes alone
+do not update literal IP addresses stored in existing client profiles.
