@@ -58,7 +58,15 @@ import IOSInstall from "./ios.jsx";
 import ThemePicker from "./theme-picker.jsx";
 
 const modules = [
-  { id: "rooms", title: "协作房间", short: "开发协作岛", desc: "让 agy 主持、Codex 开发与独立审查，重要分歧由你决定。", hint: "Issue 开发 · PR 审查 · 群聊决策", color: "app-teal", Icon: ChatIcon },
+  {
+    id: "rooms",
+    title: "协作房间",
+    short: "开发协作岛",
+    desc: "让 agy 主持、Codex 开发与独立审查，重要分歧由你决定。",
+    hint: "Issue 开发 · PR 审查 · 群聊决策",
+    color: "app-teal",
+    Icon: ChatIcon,
+  },
   {
     id: "claude",
     title: "Claude 遥控台",
@@ -1216,21 +1224,68 @@ function Status() {
   const [data, setData] = useState(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  async function refresh() {
-    setBusy(true);
-    setError("");
-    try {
-      setData(await api("status"));
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const refresh = useRef(() => {});
   useEffect(() => {
-    refresh();
+    let closed = false,
+      pending = false,
+      timer,
+      controller;
+    async function poll() {
+      if (closed || document.hidden || pending) return;
+      pending = true;
+      setBusy(true);
+      controller = new AbortController();
+      const deadline = setTimeout(() => controller.abort(), 10000);
+      try {
+        const value = await api("status", { signal: controller.signal });
+        if (!closed) {
+          setData(value);
+          setError("");
+        }
+      } catch (e) {
+        if (!closed && !document.hidden)
+          setError("状态更新失败，显示的是上次数据；正在重试。");
+      } finally {
+        clearTimeout(deadline);
+        pending = false;
+        if (!closed) {
+          setBusy(false);
+          if (!document.hidden) timer = setTimeout(poll, 30000);
+        }
+      }
+    }
+    refresh.current = () => {
+      clearTimeout(timer);
+      poll();
+    };
+    const visibility = () => {
+      clearTimeout(timer);
+      if (document.hidden) controller?.abort();
+      else poll();
+    };
+    poll();
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      closed = true;
+      clearTimeout(timer);
+      controller?.abort();
+      refresh.current = () => {};
+      document.removeEventListener("visibilitychange", visibility);
+    };
   }, []);
   const mem = data?.memory;
+  const memoryReady = mem?.MemTotal > 0 && Number.isFinite(mem.MemAvailable);
+  const memoryUsage = memoryReady
+    ? Math.max(
+        0,
+        Math.min(100, Math.round((1 - mem.MemAvailable / mem.MemTotal) * 100)),
+      )
+    : null;
+  const seconds = data?.uptimeSeconds;
+  const uptime =
+    seconds >= 0
+      ? `${Math.floor(seconds / 86400)} 天 ${Math.floor(seconds / 3600) % 24} 小时 ${Math.floor(seconds / 60) % 60} 分`
+      : "未采集";
   return (
     <>
       <PageHeader
@@ -1238,7 +1293,7 @@ function Status() {
           <Button
             id="refresh"
             icon={<RefreshIcon size={21} />}
-            onClick={refresh}
+            onClick={() => refresh.current()}
             loading={busy}
           >
             刷新状态
@@ -1246,7 +1301,10 @@ function Status() {
         }
       />
       {error && <Message>{error}</Message>}
-      <Bandwidth api={api} />
+      <p className="muted status-refresh-note" role="status">
+        主机与服务每 30 秒更新 · 带宽每 2 秒更新 · 后台暂停刷新
+        {data?.time ? ` · 最近更新：${date(data.time)}` : ""}
+      </p>
       {!data ? (
         <Blank Icon={ActivityIcon}>正在聆听小岛的脉搏…</Blank>
       ) : (
@@ -1254,39 +1312,35 @@ function Status() {
           <div className="stats-grid">
             <Card pattern="app-teal">
               <Tag color="app-teal">内存占用</Tag>
-              <h2>
-                {mem
-                  ? Math.round((1 - mem.MemAvailable / mem.MemTotal) * 100) +
-                    "%"
-                  : "未采集"}
-              </h2>
-              {mem && (
-                <Progress
-                  percent={Math.round(
-                    (1 - mem.MemAvailable / mem.MemTotal) * 100,
-                  )}
-                  showInfo={false}
-                />
+              <h2>{memoryUsage == null ? "未采集" : `${memoryUsage}%`}</h2>
+              {memoryReady && (
+                <Progress percent={memoryUsage} showInfo={false} />
               )}
               <p>
-                {mem
+                {memoryReady
                   ? `${bytes(mem.MemTotal - mem.MemAvailable)} / ${bytes(mem.MemTotal)}`
-                  : "未挂载主机指标"}
+                  : "等待主机内存指标"}
               </p>
+              {mem?.SwapTotal > 0 && (
+                <p className="muted">
+                  Swap：{bytes(mem.SwapTotal - mem.SwapFree)} /{" "}
+                  {bytes(mem.SwapTotal)}
+                </p>
+              )}
             </Card>
             <Card pattern="app-yellow">
               <Tag color="app-orange">系统负载</Tag>
               <h2>{data.load?.join(" / ") || "未采集"}</h2>
               <p>1 / 5 / 15 分钟平均负载</p>
+              <p className="muted">
+                {data.cpuCount ? `${data.cpuCount} 个逻辑 CPU · ` : ""}
+                负载包含等待任务，不是 CPU 使用率
+              </p>
             </Card>
             <Card pattern="app-green">
               <Tag color="app-green">连续运行</Tag>
-              <h2>
-                {data.uptimeSeconds
-                  ? Math.floor(data.uptimeSeconds / 86400) + " 天"
-                  : "未采集"}
-              </h2>
-              <p>小岛一直在，等你随时回来</p>
+              <h2 className="status-uptime">{uptime}</h2>
+              <p>主机自上次启动起的运行时间</p>
             </Card>
           </div>
           <div className="status-bottom">
@@ -1294,21 +1348,26 @@ function Status() {
               <Title size="small" color="app-blue" variant="tab">
                 服务健康
               </Title>
-              {data.services.map((s) => (
+              {(data.services || []).map((s) => (
                 <div className="status-item" key={s.name}>
                   <span>
                     <ActivityIcon size={23} />
                     {s.name}
                   </span>
-                  <Tag color={s.ok ? "app-green" : "app-red"}>
-                    {s.ok ? "在线" : "异常"} · {s.latencyMs} ms
+                  <Tag
+                    color={
+                      error ? "app-yellow" : s.ok ? "app-green" : "app-red"
+                    }
+                  >
+                    {error ? "待更新" : s.ok ? "在线" : "异常"} · {s.latencyMs}{" "}
+                    ms
                   </Tag>
                 </div>
               ))}
               <p className="muted">
-                健康接口延迟，不代表模型生成速度。
+                检查已配置服务的内部健康接口；延迟不代表模型生成速度或手机到服务器的延迟。
                 <br />
-                最近更新：{date(data.time)}
+                不验证模型额度、遥控设备在线状态或 Obsidian 同步进度。
               </p>
             </Card>
             {data.disk && (
@@ -1330,6 +1389,7 @@ function Status() {
           </div>
         </>
       )}
+      <Bandwidth api={api} />
     </>
   );
 }

@@ -56,7 +56,7 @@ docker compose up -d --build
 | `PORTAL_DB` | SQLite 路径，容器默认 `/data/portal.db` |
 | `HOST_PROC` | 主机 `/proc` 的只读挂载路径，默认 `/host/proc` |
 | `PORTAL_NETWORK_INTERFACES` | 可选，逗号分隔的主网卡名称；默认选择 IPv4/IPv6 默认路由网卡 |
-| `PORTAL_NETWORK_PROFILE` | 可选规格参考，目前支持 `aws-t3.micro`；未设置时需在状态页填写实际带宽上限 |
+| `PORTAL_NETWORK_PROFILE` | 可选规格参考，支持 `aws-t3.micro`、`aws-t3.small`；未设置时需在状态页填写实际带宽上限 |
 
 模型发现使用 `GET /v1/models`；文本生成使用 `POST /v1/responses`，发送 `store:false`；图片使用 `POST /v1/images/generations`。实际模型可用性、图片能力和计费由上游账号决定。前端展示完整生成结果，等待期间发送 JSON 空白心跳，避免代理空闲超时；最多同时执行两个生成任务。
 
@@ -68,7 +68,7 @@ docker compose up -d --build
 
 带宽上限必须来自实例规格或实际套餐，不使用虚拟网卡连接速率、观测峰值冒充上限。未配置时显示「未设置」，不计算占用比例。已登录的主人可在状态页保存上下行上限（Mbps）或恢复实例规格；设置只影响展示计算，持久保存于 SQLite，不修改网络限速。接口为 `GET/PUT/DELETE /portal-api/status/network`，写入沿用来源校验，匿名请求无权读取。
 
-`PORTAL_NETWORK_PROFILE=aws-t3.micro` 明确选择已核实的 AWS t3.micro 规格：上下行各有 64 Mbps 基准、最高 5 Gbps 突发，页面同时显示占上限与占基准的比例。突发依赖网络 I/O 积分与网络条件，不能视为持续可用速度；调整实例或套餐后同步更新配置。此配置不访问 AWS 凭据或 CloudWatch。[AWS 实例规格](https://docs.aws.amazon.com/ec2/latest/instancetypes/gp.html#gp_network)、[上下行及突发规则](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-network-bandwidth.html)
+`PORTAL_NETWORK_PROFILE=aws-t3.small` 适用于当前新实例：基准 128 Mbps、最高突发 5 Gbps。旧实例配置 `PORTAL_NETWORK_PROFILE=aws-t3.micro` 选择已核实的 AWS t3.micro 规格：上下行各有 64 Mbps 基准、最高 5 Gbps 突发，页面同时显示占上限与占基准的比例。突发依赖网络 I/O 积分与网络条件，不能视为持续可用速度；调整实例或套餐后同步更新配置。此配置不访问 AWS 凭据或 CloudWatch。[AWS 实例规格](https://docs.aws.amazon.com/ec2/latest/instancetypes/gp.html#gp_network)、[上下行及突发规则](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-network-bandwidth.html)
 
 `go test -race ./...` 覆盖主机计数器选择、速率换算、重置/换卡、并发读取、历史上限、鉴权与配置持久化。CI 的 `node tests/bandwidth.mjs` 使用独立临时 `/proc` 样本，验证真实采集接口、占用比例、上限编辑、异常恢复、后台停轮询及手机布局。
 
@@ -271,3 +271,5 @@ Markdown/公式/代码回答、停止生成和新对话。手机端使用可展�
 ## Claude 遥控台
 
 `/claude/` 可通过栖站登录，在 VPS 的独立工作区使用官方 Claude Code：官方账号登录、多项目和历史会话、原生权限审批、手机快捷键及全屏。不提供设备注册或外部客户端接入，不经过 Sub2API 或本机模型代理。配置、隔离和部署见 [Claude 遥控台](docs/CLAUDE.md)。启用后部署须同时使用 `compose.yml`、`compose.obsidian.yml` 和 `compose.claude.yml`，保留全部数据卷。
+
+服务状态页每 30 秒刷新主机与已配置服务，带宽每 2 秒刷新；隐藏页面暂停请求。健康检查并发执行、每项最多 4 秒且不跟随重定向，只访问内部健康接口，不消耗模型额度，也不表示模型账号、设备连接或 Obsidian 同步正常。迁移或扩容后应同步核对 `PORTAL_NETWORK_PROFILE`；界面的手动上限仅用于比例显示，不实施限速。

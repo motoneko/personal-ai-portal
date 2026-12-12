@@ -52,6 +52,7 @@ jobs:
           node tests/security.mjs
           node tests/security-guard.mjs
           node tests/bandwidth.mjs
+          node tests/status.mjs
           node tests/quota.mjs
           PORTAL_DB=/tmp/portal-test.db node tests/recovery.mjs
 

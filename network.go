@@ -248,8 +248,11 @@ func (a *app) networkStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	snapshot := a.network.read()
-	if env("PORTAL_NETWORK_PROFILE", "") == "aws-t3.micro" {
+	switch env("PORTAL_NETWORK_PROFILE", "") {
+	case "aws-t3.micro":
 		snapshot.Profile = &networkProfile{Name: "AWS t3.micro", BaselineMbps: 64, BurstMbps: 5000, URL: "https://docs.aws.amazon.com/ec2/latest/instancetypes/gp.html#gp_network"}
+	case "aws-t3.small":
+		snapshot.Profile = &networkProfile{Name: "AWS t3.small", BaselineMbps: 128, BurstMbps: 5000, URL: "https://docs.aws.amazon.com/ec2/latest/instancetypes/gp.html#gp_network"}
 	}
 	err := a.db.QueryRow("SELECT download_mbps,upload_mbps FROM network_limits WHERE id=1").Scan(&snapshot.Limits.DownloadMbps, &snapshot.Limits.UploadMbps)
 	if errors.Is(err, sql.ErrNoRows) {
