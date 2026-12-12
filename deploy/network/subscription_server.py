@@ -5,7 +5,9 @@ import ipaddress
 import os
 import json
 import pathlib
+import re
 import urllib.parse
+import uuid
 
 PUBLIC_IP = '2406:da18:780:c800:e81b:45e0:9ec5:940c'
 PUBLIC_PORT = 80
@@ -13,6 +15,48 @@ PUBLIC_IPV4 = '47.129.201.132'
 DEPLOYMENT = pathlib.Path('/etc/x-ui/vpn-deployment.json')
 SS_CONFIG = pathlib.Path('/etc/shadowsocks-libev/config.json')
 ACME_ROOT = pathlib.Path('/var/www/acme/.well-known/acme-challenge')
+
+
+def extra_proxies(deployment, public_ipv4):
+    """Only advertise explicitly provisioned protocols; legacy profiles are unchanged."""
+    extra = deployment.get('extra_protocols', {})
+    proxies = []
+    vmess = extra.get('vmess')
+    if vmess and vmess.get('enabled', True):
+        identity = str(uuid.UUID(vmess['uuid']))
+        path = vmess['path']
+        if not re.fullmatch(r'/[A-Za-z0-9/_-]+', path):
+            raise ValueError('Invalid VMess WebSocket path')
+        for label, server, host in [
+            ('Direct', public_ipv4, 'sg.996cjz.com'),
+            ('CDN', 'sg.996cjz.com', 'sg.996cjz.com'),
+            ('CF-SG-Backbone', 'tunnel.996cjz.com', 'tunnel.996cjz.com'),
+        ]:
+            proxies.append({
+                'name': f'🇸🇬 SG · {label}-VMess-WS-TLS-IPv4',
+                'type': 'vmess', 'server': server, 'port': 443,
+                'uuid': identity, 'alterId': 0, 'cipher': 'auto',
+                'udp': True, 'network': 'ws', 'tls': True,
+                'servername': host, 'ip-version': 'ipv4',
+                'ws-opts': {'path': path, 'headers': {'Host': host}},
+            })
+    for protocol, label in [('anytls', 'AnyTLS'), ('hysteria2', 'Hysteria2')]:
+        settings = extra.get(protocol)
+        if not settings or not settings.get('enabled', True):
+            continue
+        port = settings['port']
+        password = settings['password']
+        if type(port) is not int or not 1 <= port <= 65535:
+            raise ValueError('Invalid extra protocol port')
+        if not isinstance(password, str) or not password or any(ord(c) < 32 for c in password):
+            raise ValueError('Invalid extra protocol password')
+        proxies.append({
+            'name': f'🇸🇬 SG · Direct-{label}-IPv4',
+            'type': protocol, 'server': public_ipv4, 'port': port,
+            'password': password, 'udp': True, 'sni': 'sg.996cjz.com',
+            'skip-cert-verify': False, 'ip-version': 'ipv4',
+        })
+    return proxies
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -27,6 +71,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         name = urllib.parse.quote(proxy['name'], safe='')
         server = Handler.endpoint_host(proxy['server'])
         port = proxy['port']
+
+        if proxy['type'] == 'vmess':
+            ws = proxy.get('ws-opts', {})
+            payload = {
+                'v': '2', 'ps': proxy['name'], 'add': proxy['server'],
+                'port': str(port), 'id': proxy['uuid'], 'aid': '0',
+                'scy': proxy['cipher'], 'net': 'ws', 'type': 'none',
+                'host': ws.get('headers', {}).get('Host', ''),
+                'path': ws.get('path', '/'), 'tls': 'tls',
+                'sni': proxy['servername'],
+            }
+            return 'vmess://' + base64.b64encode(json.dumps(payload, ensure_ascii=False).encode()).decode()
+
+        if proxy['type'] in ('anytls', 'hysteria2'):
+            auth = urllib.parse.quote(proxy['password'], safe='')
+            query = urllib.parse.urlencode({'sni': proxy['sni'], 'insecure': '0'})
+            return f"{proxy['type']}://{auth}@{server}:{port}/?{query}#{name}"
 
         if proxy['type'] == 'ss':
             credentials = f"{proxy['cipher']}:{proxy['password']}".encode()
@@ -213,6 +274,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         direct_vless = dict(proxies[3], name='🇸🇬 SG · Direct-VLESS-WS-TLS-IPv4', server=public_ipv4)
         direct_ws_ss = dict(proxies[2], name='🇸🇬 SG · Direct-Shadowsocks-WS-TLS-IPv4', server=public_ipv4)
         proxies = [direct_vless, direct_ws_ss] + proxies[:4] + (proxies[4:] if include_ipv6 else [])
+        proxies += extra_proxies(deployment, public_ipv4)
         names = [proxy['name'] for proxy in proxies]
         if request_path == universal_path:
             lines = [self.proxy_uri(proxy) for proxy in proxies]

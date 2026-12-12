@@ -1,0 +1,9 @@
+[Unit]
+Description=Reload private proxy TLS credentials after certificate replacement
+
+[Path]
+PathChanged=/etc/haproxy/certs/sg.996cjz.com.pem
+Unit=qizhan-extra-proxies-cert.service
+
+[Install]
+WantedBy=multi-user.target

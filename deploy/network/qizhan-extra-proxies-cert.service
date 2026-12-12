@@ -1,0 +1,6 @@
+[Unit]
+Description=Refresh private proxy certificate credentials
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl try-restart qizhan-extra-proxies.service

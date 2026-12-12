@@ -1,0 +1,30 @@
+[Unit]
+Description=Private VMess, AnyTLS and Hysteria2 listeners
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+LoadCredential=config.json:/etc/qizhan-extra-proxies/config.json
+LoadCredential=tls.pem:/etc/haproxy/certs/sg.996cjz.com.pem
+ExecStartPre=/usr/local/lib/qizhan-extra-proxies/sing-box check -c %d/config.json
+ExecStart=/usr/local/lib/qizhan-extra-proxies/sing-box run -c %d/config.json
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+LimitNOFILE=65536
+MemoryHigh=128M
+MemoryMax=256M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target
