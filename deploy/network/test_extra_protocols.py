@@ -28,20 +28,35 @@ class ExtraProtocolsTest(unittest.TestCase):
     def save(self):
         subscription.DEPLOYMENT.write_text(json.dumps(self.deployment))
 
-    def test_existing_nodes_preserved_and_all_new_nodes_in_auto(self):
+    def test_existing_nodes_preserved_and_only_direct_nodes_in_auto(self):
         config = json.loads(self.profile('clash')[0])
-        self.assertEqual(config['proxies'][:6], self.before['proxies'])
-        self.assertEqual(len(config['proxies']), 11)
-        self.assertEqual(config['proxy-groups'][1]['proxies'], [p['name'] for p in config['proxies']])
-        for proxy in config['proxies'][9:]:
+        by_name = {p['name']: p for p in config['proxies']}
+        for proxy in self.before['proxies']:
+            self.assertEqual(by_name[proxy['name']], proxy)
+        self.assertEqual(len(config['proxies']), 14)
+        self.assertEqual(len(json.loads(self.profile('clash', '?ipv6=0')[0])['proxies']), 11)
+        direct = [p['name'] for p in config['proxies'] if p['server'] == subscription.PUBLIC_IPV4]
+        self.assertEqual(len(direct), 5)
+        groups = {g['name']: g for g in config['proxy-groups']}
+        for group in [groups[n] for n in ['AUTO', 'FALLBACK', 'IPv4 · 直连']]:
+            self.assertEqual(group['proxies'], direct)
+            self.assertFalse(any('CDN' in name or 'Backbone' in name for name in group['proxies']))
+        self.assertEqual(groups['PROXY']['proxies'], ['IPv4', 'IPv6', 'DIRECT'])
+        self.assertEqual(len(groups['IPv4 · CDN / Backbone']['proxies']), 6)
+        self.assertEqual(len(groups['IPv6']['proxies']), 3)
+        self.assertEqual([p['name'] for p in config['proxies'][:5]], direct)
+        for proxy in [p for p in config['proxies'] if p['type'] in ('anytls', 'hysteria2')]:
             self.assertEqual(proxy['server'], subscription.PUBLIC_IPV4)
             self.assertEqual(proxy['sni'], 'sg.996cjz.com')
             self.assertFalse(proxy['skip-cert-verify'])
 
     def test_universal_uri_roundtrip_preserves_auth_tls_and_websocket(self):
-        proxies = json.loads(self.profile('clash')[0])['proxies'][6:]
-        uris = base64.b64decode(self.profile('sub')[0]).decode().splitlines()[6:]
+        proxies = json.loads(self.profile('clash')[0])['proxies']
+        uris = base64.b64decode(self.profile('sub')[0]).decode().splitlines()
+        self.assertEqual(len(uris), 14)
         for p, uri in zip(proxies, uris):
+            if p['type'] not in ('vmess', 'anytls', 'hysteria2'):
+                continue
             if p['type'] == 'vmess':
                 d = json.loads(base64.b64decode(uri.removeprefix('vmess://')))
                 self.assertEqual((d['ps'], d['add'], int(d['port'])), (p['name'], p['server'], p['port']))

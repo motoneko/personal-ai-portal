@@ -144,7 +144,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         universal_path = '/sub/' + deployment['subscription_id']
         request = urllib.parse.urlsplit(self.path)
         request_path = request.path
-        include_ipv6 = urllib.parse.parse_qs(request.query).get('ipv6') == ['1']
+        include_ipv6 = urllib.parse.parse_qs(request.query).get('ipv6', ['1']) == ['1']
         if request_path not in (clash_path, universal_path):
             return None
 
@@ -152,9 +152,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         tunnel_vless = '🇸🇬 SG · CF-SG-Backbone-VLESS-IPv4'
         cdn_websocket_ss = '🇸🇬 SG · CDN-Shadowsocks-WS-TLS-IPv4'
         cdn_vless = '🇸🇬 SG · CDN-VLESS-WS-TLS-IPv4'
-        websocket_ss = '🇸🇬 SG · Shadowsocks-WebSocket'
-        direct_ss = '🇸🇬 SG · Existing-Shadowsocks'
-        vless = '🇸🇬 SG · Private-VLESS-WS-TLS'
+        websocket_ss = '🇸🇬 SG · Direct-Shadowsocks-WS-TLS-IPv6'
+        direct_ss = '🇸🇬 SG · Direct-Shadowsocks-IPv6'
+        vless = '🇸🇬 SG · Direct-VLESS-WS-TLS-IPv6'
         proxies = [
             {
                 'name': tunnel_websocket_ss,
@@ -275,7 +275,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
         direct_ws_ss = dict(proxies[2], name='🇸🇬 SG · Direct-Shadowsocks-WS-TLS-IPv4', server=public_ipv4)
         proxies = [direct_vless, direct_ws_ss] + proxies[:4] + (proxies[4:] if include_ipv6 else [])
         proxies += extra_proxies(deployment, public_ipv4)
-        names = [proxy['name'] for proxy in proxies]
+        # Keep both subscription formats ordered by address family and route.
+        direct_proxies = [p for p in proxies if p['server'] == public_ipv4]
+        relay_proxies = [p for p in proxies if p['server'] not in (public_ipv4, public_ipv6)]
+        ipv6_proxies = [p for p in proxies if p['server'] == public_ipv6]
+        proxies = direct_proxies + relay_proxies + ipv6_proxies
+        # Tiny health checks cannot detect poor sustained CDN throughput. Keep
+        # automatic routing on the origin IPv4; all other paths stay selectable.
+        direct_names = [p['name'] for p in direct_proxies]
+        relay_names = [p['name'] for p in relay_proxies]
+        ipv6_names = [p['name'] for p in ipv6_proxies]
         if request_path == universal_path:
             lines = [self.proxy_uri(proxy) for proxy in proxies]
             body = base64.b64encode(('\n'.join(lines) + '\n').encode())
@@ -288,20 +297,37 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 {
                     'name': 'PROXY',
                     'type': 'select',
-                    'proxies': ['AUTO'] + names + ['DIRECT'],
+                    'proxies': ['IPv4'] + (['IPv6'] if ipv6_names else []) + ['DIRECT'],
                 },
+                {
+                    'name': 'IPv4',
+                    'type': 'select',
+                    'proxies': ['AUTO', 'FALLBACK', 'IPv4 · 直连', 'IPv4 · CDN / Backbone'],
+                },
+                {'name': 'IPv4 · 直连', 'type': 'select', 'proxies': direct_names},
+                {'name': 'IPv4 · CDN / Backbone', 'type': 'select', 'proxies': relay_names},
                 {
                     'name': 'AUTO',
                     'type': 'url-test',
-                    'proxies': names,
+                    'proxies': direct_names,
                     'url': 'https://www.gstatic.com/generate_204',
                     'expected-status': 204,
-                    'interval': 300,
-                    'timeout': 15000,
+                    'interval': 60,
+                    'timeout': 8000,
                     'tolerance': 75,
                     'lazy': True,
-                }
-            ],
+                },
+                {
+                    'name': 'FALLBACK',
+                    'type': 'fallback',
+                    'proxies': direct_names,
+                    'url': 'https://www.gstatic.com/generate_204',
+                    'expected-status': 204,
+                    'interval': 60,
+                    'timeout': 8000,
+                    'lazy': True,
+                },
+            ] + ([{'name': 'IPv6', 'type': 'select', 'proxies': ipv6_names}] if ipv6_names else []),
             'rules': [
                 'IP-CIDR,127.0.0.0/8,DIRECT,no-resolve',
                 'IP-CIDR,10.0.0.0/8,DIRECT,no-resolve',

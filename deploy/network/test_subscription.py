@@ -53,7 +53,7 @@ class SubscriptionTest(unittest.TestCase):
                              original['cipher'] + ':' + original['password'])
             found.add(name)
         self.assertEqual(found, set(expected))
-        self.assertEqual(len(found), 3)
+        self.assertEqual(len(found), 4)
 
     def test_explicit_numeric_mux_zero_is_not_dropped(self):
         body, _ = self.profile('clash')
@@ -68,7 +68,7 @@ class SubscriptionTest(unittest.TestCase):
         uris = base64.b64decode(universal).decode().splitlines()
         self.assertEqual(len(uris), 9)
         self.assertEqual(sum(u.startswith('vless://') for u in uris), 4)
-        plain = next(u for u in uris if unquote(urlsplit(u).fragment) == '🇸🇬 SG · Existing-Shadowsocks')
+        plain = next(u for u in uris if unquote(urlsplit(u).fragment) == '🇸🇬 SG · Direct-Shadowsocks-IPv6')
         self.assertEqual(parse_qs(urlsplit(plain).query), {})
         self.assertEqual(urlsplit(plain).hostname, subscription.PUBLIC_IP)
 
@@ -76,25 +76,36 @@ class SubscriptionTest(unittest.TestCase):
         body, _ = self.profile('clash')
         profile = json.loads(body)
         names = {p['name'] for p in profile['proxies']}
-        self.assertEqual(len(names), 6)
+        self.assertEqual(len(names), 9)
         self.assertTrue(all(n.startswith('🇸🇬 SG · ') for n in names))
+        groups = {g['name']: g for g in profile['proxy-groups']}
         for group in profile['proxy-groups']:
-            self.assertTrue(set(group['proxies']) <= names | {'DIRECT', 'AUTO'})
+            self.assertTrue(group['proxies'])
+            self.assertTrue(set(group['proxies']) <= names | set(groups) | {'DIRECT'})
+        def leaves(name, ancestors=()):
+            self.assertNotIn(name, ancestors, 'group reference cycle')
+            if name not in groups:
+                return {name}
+            return set().union(*(leaves(n, ancestors + (name,)) for n in groups[name]['proxies']))
+        self.assertEqual(leaves('PROXY'), names | {'DIRECT'})
         universal, _ = self.profile('sub')
         self.assertEqual({unquote(urlsplit(u).fragment) for u in base64.b64decode(universal).decode().splitlines()}, names)
 
-    def test_ipv4_default_and_explicit_ipv6_opt_in(self):
+    def test_dual_stack_default_and_explicit_ipv6_opt_out(self):
         default = json.loads(self.profile('clash')[0])
-        full = json.loads(self.profile('clash', '?ipv6=1')[0])
-        self.assertFalse(default['ipv6'])
-        self.assertTrue(full['ipv6'])
-        self.assertEqual(len(default['proxies']), 6)
-        self.assertEqual(len(full['proxies']), 9)
-        self.assertTrue(all(':' not in p['server'] for p in default['proxies']))
-        self.assertEqual(sum(':' in p['server'] for p in full['proxies']), 3)
-        self.assertEqual(len(base64.b64decode(self.profile('sub')[0]).decode().splitlines()), 6)
+        v4 = json.loads(self.profile('clash', '?ipv6=0')[0])
+        self.assertEqual(json.loads(self.profile('clash', '?ipv6=1')[0]), default)
+        self.assertTrue(default['ipv6'])
+        self.assertFalse(v4['ipv6'])
+        self.assertEqual(len(default['proxies']), 9)
+        self.assertEqual(len(v4['proxies']), 6)
+        self.assertTrue(all(':' not in p['server'] for p in v4['proxies']))
+        self.assertEqual(sum(':' in p['server'] for p in default['proxies']), 3)
+        self.assertEqual(len(base64.b64decode(self.profile('sub')[0]).decode().splitlines()), 9)
         for query in ['?ipv6=0', '?ipv6=true', '?ipv6=1&ipv6=0']:
-            self.assertEqual(json.loads(self.profile('clash', query)[0]), default)
+            self.assertEqual(json.loads(self.profile('clash', query)[0]), v4)
+        self.assertNotIn('IPv6', {g['name'] for g in v4['proxy-groups']})
+        self.assertEqual(v4['proxy-groups'][0]['proxies'], ['IPv4', 'DIRECT'])
 
     def test_direct_tls_identity_and_auto_group(self):
         config = json.loads(self.profile('clash')[0])
@@ -105,13 +116,37 @@ class SubscriptionTest(unittest.TestCase):
         self.assertEqual(direct[1]['plugin-opts']['host'], 'sg.996cjz.com')
         self.assertTrue(direct[1]['plugin-opts']['tls'])
         self.assertFalse(direct[1]['plugin-opts']['mux'])
-        manual, auto = config['proxy-groups']
-        self.assertEqual(manual['proxies'][0], 'AUTO')
+        groups = {g['name']: g for g in config['proxy-groups']}
+        manual, auto, fallback = (groups[n] for n in ['PROXY', 'AUTO', 'FALLBACK'])
+        self.assertEqual(groups['IPv4']['proxies'][0], 'AUTO')
         self.assertEqual(auto['type'], 'url-test')
-        self.assertEqual(auto['proxies'], [p['name'] for p in config['proxies']])
+        self.assertEqual(auto['proxies'], [p['name'] for p in direct])
+        self.assertEqual(manual['proxies'], ['IPv4', 'IPv6', 'DIRECT'])
         self.assertNotIn('DIRECT', auto['proxies'])
-        self.assertEqual(auto['timeout'], 15000)
+        self.assertEqual(auto['timeout'], 8000)
         self.assertEqual(auto['expected-status'], 204)
+        self.assertEqual(fallback['type'], 'fallback')
+        self.assertEqual(fallback['proxies'], auto['proxies'])
+        for group in [auto, fallback]:
+            self.assertEqual(group['interval'], 60)
+            self.assertEqual(group['timeout'], 8000)
+            self.assertEqual(group['expected-status'], 204)
+
+    def test_address_family_and_route_groups_are_isolated(self):
+        default = json.loads(self.profile('clash')[0])
+        v4 = json.loads(self.profile('clash', '?ipv6=0')[0])
+        groups = {g['name']: g for g in default['proxy-groups']}
+        v4groups = {g['name']: g for g in v4['proxy-groups']}
+        for name in ['IPv4', 'AUTO', 'FALLBACK', 'IPv4 · 直连', 'IPv4 · CDN / Backbone']:
+            self.assertEqual(groups[name], v4groups[name])
+        ipv6_names = {p['name'] for p in default['proxies'] if ':' in p['server']}
+        self.assertEqual(len(ipv6_names), 3)
+        self.assertEqual(set(groups['IPv6']['proxies']), ipv6_names)
+        self.assertTrue(all(n.endswith('-IPv6') for n in ipv6_names))
+        self.assertEqual([p['name'] for p in default['proxies'][-3:]], groups['IPv6']['proxies'])
+        self.assertEqual(len(groups['IPv4 · CDN / Backbone']['proxies']), 4)
+        for name in ['AUTO', 'FALLBACK', 'IPv4 · 直连', 'IPv4 · CDN / Backbone']:
+            self.assertTrue(ipv6_names.isdisjoint(groups[name]['proxies']))
 
     def test_migrated_addresses_preserve_credentials_and_domain_tls(self):
         before = json.loads(self.profile('clash', '?ipv6=1')[0])
