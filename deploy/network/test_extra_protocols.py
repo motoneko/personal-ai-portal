@@ -28,11 +28,17 @@ class ExtraProtocolsTest(unittest.TestCase):
     def save(self):
         subscription.DEPLOYMENT.write_text(json.dumps(self.deployment))
 
-    def test_existing_nodes_preserved_and_all_new_nodes_in_auto(self):
+    def test_existing_nodes_preserved_and_only_direct_nodes_in_auto(self):
         config = json.loads(self.profile('clash')[0])
         self.assertEqual(config['proxies'][:6], self.before['proxies'])
         self.assertEqual(len(config['proxies']), 11)
-        self.assertEqual(config['proxy-groups'][1]['proxies'], [p['name'] for p in config['proxies']])
+        direct = [p['name'] for p in config['proxies'] if p['server'] == subscription.PUBLIC_IPV4]
+        self.assertEqual(len(direct), 5)
+        for group in config['proxy-groups'][1:]:
+            self.assertEqual(group['proxies'], direct)
+            self.assertFalse(any('CDN' in name or 'Backbone' in name for name in group['proxies']))
+        self.assertEqual(config['proxy-groups'][0]['proxies'],
+                         ['AUTO', 'FALLBACK'] + [p['name'] for p in config['proxies']] + ['DIRECT'])
         for proxy in config['proxies'][9:]:
             self.assertEqual(proxy['server'], subscription.PUBLIC_IPV4)
             self.assertEqual(proxy['sni'], 'sg.996cjz.com')

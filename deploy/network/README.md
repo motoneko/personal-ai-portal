@@ -34,10 +34,17 @@ paths/protocols, not six independent servers. Direct connections keep the valid
 verification remains enabled. Append `?ipv6=1` to either subscription URL to also
 include the three original IPv6 entrances. Tokens and node credentials do not change.
 
-Clash's `PROXY` selection offers `AUTO` first. AUTO tests for HTTP 204 every 300
-seconds with a 15-second deadline and 75 ms switch tolerance. It selects by latency,
-not download throughput, and never falls back to DIRECT. Existing clients may retain
-their previous manual selection after updating; select AUTO or Direct-VLESS explicitly.
+Clash's `PROXY` selection offers `AUTO` first. AUTO includes only origin IPv4 nodes
+(two legacy routes, or five when all extra protocols are enabled). CDN, Tunnel and
+opt-in IPv6 nodes remain available for manual selection. AUTO tests for HTTP 204 every
+60 seconds with an 8-second deadline and 75 ms switch tolerance. It selects by latency,
+not download throughput. `FALLBACK` uses the same direct nodes in subscription order,
+choosing the first healthy entry rather than the lowest latency. Neither group falls
+back to DIRECT or CDN. Health checks do not guarantee bandwidth, and switching cannot
+move an existing TCP connection to another node; reconnect affected applications.
+Refresh the subscription to apply these groups. In global mode select `GLOBAL → AUTO`
+(or FALLBACK); changing PROXY alone does not change GLOBAL's selection. In rule mode,
+select `PROXY → AUTO`. Existing clients may retain their previous manual selection.
 The universal SS/VLESS URI list cannot encode Clash proxy groups.
 
 `configure_tunnel.py` repairs the conflict between cloudflared's plain HTTP and

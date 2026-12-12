@@ -79,7 +79,7 @@ class SubscriptionTest(unittest.TestCase):
         self.assertEqual(len(names), 6)
         self.assertTrue(all(n.startswith('🇸🇬 SG · ') for n in names))
         for group in profile['proxy-groups']:
-            self.assertTrue(set(group['proxies']) <= names | {'DIRECT', 'AUTO'})
+            self.assertTrue(set(group['proxies']) <= names | {'DIRECT', 'AUTO', 'FALLBACK'})
         universal, _ = self.profile('sub')
         self.assertEqual({unquote(urlsplit(u).fragment) for u in base64.b64decode(universal).decode().splitlines()}, names)
 
@@ -105,13 +105,28 @@ class SubscriptionTest(unittest.TestCase):
         self.assertEqual(direct[1]['plugin-opts']['host'], 'sg.996cjz.com')
         self.assertTrue(direct[1]['plugin-opts']['tls'])
         self.assertFalse(direct[1]['plugin-opts']['mux'])
-        manual, auto = config['proxy-groups']
+        manual, auto, fallback = config['proxy-groups']
         self.assertEqual(manual['proxies'][0], 'AUTO')
         self.assertEqual(auto['type'], 'url-test')
-        self.assertEqual(auto['proxies'], [p['name'] for p in config['proxies']])
+        self.assertEqual(auto['proxies'], [p['name'] for p in direct])
+        self.assertEqual(manual['proxies'], ['AUTO', 'FALLBACK'] + [p['name'] for p in config['proxies']] + ['DIRECT'])
         self.assertNotIn('DIRECT', auto['proxies'])
-        self.assertEqual(auto['timeout'], 15000)
+        self.assertEqual(auto['timeout'], 8000)
         self.assertEqual(auto['expected-status'], 204)
+        self.assertEqual(fallback['type'], 'fallback')
+        self.assertEqual(fallback['proxies'], auto['proxies'])
+        for group in [auto, fallback]:
+            self.assertEqual(group['interval'], 60)
+            self.assertEqual(group['timeout'], 8000)
+            self.assertEqual(group['expected-status'], 204)
+
+    def test_ipv6_opt_in_preserves_manual_nodes_without_changing_auto(self):
+        default = json.loads(self.profile('clash')[0])
+        full = json.loads(self.profile('clash', '?ipv6=1')[0])
+        self.assertEqual(full['proxy-groups'][1:], default['proxy-groups'][1:])
+        ipv6_names = {p['name'] for p in full['proxies'] if ':' in p['server']}
+        self.assertEqual(len(ipv6_names), 3)
+        self.assertTrue(ipv6_names <= set(full['proxy-groups'][0]['proxies']))
 
     def test_migrated_addresses_preserve_credentials_and_domain_tls(self):
         before = json.loads(self.profile('clash', '?ipv6=1')[0])

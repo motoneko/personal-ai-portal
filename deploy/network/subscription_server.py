@@ -276,6 +276,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         proxies = [direct_vless, direct_ws_ss] + proxies[:4] + (proxies[4:] if include_ipv6 else [])
         proxies += extra_proxies(deployment, public_ipv4)
         names = [proxy['name'] for proxy in proxies]
+        # Tiny health checks cannot detect poor sustained CDN throughput. Keep
+        # automatic routing on the origin IPv4; all other paths stay selectable.
+        direct_names = [proxy['name'] for proxy in proxies if proxy['server'] == public_ipv4]
         if request_path == universal_path:
             lines = [self.proxy_uri(proxy) for proxy in proxies]
             body = base64.b64encode(('\n'.join(lines) + '\n').encode())
@@ -288,19 +291,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 {
                     'name': 'PROXY',
                     'type': 'select',
-                    'proxies': ['AUTO'] + names + ['DIRECT'],
+                    'proxies': ['AUTO', 'FALLBACK'] + names + ['DIRECT'],
                 },
                 {
                     'name': 'AUTO',
                     'type': 'url-test',
-                    'proxies': names,
+                    'proxies': direct_names,
                     'url': 'https://www.gstatic.com/generate_204',
                     'expected-status': 204,
-                    'interval': 300,
-                    'timeout': 15000,
+                    'interval': 60,
+                    'timeout': 8000,
                     'tolerance': 75,
                     'lazy': True,
-                }
+                },
+                {
+                    'name': 'FALLBACK',
+                    'type': 'fallback',
+                    'proxies': direct_names,
+                    'url': 'https://www.gstatic.com/generate_204',
+                    'expected-status': 204,
+                    'interval': 60,
+                    'timeout': 8000,
+                    'lazy': True,
+                },
             ],
             'rules': [
                 'IP-CIDR,127.0.0.0/8,DIRECT,no-resolve',
