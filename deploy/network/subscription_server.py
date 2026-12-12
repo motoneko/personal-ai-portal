@@ -295,18 +295,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
             'proxies': proxies,
             'proxy-groups': [
                 {
-                    'name': 'PROXY',
-                    'type': 'select',
-                    'proxies': ['IPv4'] + (['IPv6'] if ipv6_names else []) + ['DIRECT'],
-                },
-                {
-                    'name': 'IPv4',
-                    'type': 'select',
-                    'proxies': ['AUTO', 'FALLBACK', 'IPv4 · 直连', 'IPv4 · CDN / Backbone'],
-                },
-                {'name': 'IPv4 · 直连', 'type': 'select', 'proxies': direct_names},
-                {'name': 'IPv4 · CDN / Backbone', 'type': 'select', 'proxies': relay_names},
-                {
                     'name': 'AUTO',
                     'type': 'url-test',
                     'proxies': direct_names,
@@ -317,6 +305,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     'tolerance': 75,
                     'lazy': True,
                 },
+                {
+                    'name': 'PROXY',
+                    'type': 'select',
+                    'proxies': ['AUTO', 'IPv4'] + (['IPv6'] if ipv6_names else []) + ['DIRECT'],
+                },
+                {
+                    'name': 'IPv4',
+                    'type': 'select',
+                    'proxies': ['AUTO', 'FALLBACK', 'IPv4 · 直连', 'IPv4 · CDN / Backbone'],
+                },
+                {'name': 'IPv4 · 直连', 'type': 'select', 'proxies': direct_names},
+                {'name': 'IPv4 · CDN / Backbone', 'type': 'select', 'proxies': relay_names},
                 {
                     'name': 'FALLBACK',
                     'type': 'fallback',
