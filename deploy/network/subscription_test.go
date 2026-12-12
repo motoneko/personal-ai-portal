@@ -12,16 +12,16 @@ import (
 // Exercise the Python exporter with Go's YAML parser, not just a JSON parser:
 // JSON surrogate-pair escapes for flags are rejected by YAML consumers.
 func TestClashSubscriptionYAMLCompatibility(t *testing.T) {
-	for _, variant := range []string{"legacy", "extended"} {
+	for _, variant := range []string{"legacy", "extended", "legacy-v4", "extended-v4"} {
 		t.Run(variant, func(t *testing.T) {
 			output, err := exec.Command("python3", "-c", `
 import sys
 from test_subscription import SubscriptionTest
 from test_extra_protocols import ExtraProtocolsTest
-fixture = ExtraProtocolsTest() if sys.argv[1] == "extended" else SubscriptionTest()
+fixture = ExtraProtocolsTest() if sys.argv[1].startswith("extended") else SubscriptionTest()
 try:
     fixture.setUp()
-    sys.stdout.buffer.write(fixture.profile('clash')[0])
+    sys.stdout.buffer.write(fixture.profile('clash', '?ipv6=0' if sys.argv[1].endswith('-v4') else '')[0])
 finally:
     fixture.doCleanups()
 `, variant).Output()

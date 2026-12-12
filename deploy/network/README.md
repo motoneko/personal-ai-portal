@@ -24,28 +24,46 @@ SS-WebSocket profiles declare UDP unsupported. Universal SIP002 clients may not
 preserve that flag; this change does not invent a client-specific UDP URI option.
 Use a supported transport/client setting for UDP rather than assuming WS carries it.
 
-## IPv4-first routes and tunnel ingress
+## One subscription with separate IPv4 and IPv6 groups
 
-The default `/clash/<token>` and `/sub/<token>` profiles now contain six IPv4
-entrances to the same Singapore VPS: direct VLESS/SS-WebSocket, Cloudflare CDN
-VLESS/SS-WebSocket, and Cloudflare Tunnel VLESS/SS-WebSocket. These are alternative
-paths/protocols, not six independent servers. Direct connections keep the valid
+The default `/clash/<token>` and `/sub/<token>` profiles contain both address
+families: six legacy IPv4 entrances and three IPv6 entrances. With the extra
+protocols enabled, this becomes eleven IPv4 and three IPv6 nodes. These are
+alternative paths/protocols to one Singapore VPS, not independent servers.
+Direct connections keep the valid
 `sg.996cjz.com` TLS SNI and WebSocket Host while dialing the origin IPv4; TLS
-verification remains enabled. Append `?ipv6=1` to either subscription URL to also
-include the three original IPv6 entrances. Tokens and node credentials do not change.
+verification remains enabled. No query parameter is needed. `?ipv6=1` remains
+compatible; `?ipv6=0` optionally exports IPv4 only. Tokens and node credentials
+do not change. IPv6 nodes have explicit `-IPv6` labels and follow all IPv4 nodes
+in both formats. Refresh the existing subscription to see the new layout.
 
-Clash's `PROXY` selection offers `AUTO` first. AUTO includes only origin IPv4 nodes
-(two legacy routes, or five when all extra protocols are enabled). CDN, Tunnel and
-opt-in IPv6 nodes remain available for manual selection. AUTO tests for HTTP 204 every
+Clash's group layout is:
+
+| Group | Contents |
+| --- | --- |
+| PROXY | IPv4 (default), IPv6, DIRECT |
+| IPv4 | AUTO (default), FALLBACK, IPv4 · 直连, IPv4 · CDN / Backbone |
+| AUTO | Latency selection among direct IPv4 nodes only |
+| FALLBACK | Ordered failover among direct IPv4 nodes only |
+| IPv4 · 直连 | Manual direct IPv4 selection (up to five protocols) |
+| IPv4 · CDN / Backbone | Manual CDN and Tunnel IPv4 selection |
+| IPv6 | Manual selection of the three direct IPv6 nodes |
+
+AUTO and FALLBACK retain their names so an existing `GLOBAL → AUTO` selection
+continues to work. IPv6 is never mixed into the IPv4 groups. AUTO tests for HTTP 204 every
 60 seconds with an 8-second deadline and 75 ms switch tolerance. It selects by latency,
 not download throughput. `FALLBACK` uses the same direct nodes in subscription order,
 choosing the first healthy entry rather than the lowest latency. Neither group falls
 back to DIRECT or CDN. Health checks do not guarantee bandwidth, and switching cannot
 move an existing TCP connection to another node; reconnect affected applications.
-Refresh the subscription to apply these groups. In global mode select `GLOBAL → AUTO`
-(or FALLBACK); changing PROXY alone does not change GLOBAL's selection. In rule mode,
-select `PROXY → AUTO`. Existing clients may retain their previous manual selection.
-The universal SS/VLESS URI list cannot encode Clash proxy groups.
+In global mode select `GLOBAL → PROXY` to navigate the family groups, or keep
+`GLOBAL → AUTO` for automatic IPv4 selection; changing PROXY alone does not change
+GLOBAL's selection. In rule mode use `PROXY → IPv4 → AUTO`. To use IPv6, select
+`PROXY → IPv6` (and `GLOBAL → PROXY` in global mode). This requires working IPv6
+connectivity on the client network. Existing clients may retain manual selections;
+previous IPv6 entries were renamed to identify their address family explicitly.
+The universal URI list cannot encode Clash groups; clients such as Shadowrocket
+receive the same clearly labeled, ordered nodes but control their own grouping UI.
 
 `configure_tunnel.py` repairs the conflict between cloudflared's plain HTTP and
 the internal mux's required PROXY v2 preamble. It moves only the existing PROXY
@@ -108,7 +126,8 @@ metadata; never commit the real credentials or subscription identifier.
 
 Generate independent secrets and a new UUID on the server. `enabled: false`
 omits a provisioned protocol from exports. Both the universal `/sub/` format
-and Clash YAML `/clash/` format include the new nodes and AUTO membership.
+and Clash YAML `/clash/` format include the new nodes. Only direct IPv4 nodes
+join AUTO/FALLBACK; CDN and Tunnel variants remain in their manual group.
 VMess uses AEAD (`alterId: 0`) and WebSocket/TLS, with direct, CDN and existing
 Tunnel routes. AnyTLS and Hysteria2 connect to `VPN_PUBLIC_IPV4` with the
 existing domain as SNI and certificate verification enabled; ordinary
