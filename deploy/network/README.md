@@ -37,11 +37,12 @@ compatible; `?ipv6=0` optionally exports IPv4 only. Tokens and node credentials
 do not change. IPv6 nodes have explicit `-IPv6` labels and follow all IPv4 nodes
 in both formats. Refresh the existing subscription to see the new layout.
 
+AUTO is the first group in the exported display order and the first choice in PROXY.
 Clash's group layout is:
 
 | Group | Contents |
 | --- | --- |
-| PROXY | IPv4 (default), IPv6, DIRECT |
+| PROXY | AUTO (default, pinned first), IPv4, IPv6, DIRECT |
 | IPv4 | AUTO (default), FALLBACK, IPv4 · 直连, IPv4 · CDN / Backbone |
 | AUTO | Latency selection among direct IPv4 nodes only |
 | FALLBACK | Ordered failover among direct IPv4 nodes only |
@@ -58,7 +59,7 @@ back to DIRECT or CDN. Health checks do not guarantee bandwidth, and switching c
 move an existing TCP connection to another node; reconnect affected applications.
 In global mode select `GLOBAL → PROXY` to navigate the family groups, or keep
 `GLOBAL → AUTO` for automatic IPv4 selection; changing PROXY alone does not change
-GLOBAL's selection. In rule mode use `PROXY → IPv4 → AUTO`. To use IPv6, select
+GLOBAL's selection. In rule mode use `PROXY → AUTO`. To use IPv6, select
 `PROXY → IPv6` (and `GLOBAL → PROXY` in global mode). This requires working IPv6
 connectivity on the client network. Existing clients may retain manual selections;
 previous IPv6 entries were renamed to identify their address family explicitly.

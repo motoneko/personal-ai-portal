@@ -41,7 +41,7 @@ class ExtraProtocolsTest(unittest.TestCase):
         for group in [groups[n] for n in ['AUTO', 'FALLBACK', 'IPv4 · 直连']]:
             self.assertEqual(group['proxies'], direct)
             self.assertFalse(any('CDN' in name or 'Backbone' in name for name in group['proxies']))
-        self.assertEqual(groups['PROXY']['proxies'], ['IPv4', 'IPv6', 'DIRECT'])
+        self.assertEqual(groups['PROXY']['proxies'], ['AUTO', 'IPv4', 'IPv6', 'DIRECT'])
         self.assertEqual(len(groups['IPv4 · CDN / Backbone']['proxies']), 6)
         self.assertEqual(len(groups['IPv6']['proxies']), 3)
         self.assertEqual([p['name'] for p in config['proxies'][:5]], direct)

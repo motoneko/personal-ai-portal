@@ -105,7 +105,9 @@ class SubscriptionTest(unittest.TestCase):
         for query in ['?ipv6=0', '?ipv6=true', '?ipv6=1&ipv6=0']:
             self.assertEqual(json.loads(self.profile('clash', query)[0]), v4)
         self.assertNotIn('IPv6', {g['name'] for g in v4['proxy-groups']})
-        self.assertEqual(v4['proxy-groups'][0]['proxies'], ['IPv4', 'DIRECT'])
+        self.assertEqual({g['name']: g for g in v4['proxy-groups']}['PROXY']['proxies'], ['AUTO', 'IPv4', 'DIRECT'])
+        self.assertEqual(default['proxy-groups'][0]['name'], 'AUTO')
+        self.assertEqual(v4['proxy-groups'][0]['name'], 'AUTO')
 
     def test_direct_tls_identity_and_auto_group(self):
         config = json.loads(self.profile('clash')[0])
@@ -121,7 +123,7 @@ class SubscriptionTest(unittest.TestCase):
         self.assertEqual(groups['IPv4']['proxies'][0], 'AUTO')
         self.assertEqual(auto['type'], 'url-test')
         self.assertEqual(auto['proxies'], [p['name'] for p in direct])
-        self.assertEqual(manual['proxies'], ['IPv4', 'IPv6', 'DIRECT'])
+        self.assertEqual(manual['proxies'], ['AUTO', 'IPv4', 'IPv6', 'DIRECT'])
         self.assertNotIn('DIRECT', auto['proxies'])
         self.assertEqual(auto['timeout'], 8000)
         self.assertEqual(auto['expected-status'], 204)
