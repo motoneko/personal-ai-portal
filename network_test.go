@@ -188,6 +188,10 @@ func TestNetworkLimitsAuthenticationValidationPersistenceAndProfile(t *testing.T
 	if read().LimitSource != "profile" {
 		t.Fatal("profile restore failed")
 	}
+	t.Setenv("PORTAL_NETWORK_PROFILE", "aws-t3.small")
+	if s := read(); s.Profile == nil || s.Profile.Name != "AWS t3.small" || s.Profile.BaselineMbps != 128 || s.Profile.BurstMbps != 5000 || s.LimitSource != "profile" {
+		t.Fatal("migrated instance profile incorrect", s)
+	}
 	t.Setenv("PORTAL_NETWORK_PROFILE", "")
 	if s := read(); s.LimitSource != "unset" || s.Limits.DownloadMbps != 0 || s.Profile != nil {
 		t.Fatal("unknown capacity fabricated", s)

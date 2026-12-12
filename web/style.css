@@ -2589,3 +2589,22 @@ textarea {
   .security-guard .security-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .security-guard .section-heading > div { min-width: 0; width: 100%; }
 }
+
+/* Status keeps the same island palette and spacing on desktop and mobile. */
+.status-refresh-note {
+  margin: 0 0 22px;
+  line-height: 1.7;
+}
+.stats-grid h2.status-uptime {
+  font-size: clamp(19px, 2vw, 25px);
+  line-height: 1.5;
+}
+.page-status .status-item {
+  font-size: 16px;
+  flex-wrap: wrap;
+  padding: 16px 0;
+}
+.page-status .status-item > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -768,20 +768,7 @@ func (a *app) records(w http.ResponseWriter, r *http.Request) {
 }
 func (a *app) status(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"time": time.Now().UTC().Format(time.RFC3339)}
-	checks := []map[string]any{}
-	for _, v := range []struct{ name, url string }{{"Sub2API", a.upstream + "/health"}, {"额度服务", a.quota + "/health"}} {
-		ctx, c := context.WithTimeout(r.Context(), 4*time.Second)
-		start := time.Now()
-		req, _ := http.NewRequestWithContext(ctx, "GET", v.url, nil)
-		resp, e := a.client.Do(req)
-		ok := e == nil && resp.StatusCode == 200
-		if resp != nil {
-			resp.Body.Close()
-		}
-		c()
-		checks = append(checks, map[string]any{"name": v.name, "ok": ok, "latencyMs": time.Since(start).Milliseconds()})
-	}
-	out["services"] = checks
+	out["services"] = a.statusServiceChecks(r.Context())
 	root := env("HOST_PROC", "/host/proc")
 	if b, e := os.ReadFile(filepath.Join(root, "loadavg")); e == nil {
 		f := strings.Fields(string(b))
@@ -793,12 +780,26 @@ func (a *app) status(w http.ResponseWriter, r *http.Request) {
 		mem := map[string]int64{}
 		for _, line := range strings.Split(string(b), "\n") {
 			f := strings.Fields(line)
-			if len(f) > 1 && (f[0] == "MemTotal:" || f[0] == "MemAvailable:") {
+			if len(f) > 1 && (f[0] == "MemTotal:" || f[0] == "MemAvailable:" || f[0] == "SwapTotal:" || f[0] == "SwapFree:") {
 				n, _ := strconv.ParseInt(f[1], 10, 64)
 				mem[strings.TrimSuffix(f[0], ":")] = n * 1024
 			}
 		}
 		out["memory"] = mem
+	}
+	if b, e := os.ReadFile(filepath.Join(root, "stat")); e == nil {
+		cores := 0
+		for _, line := range strings.Split(string(b), "\n") {
+			f := strings.Fields(line)
+			if len(f) > 0 && strings.HasPrefix(f[0], "cpu") {
+				if _, err := strconv.Atoi(strings.TrimPrefix(f[0], "cpu")); err == nil {
+					cores++
+				}
+			}
+		}
+		if cores > 0 {
+			out["cpuCount"] = cores
+		}
 	}
 	if b, e := os.ReadFile(filepath.Join(root, "uptime")); e == nil {
 		f := strings.Fields(string(b))
@@ -810,6 +811,7 @@ func (a *app) status(w http.ResponseWriter, r *http.Request) {
 	if e := syscall.Statfs(filepath.Dir(env("PORTAL_DB", "/data/portal.db")), &fs); e == nil {
 		out["disk"] = map[string]uint64{"total": fs.Blocks * uint64(fs.Bsize), "used": (fs.Blocks - fs.Bfree) * uint64(fs.Bsize), "available": fs.Bavail * uint64(fs.Bsize)}
 	}
+	out["time"] = time.Now().UTC().Format(time.RFC3339)
 	jsonOut(w, 200, out)
 }
 

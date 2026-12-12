@@ -100,7 +100,9 @@ function Direction({ name, value, limit, baseline, isBurst, color }) {
   return (
     <div className="bandwidth-direction" data-direction={name}>
       <Tag color={color}>
-        {name === "download" ? "↓ 实时下行" : "↑ 实时上行"}
+        {name === "download"
+          ? "↓ 实时下行 · 服务器接收"
+          : "↑ 实时上行 · 服务器发送"}
       </Tag>
       <div className="bandwidth-rate">
         <strong>{mbps == null ? "—" : number(mbps)}</strong>
@@ -256,7 +258,7 @@ export default function Bandwidth({ api }) {
             <Title size="small" color="app-teal" variant="tab">
               服务器带宽
             </Title>
-            <p className="muted">主网卡上下行 · 每 2 秒更新</p>
+            <p className="muted">主网卡实际流量 · 每 2 秒更新 · 非主动测速</p>
           </div>
           <div className="bandwidth-actions">
             <Tag color={current ? "app-green" : "app-yellow"}>{label}</Tag>
@@ -360,11 +362,16 @@ export default function Bandwidth({ api }) {
         <TrafficChart history={data?.history} />
         <div className="bandwidth-footnote">
           <p>
+            这里显示服务器实际收发流量，不是单个节点的测速结果；无法据此判断本地到
+            Cloudflare 或直连线路的可用带宽。
+          </p>
+          <p>
             网卡：{data?.interfaces?.join("、") || "等待采集"}
             {data?.current?.time
               ? ` · 最近采样：${new Date(data.current.time).toLocaleTimeString("zh-CN", { hour12: false })}`
               : ""}
-            。上下行分别计算占用比例，包含经过主网卡的公网与私网流量。
+            。上下行分别计算占用比例，包含主网卡上的 IPv4 /
+            IPv6、公网与私网流量，以及网站和代理等服务。
           </p>
           {data?.profile && (
             <p>
