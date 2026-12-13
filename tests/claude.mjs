@@ -180,6 +180,8 @@ for (const [name, engine, viewport] of [
           ended = true;
         }
         data = { ok: true };
+      } else if (p.endsWith("/context")) {
+        data = { available: false };
       } else if (p.endsWith("/resize")) {
         assert.ok(body.cols >= 20 && body.rows >= 5);
         data = { ok: true };
