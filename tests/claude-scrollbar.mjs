@@ -18,11 +18,23 @@ for (const [name, engine, viewport] of [
     const errors = [],
       inputs = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    let transcript = false;
     let connections = 0,
       socket,
       cursor = 1;
     await page.route("**/portal-api/claude/**", (route) => {
       const p = new URL(route.request().url()).pathname;
+      if (p.endsWith("/context"))
+        return route.fulfill({
+          json: route.request().url().includes("probe")
+            ? { available: transcript }
+            : {
+                messages: Array.from({ length: 100 }, (_, i) => ({
+                  role: i % 2 ? "assistant" : "user",
+                  text: "TRANSCRIPT-" + i + " unique saved message",
+                })),
+              },
+        });
       return route.fulfill({
         json: p.endsWith("/status")
           ? {
@@ -235,6 +247,33 @@ for (const [name, engine, viewport] of [
         () => window.scrollTerminal === document.querySelector(".xterm"),
       ),
       true,
+    );
+    transcript = true;
+    await page.reload();
+    const rail = page.getByLabel("滚动 Claude 会话上下文");
+    await rail.scrollIntoViewIfNeeded();
+    const rect = await rail.boundingBox();
+    const x = rect.x + rect.width / 2;
+    await page.mouse.move(x, rect.y + rect.height - 20);
+    await page.mouse.down();
+    await page.mouse.move(x, rect.y + 1, { steps: 10 });
+    await page.mouse.up();
+    const body = page.locator(".context-body");
+    await body
+      .getByText("TRANSCRIPT-0 unique saved message", { exact: true })
+      .waitFor();
+    assert.equal(await body.evaluate((el) => el.scrollTop), 0);
+    await page.mouse.click(x, rect.y + rect.height / 2);
+    await page.waitForFunction(
+      () => document.querySelector(".context-body")?.scrollTop > 100,
+    );
+    await page.getByText("回到实时终端 ↓").click();
+    await body.waitFor({ state: "detached" });
+    assert.equal(connections, 2);
+    assert.deepEqual(inputs, []);
+    assert.deepEqual(errors, []);
+    console.log(
+      "PASS " + name + " saved conversation scrub and return to live",
     );
     console.log(
       "PASS " +

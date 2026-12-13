@@ -104,3 +104,29 @@ class FilesTest(unittest.TestCase):
         finally: self.server.archives.release()
 
 if __name__ == '__main__': unittest.main()
+
+class ContextTest(unittest.TestCase):
+    def test_only_visible_turns_from_selected_session(self):
+        from server import Artifacts, conversation, Problem
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root) / ('-workspaces-' + PROJECT)
+            folder.mkdir()
+            file = folder / (PROJECT + '.jsonl')
+            user = dict(type='user', sessionId=PROJECT, message=dict(role='user', content='问'))
+            answer = dict(type='assistant', sessionId=PROJECT, message=dict(role='assistant', content=[
+                dict(type='thinking', text='private'), dict(type='tool_use', text='private'),
+                dict(type='text', text='答')]))
+            items = [user, dict(user, isMeta=True), dict(user, sessionId='other'),
+                     dict(user, isSidechain=True), answer]
+            file.write_text(''.join(json.dumps(item)+'\n' for item in items)+'{"pending"')
+            files = Artifacts(root)
+            try:
+                self.assertEqual(conversation(files, PROJECT, True), {'available': True})
+                self.assertEqual(conversation(files, PROJECT)['messages'],
+                                 [{'role':'user','text':'问'}, {'role':'assistant','text':'答'}])
+                file.unlink()
+                file.symlink_to('/etc/passwd')
+                with self.assertRaises(Problem):
+                    conversation(files, PROJECT)
+            finally:
+                files.close()

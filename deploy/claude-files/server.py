@@ -111,9 +111,68 @@ class Artifacts:
         except Exception:
             temp.close(); raise
 
+def conversation(files, session, probe=False):
+    # Only top-level project sessions, never subagents or linked files.
+    for project in os.listdir(files.root):
+        if not re.fullmatch(r'-workspaces-[a-f0-9-]{36}', project):
+            continue
+        try:
+            with files.opened(project, session + '.jsonl') as (fd, info):
+                if probe:
+                    return {"available": True}
+                if info.st_size > 256 << 20:
+                    raise Problem(413, '会话记录超过 256 MiB')
+                with os.fdopen(os.dup(fd), 'rb') as stream:
+                    return read_messages(stream, session)
+        except Problem as error:
+            if error.code != 404:
+                raise
+    return {'messages': []}
+
+
+def read_messages(stream, session):
+    messages = []
+    remaining = 3 << 20
+    truncated = False
+    while True:
+        line = stream.readline(2 << 20)
+        if not line:
+            break
+        if not line.endswith(b'\n') and len(line) == 2 << 20:
+            while line and not line.endswith(b'\n'):
+                line = stream.readline(2 << 20)
+            truncated = True
+            continue
+        try:
+            item = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(item, dict) or item.get('sessionId') != session or any(
+                item.get(k) for k in ('isSidechain', 'isMeta', 'isCompactSummary', 'toolUseResult')):
+            continue
+        role = item.get('type')
+        msg = item.get('message')
+        if role not in ('user', 'assistant') or not isinstance(msg, dict) or msg.get('role') != role:
+            continue
+        content = msg.get('content')
+        if isinstance(content, list):
+            content = '\n'.join(x['text'] for x in content if isinstance(x, dict)
+                                and x.get('type') == 'text' and isinstance(x.get('text'), str))
+        if not isinstance(content, str) or not content.strip() or content.startswith(('<local-command-', '<command-name>', '<system-reminder>', '<task-notification>')):
+            continue
+        entry = {'role': role, 'text': content}
+        remaining -= len(json.dumps(entry, ensure_ascii=False).encode()) + 2
+        if remaining < 0 or len(messages) >= 10000:
+            truncated = True
+            break
+        messages.append(entry)
+    return {'messages': messages, 'truncated': truncated}
+
+
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
-    def __init__(self, address, root, key):
+    def __init__(self, address, root, key, context_only=False):
+        self.context_only = context_only
         if len(key) < 32: raise ValueError('CLAUDE_GATEWAY_KEY required')
         self.artifacts = Artifacts(root)
         self.key = key.encode()
@@ -161,6 +220,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if self.command != 'HEAD': self.wfile.write(b'{}')
                 return
             self.authenticate()
+            if self.server.context_only:
+                match = re.fullmatch(r'/sessions/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})/context(\?probe=1)?', self.path)
+                if not match or self.command != 'GET':
+                    raise Problem(404, '接口不存在')
+                if not self.server.archives.acquire(False):
+                    raise Problem(429, '正在读取会话，请稍后重试')
+                try:
+                    result = conversation(self.server.artifacts, match[1], bool(match[2]))
+                    data = json.dumps(result, ensure_ascii=False).encode()
+                    self.headers_for(len(data))
+                    self.wfile.write(data)
+                finally:
+                    self.server.archives.release()
+                return
             url = urllib.parse.urlsplit(self.path); match = ROUTE.fullmatch(url.path)
             if not match: raise Problem(404, '接口不存在')
             query = urllib.parse.parse_qs(url.query, keep_blank_values=True)
@@ -195,4 +268,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if self.command != 'HEAD': self.wfile.write(body)
 
 if __name__ == '__main__':
-    Server(('0.0.0.0',8093),os.environ.get('CLAUDE_FILES_ROOT','/workspaces'),os.environ.get('CLAUDE_GATEWAY_KEY','')).serve_forever()
+    context_only = os.environ.get('CLAUDE_CONTEXT_ONLY') == '1'
+    root = '/transcripts' if context_only else os.environ.get('CLAUDE_FILES_ROOT','/workspaces')
+    Server(('0.0.0.0',8093), root, os.environ.get('CLAUDE_GATEWAY_KEY',''), context_only).serve_forever()

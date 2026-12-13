@@ -582,3 +582,97 @@ html[data-session-pending] .claude-terminal-mount {
   border-radius: 9px;
   background-clip: padding-box;
 }
+
+.claude-terminal {
+  position: relative;
+}
+.claude-terminal:has(.context-rail)
+  .xterm
+  .xterm-scrollable-element
+  > .scrollbar.vertical {
+  visibility: hidden;
+  pointer-events: none;
+}
+.claude-terminal .context-rail {
+  position: absolute;
+  z-index: 15;
+  right: 10px;
+  top: 10px;
+  writing-mode: vertical-lr;
+  direction: ltr;
+  width: 18px;
+  height: calc(100% - 20px);
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--claude-scroll-track);
+  appearance: none;
+  touch-action: none;
+  cursor: ns-resize;
+}
+.context-rail::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--context-accent);
+}
+.context-rail::-moz-range-thumb {
+  width: 12px;
+  height: 42px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--context-accent);
+}
+.context-reader {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  background: inherit;
+  color: var(--context-ink);
+  display: flex;
+  flex-direction: column;
+  padding: 10px 34px 10px 14px;
+}
+.context-reader header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--claude-scroll-track);
+}
+.context-reader button {
+  background: var(--claude-scroll-track);
+  border: 0;
+  color: inherit;
+  padding: 7px 12px;
+  border-radius: 24px;
+  cursor: pointer;
+  font: inherit;
+}
+.context-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  user-select: text;
+  touch-action: pan-y;
+}
+.context-body::-webkit-scrollbar {
+  display: none;
+}
+.context-body article {
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--claude-scroll-track);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.context-body article b {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 5px;
+  color: var(--context-accent);
+}

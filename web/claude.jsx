@@ -1,3 +1,4 @@
+import ContextScroll from "./claude-context.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, Card, Tag } from "animal-island-ui";
@@ -119,6 +120,8 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
       const a = appearanceRef.current;
       const palette = terminalTheme(a.theme);
       term.options.theme = palette;
+      container.current.style.setProperty("--context-ink", palette.foreground);
+      container.current.style.setProperty("--context-accent", palette.cursor);
       term.options.fontFamily = fonts[a.font];
       term.options.fontSize = a.fontSize;
       term.options.lineHeight = a.lineHeight;
@@ -349,7 +352,17 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
             ref={container}
             className="claude-terminal"
             aria-label="Claude 官方交互终端"
-          />
+          >
+            {terminal.kind === "session" && (
+              <ContextScroll
+                id={terminal.id}
+                api={api}
+                container={container}
+                terminal={xterm}
+                appearance={appearance}
+              />
+            )}
+          </div>
           <div className="claude-input-tools">
             <div className="claude-keybar" aria-label="终端快捷键">
               {[
