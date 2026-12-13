@@ -1,0 +1,93 @@
+.claude-files {
+  margin: 18px 0;
+  padding: 20px;
+  border: 1px solid var(--animal-border-color-light);
+  border-radius: 20px;
+  background: var(--animal-bg-color);
+}
+.claude-files-heading,
+.claude-files-actions,
+.claude-files-path {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.claude-files-heading {
+  justify-content: space-between;
+}
+.claude-files h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.claude-files-actions {
+  margin: 16px 0;
+}
+.claude-files-actions label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+.claude-files select {
+  max-width: 260px;
+  min-width: 120px;
+  padding: 8px;
+  color: inherit;
+  background: var(--animal-bg-color);
+  border: 1px solid var(--animal-border-color-light);
+  border-radius: 10px;
+  font: inherit;
+}
+.claude-files-path span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.claude-files-list {
+  max-height: 420px;
+  overflow: auto;
+  margin: 12px 0;
+}
+.claude-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px dashed var(--animal-border-color-light);
+}
+.claude-file-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.claude-file-info small {
+  display: block;
+  margin-top: 6px;
+  color: var(--animal-text-color-secondary);
+}
+.claude-file-folder {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.claude-files .muted {
+  font-size: 13px;
+  line-height: 1.7;
+}
+@media (max-width: 600px) {
+  .claude-files {
+    padding: 14px;
+  }
+  .claude-file {
+    gap: 8px;
+  }
+  .claude-files select {
+    max-width: 210px;
+  }
+}

@@ -42,3 +42,62 @@ export async function writeClipboard(text) {
   if (focus?.isConnected) focus.focus({ preventScroll: true });
   return copied;
 }
+
+// Map UTF-16 matches back to terminal cells (wide CJK and soft wraps included).
+export function findTerminalText(
+  term,
+  query,
+  previous = -1,
+  backwards = false,
+) {
+  if (!term || !query) return null;
+  const buffer = term.buffer.active,
+    matches = [];
+  let text = "",
+    cells = [];
+  function collect() {
+    let at = 0;
+    while (
+      (at = text.toLocaleLowerCase().indexOf(query.toLocaleLowerCase(), at)) !==
+      -1
+    ) {
+      const start = cells[at],
+        end = cells[at + query.length - 1];
+      if (start && end)
+        matches.push({
+          start: start.pos,
+          length: end.pos + end.width - start.pos,
+        });
+      at += Math.max(1, query.length);
+    }
+    text = "";
+    cells = [];
+  }
+  for (let y = 0; y < buffer.length; y++) {
+    const line = buffer.getLine(y);
+    if (!line) continue;
+    if (!line.isWrapped) collect();
+    for (let x = 0; x < line.length; x++) {
+      const cell = line.getCell(x);
+      if (!cell || !cell.getWidth()) continue;
+      const chars = cell.getChars() || " ";
+      text += chars;
+      for (let i = 0; i < chars.length; i++)
+        cells.push({ pos: y * term.cols + x, width: cell.getWidth() });
+    }
+  }
+  collect();
+  if (!matches.length) return null;
+  const index = backwards
+    ? (matches.findLastIndex((m) => m.start < previous) + matches.length) %
+      matches.length
+    : Math.max(
+        0,
+        matches.findIndex((m) => m.start > previous),
+      );
+  const found = matches[index],
+    row = Math.floor(found.start / term.cols);
+  term.select(found.start % term.cols, row, found.length);
+  term.scrollToLine(row);
+  return { ...found, index: index + 1, total: matches.length };
+}

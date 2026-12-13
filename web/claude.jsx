@@ -16,6 +16,7 @@ import {
   terminalTheme,
 } from "./claude-appearance.jsx";
 import { ConnectionQuality } from "./claude-quality.jsx";
+import ClaudeFiles from "./claude-files.jsx";
 import { TerminalCopy } from "./claude-copy.jsx";
 import { useTerminalFullscreen } from "./claude-fullscreen.js";
 
@@ -272,7 +273,15 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
               <ConnectionQuality value={quality} />
             </div>
             <div className="claude-console-actions">
-              <TerminalCopy terminal={xterm} shortcut={copyRef} />
+              <TerminalCopy
+                terminal={xterm}
+                shortcut={copyRef}
+                container={container}
+                connected={connected && !ended}
+                fullscreen={full}
+                toggleFullscreen={() => toggle(full ? mode : "web")}
+                interrupt={() => key("\x03")}
+              />
               {full && (
                 <Button
                   size="small"
@@ -411,6 +420,7 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
   );
 }
 export default function Claude({ api }) {
+  const [fileProject, setFileProject] = useState(null);
   const [status, setStatus] = useState(null),
     [projects, setProjects] = useState([]),
     [expanded, setExpanded] = useState(""),
@@ -538,6 +548,19 @@ export default function Claude({ api }) {
         </div>
         <div className="claude-actions">
           <Tag color="app-orange">VPS 执行</Tag>
+          <Button
+            size="small"
+            disabled={!projects.length}
+            onClick={() =>
+              setFileProject(
+                fileProject === null
+                  ? selected?.project || expanded || projects[0]?.id
+                  : null,
+              )
+            }
+          >
+            项目文件
+          </Button>
           <Button size="small" onClick={() => setShowProjects(!showProjects)}>
             {showProjects ? "收起项目" : "展开项目"}
           </Button>
@@ -566,6 +589,15 @@ export default function Claude({ api }) {
             重新连接
           </Button>
         </div>
+      )}
+      {fileProject !== null && (
+        <ClaudeFiles
+          key={fileProject}
+          api={api}
+          projects={projects}
+          initialProject={fileProject}
+          onClose={() => setFileProject(null)}
+        />
       )}
       <div className="claude-account">
         <span>
@@ -686,6 +718,9 @@ export default function Claude({ api }) {
                 </button>
                 {expanded === p.id && (
                   <div className="claude-session-list">
+                    <Button size="small" onClick={() => setFileProject(p.id)}>
+                      查看项目文件
+                    </Button>
                     {!archive && (
                       <form
                         onSubmit={(e) => {

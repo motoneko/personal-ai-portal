@@ -2,6 +2,7 @@ import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { checkRecoveryAndCopy } from "./claude-recovery.mjs";
+import { checkContextMenu } from "./claude-context-menu.mjs";
 import { checkPresentation } from "./claude-presentation.mjs";
 const base = process.env.PORTAL_TEST_URL || "http://127.0.0.1:8090";
 fs.mkdirSync("test-results", { recursive: true });
@@ -219,6 +220,7 @@ for (const [name, engine, viewport] of [
     await page.getByRole("heading", { name: "Study session" }).waitFor();
     await page.getByText("已连接 · 输入将发送到服务器上的 Claude").waitFor();
     await checkPresentation(page, name, () => socketConnections);
+    await checkContextMenu(page, {inputs, count: () => socketConnections});
     await page.getByLabel("终端输入", { exact: true }).fill("/model");
     await page.getByRole("button", { name: "填入终端", exact: true }).click();
     await page.waitForFunction(

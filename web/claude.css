@@ -587,3 +587,19 @@ html[data-session-pending] .claude-terminal-mount {
     gap: 8px;
   }
 }
+
+.claude-copy-menu.is-context-menu {
+  position: fixed;
+  right: auto;
+  width: min(290px, calc(100vw - 16px));
+  z-index: 30;
+}
+
+.claude-copy-section, .claude-copy-search {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--animal-border-color);
+}
+.claude-copy-search input { min-width: 0; width: 100%; font-size: 16px; }
