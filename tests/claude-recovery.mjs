@@ -69,8 +69,17 @@ export async function checkRecoveryAndCopy(page, name, fixture) {
       },
     });
   });
-  const copy = (name) =>
-    page.getByRole("button", { name, exact: true }).click();
+  const copy = async (name) => {
+    const target = page.getByRole("button", { name, exact: true });
+    if (
+      ["复制当前屏幕", "复制全部记录"].includes(name) &&
+      !(await target.isVisible())
+    )
+      await page
+        .getByRole("button", { name: "选择与复制", exact: true })
+        .click();
+    await target.click();
+  };
   await copy("复制");
   await copy("复制当前屏幕");
   await page.getByText("已复制", { exact: true }).waitFor();

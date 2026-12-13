@@ -106,3 +106,12 @@ without appending Enter. History operations cover only the terminal buffer
 retained by the current browser, not the complete server-side Claude session.
 Clipboard access still depends on browser permission; all menu operations work
 without replacing the terminal or its WebSocket.
+
+
+The terminal menu follows the portal's Animal Island theme in light and dark
+mode. Copy selection and paste stay at the top level. Other commands are grouped
+under selection/copy, history/records and terminal/display. Desktop submenus flip
+left at the viewport edge and preserve the active group while the pointer moves
+diagonally through a bounded safe cone toward it. Phones use inline, one-at-a-time
+accordion groups. Arrow Right opens/focuses a group; Arrow Left/Escape returns to
+its trigger. Escape outside a submenu dismisses the menu.

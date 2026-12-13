@@ -1,0 +1,210 @@
+/* Animal Island surfaces and tokens, with compact menu rows instead of pills. */
+.claude-copy-menu,
+.claude-menu-submenu {
+  position: fixed;
+  box-sizing: border-box;
+  z-index: 40;
+  width: 280px;
+  max-width: calc(100vw - 16px);
+  padding: 7px;
+  color: var(--animal-text-color);
+  background: var(--animal-bg-color);
+  border: 1px solid var(--animal-border-color);
+  border-radius: 18px;
+  box-shadow: var(--animal-shadow-lg);
+  font-family: var(--animal-font-family);
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: left;
+}
+.claude-copy-menu {
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+}
+.claude-menu-submenu {
+  width: 256px;
+  z-index: 41;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+}
+.claude-menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 5px 9px 9px;
+}
+.claude-menu-header > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.claude-menu-header > span svg {
+  color: var(--animal-primary-color-active);
+}
+.claude-menu-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--animal-text-color-secondary);
+  background: transparent;
+  cursor: pointer;
+}
+.claude-menu-primary {
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--animal-border-color-light);
+}
+.claude-copy-menu .claude-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 100ms ease,
+    color 100ms ease;
+}
+.claude-menu-item > span:first-of-type {
+  flex: 1;
+}
+.claude-menu-item svg {
+  flex-shrink: 0;
+  color: var(--animal-text-color-secondary);
+}
+.claude-copy-menu .claude-menu-item:hover,
+.claude-copy-menu .claude-menu-item[aria-expanded="true"],
+.claude-menu-close:hover {
+  background: var(--animal-primary-color-bg);
+}
+.claude-copy-menu button:focus-visible {
+  outline: 2px solid var(--animal-primary-color-active);
+  outline-offset: -2px;
+}
+.claude-copy-menu .claude-menu-item:disabled {
+  color: var(--animal-text-color-disabled);
+  cursor: not-allowed;
+  background: transparent;
+}
+.claude-menu-item kbd {
+  font: inherit;
+  font-size: 10px;
+  color: var(--animal-text-color-secondary);
+  white-space: nowrap;
+}
+.claude-menu-chevron {
+  display: flex;
+  margin-left: auto;
+}
+.claude-menu-chevron svg {
+  width: 14px;
+  height: 14px;
+}
+.claude-menu-caption {
+  padding: 6px 10px 8px;
+  font-size: 12px;
+  color: var(--animal-text-color-secondary);
+  font-weight: 700;
+}
+.claude-menu-divider {
+  margin: 5px 9px;
+  height: 1px;
+  background: var(--animal-border-color-light);
+}
+.claude-copy-menu .claude-menu-item.is-danger {
+  color: var(--animal-error-color);
+}
+.claude-menu-note {
+  display: block;
+  padding: 8px 10px 5px;
+  color: var(--animal-text-color-secondary);
+  font-size: 11px;
+}
+.claude-copy-menu [role="status"] {
+  display: block;
+  padding: 9px 10px 5px;
+  font-size: 12px;
+  color: var(--animal-text-color-secondary);
+}
+.claude-menu-form,
+.claude-copy-search {
+  padding: 10px 5px 4px;
+  border-top: 1px solid var(--animal-border-color-light);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.claude-menu-form label {
+  font-size: 12px;
+  color: var(--animal-text-color-secondary);
+}
+.claude-copy-menu textarea,
+.claude-copy-menu input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--animal-border-color);
+  border-radius: 10px;
+  background: var(--animal-bg-color-secondary);
+  color: var(--animal-text-color);
+  font: inherit;
+  font-size: 16px;
+  outline-offset: 2px;
+}
+.claude-copy-menu textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+.claude-copy-search .claude-menu-item {
+  width: calc(50% - 3px);
+  justify-content: center;
+  background: var(--animal-primary-color-bg);
+  font-size: 12px;
+}
+.claude-menu-submenu.is-inline {
+  position: static;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+  margin: 2px 4px 6px 17px;
+  padding: 4px;
+  border: 0;
+  border-left: 2px solid var(--animal-border-color-light);
+  border-radius: 0 10px 10px 0;
+  box-shadow: none;
+  background: var(--animal-bg-color-secondary);
+}
+.claude-menu-groups[data-compact="true"]
+  .claude-menu-trigger[aria-expanded="true"]
+  .claude-menu-chevron {
+  transform: rotate(90deg);
+}
+@media (pointer: coarse) {
+  .claude-copy-menu .claude-menu-item {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .claude-copy-menu .claude-menu-item {
+    transition: none;
+  }
+}
+.claude-menu-groups[data-compact="false"][data-side="left"]
+  .claude-menu-chevron {
+  transform: rotate(180deg);
+}
