@@ -8,13 +8,14 @@ for (const [name, engine, viewport] of [
   ["iphone", webkit, { width: 390, height: 844 }],
 ]) {
   const browser = await engine.launch();
+  let page;
   try {
-    const page = await browser.newPage({
-        viewport,
-        serviceWorkers: "block",
-        hasTouch: name === "iphone",
-      }),
-      errors = [],
+    page = await browser.newPage({
+      viewport,
+      serviceWorkers: "block",
+      hasTouch: name === "iphone",
+    });
+    const errors = [],
       inputs = [];
     page.on("pageerror", (e) => errors.push(e.message));
     let connections = 0,
@@ -115,6 +116,26 @@ for (const [name, engine, viewport] of [
     await visible();
     async function drag(bottom) {
       await track.scrollIntoViewIfNeeded();
+      // A fullscreen class precedes the browser's fullscreen transition and
+      // xterm's debounced fit. Never calculate pointer coordinates mid-resize.
+      await page.waitForFunction(() => {
+        const nodes = [
+          ".claude-terminal",
+          ".xterm-screen",
+          ".scrollbar.vertical",
+          ".scrollbar.vertical .slider",
+        ];
+        const geometry = JSON.stringify(
+          nodes.map((selector) => {
+            const r = document.querySelector(selector).getBoundingClientRect();
+            return [r.x, r.y, r.width, r.height];
+          }),
+        );
+        if (window.scrollGeometry?.value !== geometry)
+          window.scrollGeometry = { value: geometry, since: performance.now() };
+        return performance.now() - window.scrollGeometry.since > 150;
+      });
+      await thumb.hover();
       const bar = await track.boundingBox(),
         slider = await thumb.boundingBox();
       await page.mouse.move(
@@ -176,6 +197,12 @@ for (const [name, engine, viewport] of [
       .click();
     await page.getByRole("button", { name: "终端全屏", exact: true }).click();
     await page.locator(".is-terminal-fullscreen").waitFor();
+    if (await page.evaluate(() => document.fullscreenEnabled))
+      await page.waitForFunction(() =>
+        document.fullscreenElement?.classList.contains(
+          "is-terminal-fullscreen",
+        ),
+      );
     await visible();
     await drag(true);
     await page.waitForFunction(() =>
@@ -214,6 +241,21 @@ for (const [name, engine, viewport] of [
         name +
         ": persistent 18px native scrollbar, drag history/latest, preserve viewport during output, web/native fullscreen, theme, same terminal/socket and no input sent",
     );
+  } catch (error) {
+    if (page) {
+      await page.screenshot({
+        path: `test-results/claude-scrollbar-${name}-failure.png`,
+      });
+      console.error(
+        await page.evaluate(() => ({
+          fullscreen: !!document.fullscreenElement,
+          viewport: [innerWidth, innerHeight],
+          geometry: window.scrollGeometry,
+          visibleRows: document.querySelector(".xterm-rows")?.textContent,
+        })),
+      );
+    }
+    throw error;
   } finally {
     await browser.close();
   }
