@@ -71,3 +71,38 @@ fixture 设置 `CLAUDE_TEST_REDRAW=true` 可在输入时持续重绘 26 行 ANSI
 工具栏「复制」支持选中文字、当前屏幕、当前浏览器已保留的全部记录，输出为不含 ANSI 控制码的纯文本。选中文字时 Ctrl/Cmd+C 复制，无选择时保留终端 Ctrl+C 的中断行为。浏览器拒绝自动复制时提供可选中的文本框，适用于手机和原生全屏；终端内容不会因复制功能保存到本地存储或日志。
 
 标题右侧显示连接状态、四格信号、延迟与丢包率。延迟来自浏览器到执行器的应用层 ping/pong，约每 5 秒采样；丢包率是最近最多 20 次心跳中 15 秒超时或断连的比例，不是底层 TCP/IP 丢包率。后台暂停不计入；无样本显示「--」。信号格综合往返延迟和心跳丢失率，重连中显示零格。
+
+
+## Project downloads and terminal clipboard
+
+The **项目文件** button opens the selected project's directory browser. All
+sessions in a project share its files. Refresh after generation, download a
+single file, or download the current directory/subdirectory as ZIP. Save outputs
+under the Claude project working directory. Downloads keep the terminal open.
+Files under Claude's home or state directories are intentionally unavailable.
+
+The private `claude-files` service mounts only `claude-workspaces:/workspaces:ro`.
+It has no published port and only joins the internal control network. The portal
+uses `CLAUDE_FILES_URL` and signs every request with the existing gateway key;
+browser cookies and upstream credentials are not forwarded. Every browser
+request requires an active portal session. The portal itself receives no new
+volume mounts. Deploy with all production overlays; this feature requires only
+`up -d --no-deps claude-files portal`, not a Claude runtime restart.
+
+Hidden entries, dependency caches, symlinks, hardlinked files and special files
+are excluded. Paths are resolved through directory descriptors with
+`O_NOFOLLOW`. Single files are limited to 512 MiB; ZIPs to 128 MiB of original
+data and 2000 scanned entries. One ZIP build/two downloads may run concurrently.
+The service's temporary ZIP storage is bounded to 160 MiB. Files changing while
+being packed return a retryable error. Large downloads are handed to the browser
+instead of retaining the entire file in the page's memory. Interrupted downloads
+can be retried; resumable Range downloads are not currently offered.
+
+Right-click the terminal (or open the toolbar's **复制** menu) for selection,
+screen and history copying, clipboard paste with a manual fallback, history
+search, TXT export, scroll controls, fullscreen and an explicit Ctrl+C action.
+Copying a selection never sends Ctrl+C. Paste uses xterm's native paste protocol
+without appending Enter. History operations cover only the terminal buffer
+retained by the current browser, not the complete server-side Claude session.
+Clipboard access still depends on browser permission; all menu operations work
+without replacing the terminal or its WebSocket.
