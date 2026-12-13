@@ -123,6 +123,9 @@ for (const [name, engine] of [
     await verifyLiveRecovery(page);
     await page.reload();
     await page.getByText("已连接 · 输入将发送到服务器上的 Claude").waitFor();
+    // xterm pauses its renderer outside the viewport. On a narrow page the
+    // terminal is below the fold after reload; reveal it before checking DOM.
+    await page.locator(".claude-terminal").scrollIntoViewIfNeeded();
     await page.waitForFunction(() =>
       document
         .querySelector(".xterm-screen")
