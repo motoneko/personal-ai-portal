@@ -58,9 +58,14 @@ export async function checkContextMenu(page, fixture) {
   await checkMenuAim(page);
   if (page.viewportSize().width >= 640) {
     const box = await page.locator(".xterm-screen").boundingBox();
+    const scrollbar = await page
+      .locator(".claude-terminal .scrollbar.vertical")
+      .boundingBox();
+    // Open near the right edge of the text, outside the persistent scrollbar.
+    const right = Math.min(box.width - 10, scrollbar.x - box.x - 8);
     await page
       .locator(".xterm-screen")
-      .click({ button: "right", position: { x: box.width - 10, y: 20 } });
+      .click({ button: "right", position: { x: right, y: 20 } });
     await checkMenuAim(page, "left");
   }
   await click("全选终端记录");

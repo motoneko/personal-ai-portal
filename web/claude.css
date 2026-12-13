@@ -132,6 +132,9 @@
   margin: 10px 0;
 }
 .claude-terminal {
+  /* FitAddon reads the parent's CSS content dimensions before reserving its
+     scrollbar gutter. Keep our outer padding out of those dimensions. */
+  box-sizing: content-box;
   height: clamp(350px, 55dvh, 780px);
   overflow: hidden;
   border-radius: 12px;
@@ -556,4 +559,26 @@ html[data-session-pending] .claude-terminal-mount {
     width: 100%;
     gap: 8px;
   }
+}
+
+/* Keep xterm's own history scrollbar visible even when its auto-hide class is
+   applied. Native geometry/dragging stays in charge; FitAddon reserves 18px. */
+.claude-terminal .xterm .xterm-scrollable-element > .scrollbar.vertical {
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 11;
+  background: var(--claude-scroll-track);
+  border-radius: 9px;
+  transition: none;
+  touch-action: none;
+}
+.claude-terminal
+  .xterm
+  .xterm-scrollable-element
+  > .scrollbar.vertical
+  > .slider {
+  box-sizing: border-box;
+  border: 3px solid transparent;
+  border-radius: 9px;
+  background-clip: padding-box;
 }

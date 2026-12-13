@@ -115,3 +115,11 @@ left at the viewport edge and preserve the active group while the pointer moves
 diagonally through a bounded safe cone toward it. Phones use inline, one-at-a-time
 accordion groups. Arrow Right opens/focuses a group; Arrow Left/Escape returns to
 its trigger. Escape outside a submenu dismisses the menu.
+
+The terminal history scrollbar is always visible at the right edge, with an
+18px reserved gutter and thumb colors derived from the selected terminal theme.
+It uses xterm's native drag, track click and touch handling in normal, web
+fullscreen and native fullscreen layouts. Browsing older output does not force
+the viewport back to the latest line when new output arrives. The existing
+1500-line terminal scrollback limit is unchanged; the scrollbar does not add
+a separate transcript or send input to Claude.

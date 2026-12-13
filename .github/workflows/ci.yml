@@ -44,6 +44,7 @@ jobs:
           node tests/sub2api-return.mjs
           npm run test:ui
           node tests/claude.mjs
+          node tests/claude-scrollbar.mjs
           node tests/claude-files.mjs
           node tests/fmhy.mjs
           node tests/notes-chat.mjs
