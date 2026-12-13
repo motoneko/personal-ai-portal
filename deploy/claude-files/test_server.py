@@ -78,7 +78,7 @@ class FilesTest(unittest.TestCase):
         self.assertEqual(self.request('download','missing')[0],404)
         other='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
         (self.root/other).symlink_to(self.project,target_is_directory=True)
-        with self.assertRaises(Exception): 
+        with self.assertRaises(Exception):
             with self.server.artifacts.opened(other,'产出.txt'): pass
     def test_auth_and_query(self):
         self.assertEqual(self.request(headers={})[0],403)

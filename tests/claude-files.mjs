@@ -148,7 +148,9 @@ try {
       );
       assert.deepEqual(JSON.parse(content).sort(), ["报告/", "报告/你好.txt"]);
       await page.getByRole("button", { name: "▸ 报告", exact: true }).click();
-      await page.getByRole("button", {name: "下载 你好.txt", exact: true}).waitFor();
+      await page
+        .getByRole("button", { name: "下载 你好.txt", exact: true })
+        .waitFor();
       // Stale item disappears on server, surfaced as a readable error.
       await fs.rename(
         path.join(dir, "报告", "你好.txt"),
