@@ -2,6 +2,7 @@ services:
   portal:
     environment:
       CLAUDE_RUNTIME_URL: http://claude-runtime:8091
+      CLAUDE_CONTEXT_URL: http://claude-context:8093
       CLAUDE_FILES_URL: http://claude-files:8093
     env_file: [.env, .claude.env]
     networks: [upstream, claude-control]
@@ -20,6 +21,34 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 192m
     cpus: 0.25
+    pids_limit: 32
+    networks: [claude-control]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8093/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  claude-context:
+    build: ./deploy/claude-files
+    image: qizhan-claude-context:local
+    container_name: qizhan-claude-context
+    restart: unless-stopped
+    env_file: .claude.env
+    environment:
+      CLAUDE_CONTEXT_ONLY: "1"
+    volumes:
+      - type: volume
+        source: claude-home
+        target: /transcripts
+        read_only: true
+        volume:
+          subpath: .claude/projects
+    read_only: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.35
     pids_limit: 32
     networks: [claude-control]
     healthcheck:

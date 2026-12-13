@@ -21,6 +21,7 @@ import (
 var claudeAction = regexp.MustCompile(`^/(sessions/[a-f0-9-]{36}/(start|rename|archive)|terminals/[a-f0-9-]{36}/(input|resize|stop))$`)
 var claudeFiles = regexp.MustCompile(`^/projects/[a-f0-9-]{36}/(files|download|archive)$`)
 
+var claudeContext = regexp.MustCompile(`^/sessions/[a-f0-9-]{36}/context$`)
 var claudeOutput = regexp.MustCompile(`^/terminals/[a-f0-9-]{36}/output$`)
 
 func claudeAllowed(method, path string) bool {
@@ -28,7 +29,7 @@ func claudeAllowed(method, path string) bool {
 		return true
 	}
 	if method == "GET" {
-		return path == "/status" || path == "/projects" || path == "/sessions" || claudeOutput.MatchString(path)
+		return path == "/status" || path == "/projects" || path == "/sessions" || claudeOutput.MatchString(path) || claudeContext.MatchString(path)
 	}
 	if method == "POST" {
 		return path == "/projects" || path == "/sessions" || path == "/auth/login" || path == "/auth/logout" || path == "/auth/refresh" || claudeAction.MatchString(path)
@@ -53,6 +54,8 @@ func (a *app) claudeAPI(w http.ResponseWriter, r *http.Request) {
 	targetEnv := "CLAUDE_RUNTIME_URL"
 	if fileRoute {
 		targetEnv = "CLAUDE_FILES_URL"
+	} else if claudeContext.MatchString(path) {
+		targetEnv = "CLAUDE_CONTEXT_URL"
 	}
 	target, err := url.Parse(os.Getenv(targetEnv))
 	key := os.Getenv("CLAUDE_GATEWAY_KEY")

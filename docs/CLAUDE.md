@@ -116,10 +116,16 @@ diagonally through a bounded safe cone toward it. Phones use inline, one-at-a-ti
 accordion groups. Arrow Right opens/focuses a group; Arrow Left/Escape returns to
 its trigger. Escape outside a submenu dismisses the menu.
 
-The terminal history scrollbar is always visible at the right edge, with an
-18px reserved gutter and thumb colors derived from the selected terminal theme.
-It uses xterm's native drag, track click and touch handling in normal, web
-fullscreen and native fullscreen layouts. Browsing older output does not force
-the viewport back to the latest line when new output arrives. The existing
-1500-line terminal scrollback limit is unchanged; the scrollbar does not add
-a separate transcript or send input to Claude.
+For a saved session, drag the right rail upwards or wheel up to browse saved
+user and assistant text. Drag to the bottom or use the live button to return.
+Each visit takes a fresh snapshot. Login and unsaved sessions retain xterm's
+1500-line output scrollbar. Reading never sends input to the PTY.
+
+The private claude-context service requires Docker volume subpath support and
+an initialized Claude home. For a fresh installation, start claude-runtime
+first and initialize .claude/projects as the Claude user before starting
+claude-context. Only that subdirectory is mounted read-only in the reader.
+The reader accepts signed session requests and disables all file routes.
+It skips tool blocks, metadata, sidechains and lines over 2 MiB. Files over
+256 MiB are rejected. Responses are limited to 3 MiB of messages or 10000
+entries and indicate when records were skipped for size.
