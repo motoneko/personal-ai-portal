@@ -1,0 +1,220 @@
+import { chromium, webkit } from "playwright";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+const base = process.env.PORTAL_TEST_URL || "http://127.0.0.1:8090";
+fs.mkdirSync("test-results", { recursive: true });
+for (const [name, engine, viewport] of [
+  ["desktop", chromium, { width: 1440, height: 1000 }],
+  ["iphone", webkit, { width: 390, height: 844 }],
+]) {
+  const browser = await engine.launch();
+  try {
+    const page = await browser.newPage({
+        viewport,
+        serviceWorkers: "block",
+        hasTouch: name === "iphone",
+      }),
+      errors = [],
+      inputs = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    let connections = 0,
+      socket,
+      cursor = 1;
+    await page.route("**/portal-api/claude/**", (route) => {
+      const p = new URL(route.request().url()).pathname;
+      return route.fulfill({
+        json: p.endsWith("/status")
+          ? {
+              auth: { loggedIn: true, method: "claude.ai" },
+              active: {
+                id: "12345678-1234-1234-1234-123456789abc",
+                kind: "session",
+              },
+            }
+          : p.endsWith("/projects")
+            ? { projects: [] }
+            : { sessions: [], more: false },
+      });
+    });
+    const publish = (data, reset = false) =>
+      socket.send(
+        JSON.stringify({
+          type: "output",
+          cursor: cursor++,
+          reset,
+          data,
+          cols: 80,
+          rows: 24,
+          exited: false,
+        }),
+      );
+    await page.routeWebSocket(
+      "**/portal-api/claude/terminals/*/socket*",
+      (ws) => {
+        connections++;
+        socket = ws;
+        publish(
+          Array.from(
+            { length: 180 },
+            (_, i) =>
+              "HISTORY-" + String(i).padStart(3, "0") + " terminal output",
+          ).join("\r\n") + "\r\nLATEST-PROMPT",
+          true,
+        );
+        ws.onMessage((raw) => {
+          const m = JSON.parse(raw);
+          if (m.type === "ping") ws.send(JSON.stringify({ type: "pong" }));
+          else if (m.id) {
+            if (m.type === "input") inputs.push(m.data);
+            ws.send(JSON.stringify({ type: "ack", id: m.id, ok: true }));
+          }
+        });
+      },
+    );
+    await page.goto(base + "/claude/");
+    await page
+      .locator("#password")
+      .fill("preview-only-password-not-for-production");
+    await page.locator("#login-form button").click();
+    await page.getByText("已连接 · 输入将发送到服务器上的 Claude").waitFor();
+    await page.waitForFunction(() =>
+      document
+        .querySelector(".xterm-rows")
+        ?.textContent.includes("LATEST-PROMPT"),
+    );
+    await page.evaluate(
+      () => (window.scrollTerminal = document.querySelector(".xterm")),
+    );
+    const track = page.locator(".claude-terminal .scrollbar.vertical"),
+      thumb = track.locator(".slider");
+    await thumb.waitFor();
+    const visible = async () => {
+      const style = await track.evaluate((el) => ({
+        opacity: getComputedStyle(el).opacity,
+        pointer: getComputedStyle(el).pointerEvents,
+        width: el.getBoundingClientRect().width,
+      }));
+      assert.equal(style.opacity, "1");
+      assert.equal(style.pointer, "auto");
+      assert.equal(style.width, 18);
+      const geometry = await page.evaluate(() => ({
+        text: document.querySelector(".xterm-screen").getBoundingClientRect()
+          .right,
+        track: document
+          .querySelector(".claude-terminal .scrollbar.vertical")
+          .getBoundingClientRect().left,
+      }));
+      assert.ok(
+        geometry.text <= geometry.track + 1,
+        `scrollbar must not cover terminal cells: ${JSON.stringify(geometry)}`,
+      );
+    };
+    // xterm's timer normally hides an inactive scrollbar.
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(1300);
+    await visible();
+    async function drag(bottom) {
+      await track.scrollIntoViewIfNeeded();
+      const bar = await track.boundingBox(),
+        slider = await thumb.boundingBox();
+      await page.mouse.move(
+        slider.x + slider.width / 2,
+        slider.y + slider.height / 2,
+      );
+      await page.mouse.down();
+      await page.mouse.move(
+        bar.x + bar.width / 2,
+        bottom ? bar.y + bar.height - 2 : bar.y + 2,
+        { steps: 10 },
+      );
+      await page.mouse.up();
+    }
+    await drag(false);
+    await page.waitForFunction(() =>
+      document
+        .querySelector(".xterm-rows")
+        ?.textContent.includes("HISTORY-000"),
+    );
+    publish("\r\nNEW-OUTPUT-WHILE-READING");
+    await page.waitForTimeout(100);
+    assert.ok(
+      (await page.locator(".xterm-rows").textContent()).includes("HISTORY-000"),
+      "new output must not pull an older viewport to the bottom",
+    );
+    await drag(true);
+    await page.waitForFunction(() =>
+      document
+        .querySelector(".xterm-rows")
+        ?.textContent.includes("NEW-OUTPUT-WHILE-READING"),
+    );
+    if (name === "iphone") {
+      const bar = await track.boundingBox();
+      await page.touchscreen.tap(bar.x + bar.width / 2, bar.y + 2);
+      await page.waitForFunction(() =>
+        document
+          .querySelector(".xterm-rows")
+          ?.textContent.includes("HISTORY-000"),
+      );
+      await page.touchscreen.tap(bar.x + bar.width / 2, bar.y + bar.height - 2);
+      await page.waitForFunction(() =>
+        document
+          .querySelector(".xterm-rows")
+          ?.textContent.includes("NEW-OUTPUT-WHILE-READING"),
+      );
+    }
+    await page.getByRole("button", { name: "网页全屏", exact: true }).click();
+    await page.locator(".is-terminal-fullscreen").waitFor();
+    await visible();
+    await drag(false);
+    await page.waitForFunction(() =>
+      document
+        .querySelector(".xterm-rows")
+        ?.textContent.includes("HISTORY-000"),
+    );
+    await page
+      .getByRole("button", { name: "退出网页全屏", exact: true })
+      .click();
+    await page.getByRole("button", { name: "终端全屏", exact: true }).click();
+    await page.locator(".is-terminal-fullscreen").waitFor();
+    await visible();
+    await drag(true);
+    await page.waitForFunction(() =>
+      document
+        .querySelector(".xterm-rows")
+        ?.textContent.includes("NEW-OUTPUT-WHILE-READING"),
+    );
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".claude-terminal")?.dataset.terminalTheme ===
+          "system" &&
+        getComputedStyle(document.querySelector(".claude-terminal"))
+          .backgroundColor === "rgb(35, 40, 33)",
+    );
+    await visible();
+    const colors = await thumb.evaluate((el) => ({
+      thumb: getComputedStyle(el).backgroundColor,
+      track: getComputedStyle(el.parentElement).backgroundColor,
+    }));
+    assert.notEqual(colors.thumb, colors.track);
+    await page.screenshot({
+      path: `test-results/claude-scrollbar-${name}.png`,
+    });
+    assert.equal(connections, 1);
+    assert.deepEqual(inputs, []);
+    assert.deepEqual(errors, []);
+    assert.equal(
+      await page.evaluate(
+        () => window.scrollTerminal === document.querySelector(".xterm"),
+      ),
+      true,
+    );
+    console.log(
+      "PASS " +
+        name +
+        ": persistent 18px native scrollbar, drag history/latest, preserve viewport during output, web/native fullscreen, theme, same terminal/socket and no input sent",
+    );
+  } finally {
+    await browser.close();
+  }
+}

@@ -81,6 +81,7 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
       fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
       cursorBlink: true,
       scrollback: 1500,
+      overviewRuler: { width: 18 },
       allowProposedApi: false,
       linkHandler: {
         activate: (_event, uri) => {
@@ -125,6 +126,10 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
       term.options.cursorBlink = a.blink;
       term.options.minimumContrastRatio = 4.5;
       container.current.style.backgroundColor = palette.background;
+      container.current.style.setProperty(
+        "--claude-scroll-track",
+        palette.foreground + "12",
+      );
       container.current.dataset.terminalTheme = a.theme;
       container.current.dataset.cursor = a.cursor;
     };

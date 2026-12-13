@@ -67,6 +67,9 @@ export function terminalTheme(selected) {
     cursor,
     selectionBackground,
     cursorAccent: background,
+    scrollbarSliderBackground: foreground + "66",
+    scrollbarSliderHoverBackground: cursor + "b3",
+    scrollbarSliderActiveBackground: cursor,
   };
 }
 
