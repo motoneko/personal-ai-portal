@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "animal-island-ui";
+import { MenuGroups, MenuItem, MenuIcon } from "./claude-menu.jsx";
 import {
   terminalText,
   writeClipboard,
@@ -42,6 +43,11 @@ export function TerminalCopy({
         : terminalText(terminal.current, scope);
     const current = ++generation.current;
     setOpen(true);
+    setPosition((previous) => {
+      if (previous) return previous;
+      const box = container.current?.getBoundingClientRect();
+      return { left: (box?.left || 0) + 12, top: (box?.top || 0) + 12 };
+    });
     setManual("");
     if (!text) {
       setMessage(scope === "selection" ? "请先选中终端文字" : "暂无可复制内容");
@@ -140,25 +146,36 @@ export function TerminalCopy({
   }, [container, terminal]);
   useLayoutEffect(() => {
     if (!open || !position || !menu.current) return;
-    const rect = menu.current.getBoundingClientRect();
-    const left = Math.max(
-      8,
-      Math.min(position.left, window.innerWidth - rect.width - 8),
-    );
-    const top = Math.max(
-      8,
-      Math.min(position.top, window.innerHeight - rect.height - 8),
-    );
-    if (left !== position.left || top !== position.top)
-      setPosition({ left, top });
-  }, [open, position, message, manual, pasteInput, search]);
+    const fit = () => {
+      const rect = menu.current?.getBoundingClientRect();
+      if (!rect) return;
+      const left = Math.max(
+        8,
+        Math.min(position.left, innerWidth - rect.width - 8),
+      );
+      const top = Math.max(
+        8,
+        Math.min(position.top, innerHeight - rect.height - 8),
+      );
+      if (left !== position.left || top !== position.top)
+        setPosition({ left, top });
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(menu.current);
+    window.addEventListener("resize", fit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  }, [open, position]);
   useEffect(() => {
     if (!open) return;
     const outside = (e) => {
       if (!e.target.closest(".claude-copy")) close();
     };
     const escape = (e) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.target.closest(".claude-menu-submenu")) {
         e.preventDefault();
         e.stopPropagation();
         close();
@@ -177,7 +194,17 @@ export function TerminalCopy({
       <Button
         size="small"
         aria-expanded={open}
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={(e) => {
+          if (open) close();
+          else {
+            const box = e.currentTarget.getBoundingClientRect();
+            setPosition({
+              left: Math.max(8, box.right - 280),
+              top: box.bottom + 8,
+            });
+            setOpen(true);
+          }
+        }}
       >
         复制
       </Button>
@@ -189,89 +216,146 @@ export function TerminalCopy({
           role="group"
           aria-label="复制终端内容"
         >
-          <Button size="small" onClick={() => copy("selection")}>
-            复制选中文字
-          </Button>
-          <Button size="small" onClick={() => copy("screen")}>
-            复制当前屏幕
-          </Button>
-          <Button size="small" onClick={() => copy("all")}>
-            复制全部记录
-          </Button>
-          <Button size="small" disabled={!connected} onClick={paste}>
-            粘贴
-          </Button>
-          <Button
-            size="small"
-            onClick={() => {
-              terminal.current?.selectAll();
-              selection.current = terminal.current?.getSelection() || "";
-              setMessage("已选中全部终端记录");
-            }}
-          >
-            全选终端记录
-          </Button>
+          <div className="claude-menu-header">
+            <span>
+              <MenuIcon kind="terminal" />
+              终端工具
+            </span>
+            <button
+              className="claude-menu-close"
+              aria-label="关闭复制菜单"
+              onClick={close}
+            >
+              <MenuIcon kind="close" />
+            </button>
+          </div>
+          <div className="claude-menu-primary">
+            <MenuItem
+              icon="copy"
+              hint="⌘ / Ctrl C"
+              onClick={() => copy("selection")}
+            >
+              复制选中文字
+            </MenuItem>
+            <MenuItem
+              icon="paste"
+              hint="⌘ / Ctrl V"
+              disabled={!connected}
+              onClick={paste}
+            >
+              粘贴
+            </MenuItem>
+          </div>
+          <MenuGroups
+            groups={[
+              {
+                key: "selection",
+                label: "选择与复制",
+                icon: "select",
+                content: (
+                  <>
+                    <MenuItem
+                      onClick={() => {
+                        terminal.current?.selectAll();
+                        selection.current =
+                          terminal.current?.getSelection() || "";
+                        setMessage("已选中全部终端记录");
+                      }}
+                    >
+                      全选终端记录
+                    </MenuItem>
+                    <MenuItem
+                      onClick={() =>
+                        act(() => terminal.current?.clearSelection())
+                      }
+                    >
+                      取消文字选择
+                    </MenuItem>
+                    <div className="claude-menu-divider" />
+                    <MenuItem onClick={() => copy("screen")}>
+                      复制当前屏幕
+                    </MenuItem>
+                    <MenuItem onClick={() => copy("all")}>
+                      复制全部记录
+                    </MenuItem>
+                  </>
+                ),
+              },
+              {
+                key: "history",
+                label: "历史与记录",
+                icon: "history",
+                content: (
+                  <>
+                    <MenuItem
+                      onClick={() => {
+                        setSearch("");
+                        searchPosition.current = -1;
+                      }}
+                    >
+                      搜索终端历史
+                    </MenuItem>
+                    <MenuItem onClick={exportText}>导出记录 TXT</MenuItem>
+                    <div className="claude-menu-divider" />
+                    <MenuItem
+                      onClick={() => act(() => terminal.current?.scrollToTop())}
+                    >
+                      跳到记录顶部
+                    </MenuItem>
+                    <MenuItem
+                      onClick={() =>
+                        act(() => terminal.current?.scrollToBottom())
+                      }
+                    >
+                      回到最新输出
+                    </MenuItem>
+                    <small className="claude-menu-note">
+                      范围：当前浏览器保留的记录
+                    </small>
+                  </>
+                ),
+              },
+              {
+                key: "terminal",
+                label: "终端与显示",
+                icon: "terminal",
+                content: (
+                  <>
+                    <MenuItem onClick={() => act(toggleFullscreen)}>
+                      {fullscreen ? "退出全屏" : "切换网页全屏"}
+                    </MenuItem>
+                    <div className="claude-menu-divider" />
+                    <MenuItem
+                      danger
+                      disabled={!connected}
+                      title="向当前进程发送 Ctrl+C，可能停止正在执行的任务"
+                      onClick={() => act(interrupt)}
+                    >
+                      中断当前命令（Ctrl+C）
+                    </MenuItem>
+                  </>
+                ),
+              },
+            ]}
+          />
           {pasteInput !== null && (
-            <>
+            <div className="claude-menu-form">
+              <label htmlFor="claude-manual-paste">剪贴板内容</label>
               <textarea
+                id="claude-manual-paste"
                 aria-label="手动粘贴终端文字"
                 value={pasteInput}
                 onChange={(e) => setPasteInput(e.target.value)}
                 autoFocus
               />
-              <Button
-                size="small"
+              <MenuItem
                 disabled={!connected || !pasteInput}
                 onClick={() => insert(pasteInput)}
               >
                 粘贴到终端
-              </Button>
-            </>
+              </MenuItem>
+            </div>
           )}
-
-          <div className="claude-copy-section">
-            <Button
-              size="small"
-              onClick={() => {
-                setSearch("");
-                searchPosition.current = -1;
-              }}
-            >
-              搜索终端历史
-            </Button>
-            <Button size="small" onClick={exportText}>
-              导出记录 TXT
-            </Button>
-            <Button
-              size="small"
-              onClick={() => act(() => terminal.current?.scrollToTop())}
-            >
-              跳到记录顶部
-            </Button>
-            <Button
-              size="small"
-              onClick={() => act(() => terminal.current?.scrollToBottom())}
-            >
-              回到最新输出
-            </Button>
-            <Button
-              size="small"
-              onClick={() => act(() => terminal.current?.clearSelection())}
-            >
-              取消文字选择
-            </Button>
-            <Button size="small" onClick={() => act(toggleFullscreen)}>
-              {fullscreen ? "退出全屏" : "切换网页全屏"}
-            </Button>
-            <Button
-              size="small"
-              disabled={!connected}
-              title="向当前进程发送 Ctrl+C，可能停止正在执行的任务"
-              onClick={() => act(interrupt)}
-            >
-              中断当前命令（Ctrl+C）
-            </Button>
-          </div>
           {search !== null && (
             <div className="claude-copy-search">
               <input
@@ -290,24 +374,15 @@ export function TerminalCopy({
                 }}
                 autoFocus
               />
-              <Button
-                size="small"
-                disabled={!search}
-                onClick={() => find(true)}
-              >
+              <MenuItem disabled={!search} onClick={() => find(true)}>
                 上一个匹配
-              </Button>
-              <Button
-                size="small"
-                disabled={!search}
-                onClick={() => find(false)}
-              >
+              </MenuItem>
+              <MenuItem disabled={!search} onClick={() => find(false)}>
                 下一个匹配
-              </Button>
+              </MenuItem>
             </div>
           )}
-          <small>粘贴使用终端的粘贴模式，不额外发送回车。</small>
-          <small>全部记录包含当前浏览器已保留的终端历史。</small>
+
           {message && <span role="status">{message}</span>}
           {manual && (
             <textarea
@@ -317,9 +392,6 @@ export function TerminalCopy({
               onFocus={(e) => e.target.select()}
             />
           )}
-          <Button size="small" onClick={close}>
-            关闭复制菜单
-          </Button>
         </div>
       )}
     </div>
