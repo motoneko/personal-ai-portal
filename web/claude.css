@@ -676,3 +676,52 @@ html[data-session-pending] .claude-terminal-mount {
   margin-bottom: 5px;
   color: var(--context-accent);
 }
+
+/* Keep live output visible without resizing the PTY while reading. */
+.claude-terminal .context-reader {
+  bottom: 25%;
+  border-bottom: 2px solid var(--claude-scroll-track);
+}
+.claude-terminal .context-notice {
+  bottom: auto;
+  max-height: 40%;
+}
+.context-reader header {
+  flex: none;
+}
+.context-body {
+  min-height: 0;
+  overflow-anchor: none;
+}
+.context-markdown {
+  white-space: normal;
+}
+.context-markdown :is(p, pre, ul, ol, blockquote, table) {
+  margin: 0.5em 0;
+}
+.context-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1.08em;
+  color: inherit;
+  margin: 0.7em 0;
+}
+.context-markdown :is(pre, code) {
+  font-family: inherit;
+  background: var(--claude-scroll-track);
+  border-radius: 5px;
+}
+.context-markdown pre {
+  padding: 0.7em;
+  overflow: auto;
+  white-space: pre;
+}
+.context-markdown pre code {
+  background: none;
+}
+.context-markdown table {
+  display: block;
+  overflow: auto;
+}
+.context-markdown :is(td, th) {
+  padding: 0.25em 0.5em;
+  border: 1px solid var(--claude-scroll-track);
+}

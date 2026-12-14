@@ -31,7 +31,10 @@ for (const [name, engine, viewport] of [
             : {
                 messages: Array.from({ length: 100 }, (_, i) => ({
                   role: i % 2 ? "assistant" : "user",
-                  text: "TRANSCRIPT-" + i + " unique saved message",
+                  text:
+                    i === 1
+                      ? "**Formatted**\n\n```js\nlet x = 1;\n```"
+                      : "TRANSCRIPT-" + i + " unique saved message",
                 })),
               },
         });
@@ -252,16 +255,57 @@ for (const [name, engine, viewport] of [
     await page.reload();
     const rail = page.getByLabel("滚动 Claude 会话上下文");
     await rail.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() =>
+      document
+        .querySelector(".xterm-rows")
+        ?.textContent.includes("LATEST-PROMPT"),
+    );
     const rect = await rail.boundingBox();
     const x = rect.x + rect.width / 2;
     await page.mouse.move(x, rect.y + rect.height - 20);
     await page.mouse.down();
+    await page.mouse.move(
+      x,
+      rect.y + rect.height - 20 - (rect.height - 42) * 0.08,
+      { steps: 5 },
+    );
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector(".xterm-rows")
+          ?.textContent.includes("HISTORY-") &&
+        !document
+          .querySelector(".xterm-rows")
+          ?.textContent.includes("LATEST-PROMPT"),
+    );
+    assert.equal(await page.locator(".context-reader").count(), 0);
     await page.mouse.move(x, rect.y + 1, { steps: 10 });
     await page.mouse.up();
     const body = page.locator(".context-body");
     await body
       .getByText("TRANSCRIPT-0 unique saved message", { exact: true })
       .waitFor();
+    assert.equal(await body.evaluate((el) => el.scrollTop), 0);
+    assert.equal(
+      await body.locator("pre code").first().textContent(),
+      "let x = 1;\n",
+    );
+    publish("\r\n\x1b[31mLIVE-DURING-READ\x1b[0m");
+    await page.waitForFunction(() =>
+      document
+        .querySelector(".xterm-rows")
+        ?.textContent.includes("LIVE-DURING-READ"),
+    );
+    const output = await page
+      .locator(".xterm-rows")
+      .getByText("LIVE-DURING-READ", { exact: false })
+      .last()
+      .boundingBox();
+    const reader = await page.locator(".context-reader").boundingBox();
+    assert.ok(
+      output.y >= reader.y + reader.height,
+      "new terminal output must remain visible",
+    );
     assert.equal(await body.evaluate((el) => el.scrollTop), 0);
     await page.mouse.click(x, rect.y + rect.height / 2);
     await page.waitForFunction(
