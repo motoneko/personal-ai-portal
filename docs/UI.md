@@ -62,7 +62,7 @@ Mermaid is kept on the compatible, patched 10.9.8 line: the converter calls APIs
 | `==高亮==`、`%%注释%%` | 高亮、隐藏注释（代码内保留原文） |
 | YAML frontmatter | 折叠属性原文，不执行 YAML |
 | `details/summary`、`sup/sub`、`kbd` | 安全 HTML 子集 |
-| Mermaid 围栏 | 点击预览，本地按需加载，保留源码和复制；错误时显示说明 |
+| Mermaid 围栏 | 笔记中靠近可视区自动绘图，跟随阅读主题，可切换原始大小、查看和复制源码。出错时保留源码。聊天中仍为点击预览 |
 
 范围说明：这是只读 Markdown 浏览器，不是 Obsidian 插件运行环境。Dataview/脚本、自定义插件指令、Canvas、音视频/PDF/图片附件、递归嵌入不执行或加载；图片显示未同步提示，笔记嵌入变为链接。外链只在点击后新窗口打开。Mermaid 标签支持普通换行和强调；自定义初始化、HTML 嵌入资源/远程资源和超过限额的图表保留源码；预览使用清洗后的 SVG 图片，不绑定点击回调。KaTeX 禁止信任命令，限制宏展开/尺寸，无法排版的公式保留原文。
 

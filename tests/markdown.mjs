@@ -9,6 +9,7 @@ const browser = await chromium.launch({
 });
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1100 },
+  serviceWorkers: "block",
 });
 const page = await context.newPage();
 const errors = [],
@@ -95,25 +96,33 @@ $\includegraphics{https://external.invalid/math.png}$
 $\notARealCommand{x}$
 ` +
   '\n\n`$inline_code$ [[literal]] ==literal==`\n\n```python\n$not_math$\n[[not_a_link]]\n%% keep code %%\n```\n\n```mermaid\nflowchart LR\n  A[输入<br/>张量] --> B[输出]\n```\n\n```mermaid\nnot a diagram\n```\n\n```mermaid\n%%{init: {"securityLevel": "loose"}}%%\nflowchart LR\n A-->B\n```';
+const diagrams = [
+  "classDiagram\nclass Worker {\n  <<interface>>\n  +run()\n}\nWorker <|-- Agent",
+  "sequenceDiagram\nClient->>HTTP: Request <token>\nHTTP-->>Client: Response",
+  "stateDiagram-v2\n[*] --> Working\nWorking --> [*]",
+  "flowchart LR\n A[First] --> B[Second] --> C[Third] --> D[Fourth] --> E[Fifth] --> F[Last]",
+  "flowchart LR\n A[<img src='https://external.invalid/x'>] --> B",
+]
+  .map((code) => "~~~Mermaid\n" + code + "\n~~~")
+  .join("\n\n");
 const notes = [
   { path: "vllm-learning/tensor.md", title: "张量与维度", updated: 1700000000 },
   { path: "研究/其他目录笔记.md", title: "其他目录笔记", updated: 1700000000 },
 ];
 try {
+  await page.route("**/portal-api/notes*", (r) =>
+    r.fulfill({
+      json: new URL(r.request().url()).searchParams.has("path")
+        ? { ...notes[0], content: markdown + "\n\n" + diagrams }
+        : { state: "available", notes },
+    }),
+  );
   await page.goto(base + "/notes/");
   await page
     .locator("#password")
     .fill("preview-only-password-not-for-production");
   await page.locator("#login-form button").click();
   await page.locator("#login-form").waitFor({ state: "hidden" });
-  await page.route("**/portal-api/notes*", (r) =>
-    r.fulfill({
-      json: new URL(r.request().url()).searchParams.has("path")
-        ? { ...notes[0], content: markdown }
-        : { state: "available", notes },
-    }),
-  );
-  await page.goto(base + "/notes/");
   await page.getByRole("button", { name: "张量与维度", exact: true }).click();
   await page.locator(".markdown-note table").waitFor();
   assert.equal(
@@ -176,7 +185,7 @@ try {
   assert.equal(
     await page
       .locator(
-        ".markdown-note script, .markdown-note iframe, .markdown-note img",
+        ".markdown-note script, .markdown-note iframe, .markdown-note img:not(.note-diagram-scroll > img)",
       )
       .count(),
     0,
@@ -195,29 +204,51 @@ try {
     await page.getByText("注释的第二段", { exact: false }).count(),
     0,
   );
-  await page
-    .getByRole("button", { name: "预览 Mermaid 图表", exact: true })
-    .first()
-    .click();
-  await page.getByRole("img", { name: "Mermaid 图表预览" }).waitFor();
-  assert.ok(
-    await page
-      .getByRole("img", { name: "Mermaid 图表预览" })
-      .evaluate((el) => el.complete && el.naturalWidth > 0),
-  );
-  await page
-    .getByRole("button", { name: "预览 Mermaid 图表", exact: true })
-    .first()
-    .click();
-  await page.getByText("图表暂无法预览", { exact: false }).first().waitFor();
-  await page
-    .getByRole("button", { name: "预览 Mermaid 图表", exact: true })
-    .last()
-    .click();
-  await page.waitForFunction(
-    () =>
-      document.querySelectorAll('.note-diagram [role="status"]').length === 2,
-  );
+  const figures = page.locator("figure.note-diagram");
+  assert.equal(await figures.count(), 8);
+  for (let index = 0; index < 8; index++) {
+    const figure = figures.nth(index);
+    await figure.scrollIntoViewIfNeeded();
+    if ([1, 2, 7].includes(index)) {
+      await figure.getByText("图表暂无法预览", { exact: false }).waitFor();
+      assert.ok(await figure.locator("pre").isVisible());
+      assert.equal(await figure.locator("img").count(), 0);
+      continue;
+    }
+    const image = figure.getByRole("img", { name: "Mermaid 图表预览" });
+    await image.waitFor();
+    await image.evaluate((el) => el.decode());
+    assert.ok(
+      await image.evaluate(
+        (el) =>
+          el.complete &&
+          el.naturalWidth > 0 &&
+          el.src.startsWith("data:image/svg+xml"),
+      ),
+    );
+    assert.equal(await figure.locator("pre").count(), 0);
+  }
+  assert.equal(await page.locator('.note-diagram [role="status"]').count(), 3);
+  const first = figures.first();
+  await first.getByRole("button", { name: "查看源码" }).click();
+  assert.match(await first.locator("code").textContent(), /输入<br\/>张量/);
+  await first.getByRole("button", { name: "查看图表" }).click();
+  await first.locator("img").waitFor();
+  const svg = async (figure) =>
+    figure
+      .locator("img")
+      .evaluate(
+        (el) =>
+          new DOMParser().parseFromString(
+            decodeURIComponent(el.src.split(",").slice(1).join(",")),
+            "image/svg+xml",
+          ).documentElement.textContent,
+      );
+  assert.match(await svg(figures.nth(3)), /interface/);
+  assert.match(await svg(figures.nth(4)), /HTTP/);
+  assert.match(await svg(figures.nth(4)), /<token>/);
+  const before = await first.locator("img").getAttribute("src");
+  assert.ok(before);
   fs.mkdirSync("test-results", { recursive: true });
   await page.screenshot({
     path: "test-results/markdown-desktop.png",
@@ -228,7 +259,24 @@ try {
   await page.getByRole("option", { name: "深色阅读", exact: true }).click();
   await page.getByRole("button", { name: "收起显示设置", exact: true }).click();
   await page.getByRole("button", { name: "进入阅读模式", exact: true }).click();
+  await page.waitForFunction((src) => {
+    const image = document.querySelector("figure.note-diagram img");
+    return image?.complete && image.naturalWidth > 0 && image.src !== src;
+  }, before);
   await page.setViewportSize({ width: 390, height: 844 });
+  const wide = figures.nth(6);
+  await wide.getByRole("button", { name: "原始大小" }).click();
+  assert.ok(
+    await wide
+      .locator(".note-diagram-scroll")
+      .evaluate((el) => el.scrollWidth > el.clientWidth),
+  );
+  await wide.getByRole("button", { name: "适应宽度" }).click();
+  assert.ok(
+    await wide
+      .locator(".note-diagram-scroll")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  );
   assert.equal(
     await page.evaluate(
       () => document.documentElement.scrollWidth > innerWidth,
