@@ -29,6 +29,111 @@ function CodeCopy({ code }) {
     </Button>
   );
 }
+async function drawDiagram(code, options) {
+  const moduleURL = "/portal-assets/note-diagrams.js";
+  const { renderDiagram } = await import(moduleURL);
+  return renderDiagram(code, options);
+}
+
+function NoteDiagram({ code, dark, slot }) {
+  const [ready, setReady] = useState(false);
+  const [source, setSource] = useState(false);
+  const [original, setOriginal] = useState(false);
+  const [image, setImage] = useState("");
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    if (!window.IntersectionObserver) {
+      setReady(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setReady(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "480px 0px" },
+    );
+    observer.observe(slot);
+    return () => observer.disconnect();
+  }, [slot]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    drawDiagram(code, { dark, signal })
+      .then(async (url) => {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        if (!signal.aborted) {
+          setImage(url);
+          setError(false);
+        }
+      })
+      .catch(() => {
+        if (!signal.aborted) setError(true);
+      });
+    return () => controller.abort();
+  }, [code, dark, ready]);
+
+  return (
+    <>
+      <figcaption>
+        <span>Mermaid</span>
+        <span className="diagram-actions">
+          {image && !error && !source && (
+            <Button
+              size="small"
+              aria-pressed={original}
+              onClick={() => setOriginal(!original)}
+            >
+              {original ? "适应宽度" : "原始大小"}
+            </Button>
+          )}
+          {!error && (
+            <Button
+              size="small"
+              aria-pressed={source}
+              onClick={() => setSource(!source)}
+            >
+              {source ? "查看图表" : "查看源码"}
+            </Button>
+          )}
+          <CodeCopy code={code} />
+        </span>
+      </figcaption>
+      {error && (
+        <p role="status">
+          图表暂无法预览，请检查语法、大小或自定义配置。已显示源码。
+        </p>
+      )}
+      {error || source ? (
+        <pre tabIndex={0} aria-label="Mermaid 代码">
+          <code>{code}</code>
+        </pre>
+      ) : image ? (
+        <div
+          className="note-diagram-scroll"
+          data-original={original}
+          tabIndex={0}
+          role="region"
+          aria-label="Mermaid 图表"
+        >
+          <img src={image} alt="Mermaid 图表预览" />
+        </div>
+      ) : (
+        <div className="diagram-loading" aria-busy="true">
+          {ready ? "正在绘制图表…" : "Mermaid 图表"}
+        </div>
+      )}
+    </>
+  );
+}
+
 function DiagramPreview({ code }) {
   const [image, setImage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -46,9 +151,7 @@ function DiagramPreview({ code }) {
           setBusy(true);
           setError("");
           try {
-            const moduleURL = "/portal-assets/note-diagrams.js";
-            const { renderDiagram } = await import(moduleURL);
-            setImage(await renderDiagram(code));
+            setImage(await drawDiagram(code));
           } catch {
             setError(
               "图表暂无法预览（语法、大小或自定义配置限制），可继续阅读源码。",
@@ -69,7 +172,15 @@ function DiagramPreview({ code }) {
     </div>
   );
 }
-export function MarkdownNote({ rendered }) {
+function subscribeTheme(refresh) {
+  window.addEventListener("portal-theme-change", refresh);
+  return () => window.removeEventListener("portal-theme-change", refresh);
+}
+const isDark = () => document.documentElement.dataset.portalTheme === "dark";
+
+export function MarkdownNote({ rendered, theme }) {
+  const dark = React.useSyncExternalStore(subscribeTheme, isDark);
+  const diagramDark = theme === "night" || (theme === "island" && dark);
   const root = useRef(null);
   const [slots, setSlots] = useState([]);
   const [diagrams, setDiagrams] = useState([]);
@@ -93,20 +204,26 @@ export function MarkdownNote({ rendered }) {
         className="markdown-note"
         dangerouslySetInnerHTML={{ __html: rendered.html }}
       />
-      {diagrams.map((slot) =>
+      {diagrams.map((slot) => {
+        const index = slot.dataset.diagramSlot;
+        const code = rendered.blocks[Number(index)]?.code || "";
+        return createPortal(
+          slot.tagName === "FIGURE" ? (
+            <NoteDiagram code={code} dark={diagramDark} slot={slot} />
+          ) : (
+            <DiagramPreview code={code} />
+          ),
+          slot,
+          "diagram-" + index,
+        );
+      })}
+      {slots.map((slot) =>
         createPortal(
-          <DiagramPreview
-            code={rendered.blocks[Number(slot.dataset.diagramSlot)]?.code || ""}
+          <CodeCopy
+            code={rendered.blocks[Number(slot.dataset.codeSlot)]?.code || ""}
           />,
           slot,
-          slot.dataset.diagramSlot,
-        ),
-      )}
-      {slots.map((slot, i) =>
-        createPortal(
-          <CodeCopy code={rendered.blocks[i]?.code || ""} />,
-          slot,
-          String(i),
+          "code-" + slot.dataset.codeSlot,
         ),
       )}
     </>
@@ -385,7 +502,11 @@ export default function Notes({ api }) {
                         </span>
                       </div>
                       <h2>{note.title}</h2>
-                      <MarkdownNote key={note.path} rendered={rendered} />
+                      <MarkdownNote
+                        key={note.path}
+                        rendered={rendered}
+                        theme={display.theme}
+                      />
                       <p className="note-footnote">
                         只读副本 ·
                         附件尚未同步；嵌入笔记以链接展示。文件更新时间不代表最近同步时间。

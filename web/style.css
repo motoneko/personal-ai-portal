@@ -1806,8 +1806,54 @@ textarea {
 .markdown-note [id] {
   scroll-margin-top: 90px;
 }
-.note-diagram {
+div.note-diagram {
   padding: 16px;
+}
+.note-diagram figcaption,
+.note-diagram .diagram-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.note-diagram .diagram-actions {
+  max-width: 100%;
+}
+@media (max-width: 700px) {
+  .note-diagram .diagram-actions {
+    width: 100%;
+    gap: 6px;
+  }
+  .note-diagram .diagram-actions button {
+    flex: 1 1 auto;
+    padding-inline: 6px;
+    min-height: 36px;
+  }
+}
+.note-diagram .diagram-loading,
+.note-diagram [role="status"] {
+  padding: 16px;
+  font-size: 14px;
+  color: var(--animal-text-color-secondary);
+}
+.note-diagram .diagram-loading {
+  min-height: 120px;
+  display: grid;
+  place-items: center;
+}
+figure.note-diagram .note-diagram-scroll {
+  margin: 0;
+  background: var(--animal-bg-color);
+  max-height: 75vh;
+  overflow: auto;
+  border-radius: 0;
+}
+figure.note-diagram .note-diagram-scroll img {
+  min-width: 0;
+  height: auto;
+}
+.note-diagram-scroll[data-original="true"] img {
+  max-width: none;
 }
 .note-diagram-scroll {
   overflow-x: auto;

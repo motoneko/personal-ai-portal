@@ -365,11 +365,18 @@ export function renderNote(content, currentPath, catalog = []) {
     slot.dataset.codeSlot = String(blocks.length);
     toolbar.append(label, slot);
     pre.replaceWith(frame);
+    const diagram = language.toLowerCase() === "mermaid";
+    blocks.push({ code: code.textContent, language });
+    // Notes render diagrams inline. Chat keeps its opt-in preview below the code.
+    if (diagram && currentPath) {
+      frame.classList.add("note-diagram");
+      frame.dataset.diagramSlot = slot.dataset.codeSlot;
+      continue;
+    }
     frame.append(toolbar, pre);
     pre.tabIndex = 0;
     pre.setAttribute("aria-label", language + " 代码");
-    blocks.push({ code: code.textContent, language });
-    if (language.toLowerCase() === "mermaid") {
+    if (diagram) {
       const preview = doc.createElement("div");
       preview.dataset.diagramSlot = String(blocks.length - 1);
       frame.append(preview);
