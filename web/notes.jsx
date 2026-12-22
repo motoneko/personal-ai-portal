@@ -35,7 +35,7 @@ async function drawDiagram(code, options) {
   return renderDiagram(code, options);
 }
 
-function NoteDiagram({ code, dark, slot }) {
+function NoteDiagram({ code, dark, slot, allowQuote }) {
   const [ready, setReady] = useState(false);
   const [source, setSource] = useState(false);
   const [original, setOriginal] = useState(false);
@@ -85,6 +85,11 @@ function NoteDiagram({ code, dark, slot }) {
       <figcaption>
         <span>Mermaid</span>
         <span className="diagram-actions">
+          {allowQuote && (
+            <Button className="quote-diagram" size="small">
+              引用图表
+            </Button>
+          )}
           {image && !error && !source && (
             <Button
               size="small"
@@ -123,7 +128,11 @@ function NoteDiagram({ code, dark, slot }) {
           role="region"
           aria-label="Mermaid 图表"
         >
-          <img src={image} alt="Mermaid 图表预览" />
+          <img
+            src={image}
+            alt="Mermaid 图表预览"
+            title={allowQuote ? "点击引用完整图表" : undefined}
+          />
         </div>
       ) : (
         <div className="diagram-loading" aria-busy="true">
@@ -178,7 +187,7 @@ function subscribeTheme(refresh) {
 }
 const isDark = () => document.documentElement.dataset.portalTheme === "dark";
 
-export function MarkdownNote({ rendered, theme }) {
+export function MarkdownNote({ rendered, theme, allowQuote = false }) {
   const dark = React.useSyncExternalStore(subscribeTheme, isDark);
   const diagramDark = theme === "night" || (theme === "island" && dark);
   const root = useRef(null);
@@ -209,7 +218,12 @@ export function MarkdownNote({ rendered, theme }) {
         const code = rendered.blocks[Number(index)]?.code || "";
         return createPortal(
           slot.tagName === "FIGURE" ? (
-            <NoteDiagram code={code} dark={diagramDark} slot={slot} />
+            <NoteDiagram
+              code={code}
+              dark={diagramDark}
+              slot={slot}
+              allowQuote={allowQuote}
+            />
           ) : (
             <DiagramPreview code={code} />
           ),
@@ -504,6 +518,7 @@ export default function Notes({ api }) {
                       <h2>{note.title}</h2>
                       <MarkdownNote
                         key={note.path}
+                        allowQuote
                         rendered={rendered}
                         theme={display.theme}
                       />
@@ -523,15 +538,19 @@ export default function Notes({ api }) {
               </article>
             </Card>
             {note && note.path === selected && (
-              <aside className="note-chat-rail" aria-label="笔记助手">
-                <NoteChat
-                  key={selected}
-                  api={api}
-                  note={note}
-                  article={article}
-                  threads={chatThreads}
-                />
-              </aside>
+              <NoteChat
+                key={selected}
+                api={api}
+                note={note}
+                article={article}
+                threads={chatThreads}
+                blocks={rendered.blocks}
+                reading={reading}
+                wide={
+                  display.unlimitedWidth ||
+                  display.width > READER_DEFAULTS.width
+                }
+              />
             )}
           </div>
         </>
