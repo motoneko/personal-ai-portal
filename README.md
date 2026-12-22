@@ -72,6 +72,8 @@ docker compose up -d --build
 
 `go test -race ./...` 覆盖主机计数器选择、速率换算、重置/换卡、并发读取、历史上限、鉴权与配置持久化。CI 的 `node tests/bandwidth.mjs` 使用独立临时 `/proc` 样本，验证真实采集接口、占用比例、上限编辑、异常恢复、后台停轮询及手机布局。
 
+登录后可在[服务状态的 VPN 连接区](deploy/vpn/README.md)查看入口与目标、实时上下行、连接质量，按需断开单条连接。速率、隧道心跳、浏览器域名往返和 UDP 丢包各自独立显示。
+
 ### HAProxy 集成
 
 启用全站私密入口时，在 `.env` 设置 `PORTAL_PRIVATE_UPSTREAM_UI=true`，先部署门户并确认健康，再执行 `sudo python3 deploy/security/private_site.py /etc/haproxy/haproxy.cfg`。脚本备份并验证现有配置，将此域名的网页交给门户认证后转发；`/v1`、`/v1/` API 和已有专用传输路由保持原后端。Sub2API 自身的登录验证继续保留。回滚时同时恢复环境配置和 HAProxy 备份，保留所有数据卷。其他代理布局须实现相同的路径排除，不能将 `/v1` 转到门户。

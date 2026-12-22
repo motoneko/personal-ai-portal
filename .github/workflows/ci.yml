@@ -28,6 +28,7 @@ jobs:
       - run: python3 -m unittest discover -s deploy/tts -p "test_*.py"
       - run: python3 -m unittest discover -s deploy/security -p "test_*.py"
       - run: python3 -m unittest discover -s deploy/network -p "test_*.py"
+      - run: python3 -m unittest discover -s deploy/vpn -p "test_*.py"
       - run: go build -o /tmp/portal .
       - run: npx playwright install --with-deps chromium webkit
       - name: Browser integration tests
@@ -58,6 +59,7 @@ jobs:
           node tests/security-guard.mjs
           node tests/bandwidth.mjs
           node tests/status.mjs
+          node tests/vpn.mjs
           node tests/quota.mjs
           PORTAL_DB=/tmp/portal-test.db node tests/recovery.mjs
 

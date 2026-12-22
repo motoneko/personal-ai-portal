@@ -1,0 +1,37 @@
+[Unit]
+Description=Qizhan private VPN transport and connection telemetry
+After=network-online.target qizhan-extra-proxies.service
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+Group=10001
+RuntimeDirectory=qizhan-vpn
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+LoadCredential=controller:/etc/qizhan-vpn/controller
+EnvironmentFile=/etc/qizhan-vpn/hosts.env
+Environment=VPN_SOCKET=/run/qizhan-vpn/connections.sock
+ExecStart=/usr/local/lib/qizhan-vpn/observer
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+IPAddressDeny=any
+IPAddressAllow=localhost
+CapabilityBoundingSet=
+LimitNOFILE=8192
+MemoryHigh=96M
+MemoryMax=192M
+Environment=GOMEMLIMIT=128MiB
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

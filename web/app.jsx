@@ -3,6 +3,7 @@ import Translator from "./translator.jsx";
 const Security = React.lazy(() => import("./security.jsx"));
 import QuotaReset from "./quota-reset";
 import Bandwidth from "./bandwidth";
+const VPN = React.lazy(() => import("./vpn.jsx"));
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -1290,14 +1291,24 @@ function Status() {
     <>
       <PageHeader
         action={
-          <Button
-            id="refresh"
-            icon={<RefreshIcon size={21} />}
-            onClick={() => refresh.current()}
-            loading={busy}
-          >
-            刷新状态
-          </Button>
+          <div className="row">
+            <Button
+              onClick={() => {
+                location.hash = "vpn";
+                document.getElementById("vpn")?.scrollIntoView();
+              }}
+            >
+              VPN 连接
+            </Button>
+            <Button
+              id="refresh"
+              icon={<RefreshIcon size={21} />}
+              onClick={() => refresh.current()}
+              loading={busy}
+            >
+              刷新状态
+            </Button>
+          </div>
         }
       />
       {error && <Message>{error}</Message>}
@@ -1390,6 +1401,9 @@ function Status() {
         </>
       )}
       <Bandwidth api={api} />
+      <React.Suspense fallback={null}>
+        <VPN api={api} />
+      </React.Suspense>
     </>
   );
 }

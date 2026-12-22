@@ -298,6 +298,8 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.observatory(w, r)
 	case p == "/portal-api/status" && r.Method == "GET":
 		a.status(w, r)
+	case p == "/portal-api/status/vpn" || strings.HasPrefix(p, "/portal-api/status/vpn/"):
+		a.vpnStatus(w, r)
 	case p == "/portal-api/status/network":
 		a.networkStatus(w, r)
 	case strings.HasPrefix(p, "/portal-api/quota/"):
