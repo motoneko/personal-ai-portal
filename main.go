@@ -280,6 +280,8 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, filepath.Join(filepath.Dir(env("PORTAL_DB", "portal.db")), "images", id+".png"))
 	case p == "/portal-api/listen" || strings.HasPrefix(p, "/portal-api/listen/"):
 		a.listen(w, r)
+	case p == "/portal-api/web-reader/frame" && r.Method == http.MethodGet:
+		readerFrame(w)
 	case p == "/portal-api/web-reader":
 		a.webReader(w, r)
 	case p == "/portal-api/notes":

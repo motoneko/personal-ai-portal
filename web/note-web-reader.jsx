@@ -12,22 +12,7 @@ import {
   RefreshIcon,
 } from "naive-icons";
 import { languages, translateText } from "./translator.jsx";
-
-function address(raw, base) {
-  try {
-    const u = new URL(raw, base);
-    if (
-      ["http:", "https:"].includes(u.protocol) &&
-      !u.username &&
-      !u.password &&
-      u.origin !== location.origin
-    )
-      return u.href;
-  } catch {
-    /* A malformed link is plain text. */
-  }
-  return "";
-}
+import WebLayout, { address } from "./note-web-layout.jsx";
 
 function formatPage(page) {
   const doc = DOMPurify.sanitize(page.html, {
@@ -40,8 +25,13 @@ function formatPage(page) {
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
   });
+  const base = address(page.layout?.base || page.url, page.url) || page.url;
   for (const link of doc.querySelectorAll("a[href]")) {
-    const url = address(link.getAttribute("href"), page.url);
+    const url = address(link.getAttribute("href"), base);
+    if (link.textContent.trim() === "¶") {
+      link.remove();
+      continue;
+    }
     if (!url) link.removeAttribute("href");
     else {
       link.href = url;
@@ -50,6 +40,10 @@ function formatPage(page) {
     }
   }
   const body = doc.querySelector("main") || doc;
+  if (body.querySelector("article")) {
+    for (const el of body.querySelectorAll("nav, aside:not(article aside)"))
+      el.remove();
+  }
   if (!body.textContent.trim())
     throw Error("此页没有可直接阅读的正文，请打开原网页。");
   return body.innerHTML;
@@ -96,10 +90,15 @@ export default function NoteWebReader({ initial, api, close }) {
     input = useRef(null);
   const [history, setHistory] = useState({ entries: [initial], index: 0 });
   const url = history.entries[history.index];
+  const saved = useRef(new Map());
+  const [interactive, setInteractive] = useState(false);
   const scrollOffsets = useRef(new Map());
   const [draft, setDraft] = useState(initial);
   const [page, setPage] = useState(null),
     [error, setError] = useState("");
+  const [simple, setSimple] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const styled = page?.layout && !simple && !failed;
   const [full, setFull] = useState(false);
   const [menu, setMenu] = useState(null);
   const [selection, setSelection] = useState("");
@@ -111,7 +110,9 @@ export default function NoteWebReader({ initial, api, close }) {
     const el = dialog.current;
     el.showModal();
     if (!initial) input.current.focus();
-    const update = () => setSelection(selected(body.current));
+    const update = () => {
+      if (body.current) setSelection(selected(body.current));
+    };
     document.addEventListener("selectionchange", update);
     return () => {
       document.removeEventListener("selectionchange", update);
@@ -130,6 +131,8 @@ export default function NoteWebReader({ initial, api, close }) {
     setDraft(url);
     setPage(null);
     setError("");
+    setInteractive(false);
+    setFailed(false);
     setSelection("");
     setMenu(null);
     dismissTranslation();
@@ -143,7 +146,7 @@ export default function NoteWebReader({ initial, api, close }) {
         if (controller.signal.aborted) return;
         const finalURL = address(data.url);
         if (!finalURL) throw Error("无法打开该地址。");
-        setPage({ ...data, url: finalURL, html: formatPage(data) });
+        setPage({ ...data, url: finalURL, text: formatPage(data) });
         setDraft(finalURL);
       })
       .catch((e) => {
@@ -153,7 +156,7 @@ export default function NoteWebReader({ initial, api, close }) {
   }, [api, history]);
 
   useLayoutEffect(() => {
-    if (!page) return;
+    if (!page || styled) return;
     if (scrollOffsets.current.has(page.url)) {
       body.current.scrollTop = scrollOffsets.current.get(page.url);
       return;
@@ -168,7 +171,7 @@ export default function NoteWebReader({ initial, api, close }) {
     } catch {
       /* Keep malformed anchors at the start. */
     }
-  }, [page]);
+  }, [page, styled]);
 
   function navigate(raw) {
     const value = raw.trim();
@@ -214,11 +217,14 @@ export default function NoteWebReader({ initial, api, close }) {
     const text = selected(body.current);
     if (!text) return;
     e.preventDefault();
+    showMenu(text, e.clientX, e.clientY);
+  }
+  function showMenu(text, x, y) {
     const bounds = dialog.current.getBoundingClientRect();
     setMenu({
       text,
-      x: Math.max(bounds.left + 8, Math.min(e.clientX, bounds.right - 170)),
-      y: Math.max(bounds.top + 8, Math.min(e.clientY, bounds.bottom - 108)),
+      x: Math.max(bounds.left + 8, Math.min(x, bounds.right - 170)),
+      y: Math.max(bounds.top + 8, Math.min(y, bounds.bottom - 108)),
     });
   }
   async function copy(text) {
@@ -237,6 +243,18 @@ export default function NoteWebReader({ initial, api, close }) {
       }));
     }
   }
+  function escape() {
+    if (menu) setMenu(null);
+    else if (translation) dismissTranslation();
+    else close();
+  }
+  function rememberScroll(value, key) {
+    setMenu(null);
+    if (!page) return;
+    const offsets = scrollOffsets.current;
+    offsets.set(key, value);
+    if (offsets.size > 50) offsets.delete(offsets.keys().next().value);
+  }
   return createPortal(
     <dialog
       className="note-web-reader"
@@ -245,9 +263,7 @@ export default function NoteWebReader({ initial, api, close }) {
       data-full={full}
       onCancel={(e) => {
         e.preventDefault();
-        if (menu) setMenu(null);
-        else if (translation) dismissTranslation();
-        else close();
+        escape();
       }}
       onKeyDown={(e) => {
         if (e.key === "Escape") e.stopPropagation();
@@ -277,7 +293,10 @@ export default function NoteWebReader({ initial, api, close }) {
           label="刷新网页"
           icon={RefreshIcon}
           disabled={!url}
-          onClick={() => setHistory({ ...history })}
+          onClick={() => {
+            saved.current.clear();
+            setHistory({ ...history });
+          }}
         />
         <form
           onSubmit={(e) => {
@@ -324,7 +343,33 @@ export default function NoteWebReader({ initial, api, close }) {
         <Tool label="关闭网页" icon={CloseIcon} onClick={close} />
       </div>
       <div className="web-reader-info">
-        <Tag color="app-green">只读浏览</Tag>
+        {page?.layout ? (
+          <div className="web-reader-view" role="group" aria-label="显示方式">
+            <button
+              type="button"
+              aria-pressed={!!styled}
+              onClick={() => {
+                setSimple(false);
+                setFailed(false);
+                setSelection("");
+              }}
+            >
+              网页
+            </button>
+            <button
+              type="button"
+              aria-pressed={!styled}
+              onClick={() => {
+                setSimple(true);
+                setSelection("");
+              }}
+            >
+              阅读
+            </button>
+          </div>
+        ) : (
+          <Tag color="app-green">只读浏览</Tag>
+        )}
         <strong title={page?.title}>{page?.title || "网页阅读"}</strong>
         <Button
           size="small"
@@ -336,46 +381,67 @@ export default function NoteWebReader({ initial, api, close }) {
         </Button>
       </div>
       <div className="web-reader-body">
-        <div
-          className="web-reader-scroll"
-          ref={body}
-          onScroll={(e) => {
-            setMenu(null);
-            if (!page) return;
-            const offsets = scrollOffsets.current;
-            offsets.set(page.url, e.currentTarget.scrollTop);
-            if (offsets.size > 50) offsets.delete(offsets.keys().next().value);
-          }}
-          onContextMenu={contextMenu}
-          onClick={(e) => {
-            const link = e.target.closest(".web-reader-text a[href]");
-            if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
-              return;
-            e.preventDefault();
-            navigate(link.href);
-          }}
-        >
-          {!url || error ? (
-            <div className="web-reader-placeholder">
-              <GlobeIcon size={48} />
-              <h3>{error ? "暂时无法预览" : "在笔记旁阅读网页"}</h3>
-              {error && <p role="alert">{error}</p>}
-              <p>
-                支持公开文章和纯文本。需要登录、运行脚本或浏览 PDF
-                时，请打开原网页。
-              </p>
-              {url && (
-                <a target="_blank" rel="noopener noreferrer" href={url}>
-                  在新标签页打开
-                </a>
-              )}
-            </div>
-          ) : !page ? (
-            <p role="status">正在读取网页…</p>
-          ) : (
-            <Content html={page.html} />
-          )}
-        </div>
+        {styled ? (
+          <WebLayout
+            page={page}
+            saved={saved.current}
+            api={api}
+            position={scrollOffsets.current.get("layout:" + page.url)}
+            handlers={{
+              navigate,
+              escape,
+              selection: setSelection,
+              menu: showMenu,
+              interactive: () => setInteractive(true),
+              clear: () => {
+                setMenu(null);
+                setInteractive(false);
+              },
+              fallback: () => {
+                setSelection("");
+                setFailed(true);
+              },
+              scroll: (value) => rememberScroll(value, "layout:" + page.url),
+            }}
+          />
+        ) : (
+          <div
+            className="web-reader-scroll"
+            ref={body}
+            onScroll={(e) =>
+              rememberScroll(e.currentTarget.scrollTop, page?.url)
+            }
+            onContextMenu={contextMenu}
+            onClick={(e) => {
+              const link = e.target.closest(".web-reader-text a[href]");
+              if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+                return;
+              e.preventDefault();
+              navigate(link.href);
+            }}
+          >
+            {!url || error ? (
+              <div className="web-reader-placeholder">
+                <GlobeIcon size={48} />
+                <h3>{error ? "暂时无法预览" : "在笔记旁阅读网页"}</h3>
+                {error && <p role="alert">{error}</p>}
+                <p>
+                  支持公开网页和纯文本。需要登录、运行脚本或浏览 PDF
+                  时，请打开原网页。
+                </p>
+                {url && (
+                  <a target="_blank" rel="noopener noreferrer" href={url}>
+                    在新标签页打开
+                  </a>
+                )}
+              </div>
+            ) : !page ? (
+              <p role="status">正在读取网页…</p>
+            ) : (
+              <Content html={page.text} />
+            )}
+          </div>
+        )}
         {translation && (
           <section className="web-reader-translation" aria-label="AI 翻译结果">
             <div className="row spread">
@@ -424,7 +490,15 @@ export default function NoteWebReader({ initial, api, close }) {
       </div>
       {page && (
         <div className="web-reader-help">
-          选中文字后右键点「AI 翻译」，也可以使用上方的「翻译选区」。
+          {interactive ? (
+            <a target="_blank" href={displayed} rel="noopener noreferrer">
+              这个按钮需要原站脚本，点击打开原网页
+            </a>
+          ) : failed ? (
+            "原站样式加载失败，已切换到阅读视图。点击「网页」重试。"
+          ) : (
+            "选中文字后右键翻译，或点「翻译选区」。需要运行脚本时请打开原网页。"
+          )}
         </div>
       )}
       {menu && (
