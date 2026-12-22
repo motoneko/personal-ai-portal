@@ -85,3 +85,62 @@ func TestWebReaderDocuments(t *testing.T) {
 		}
 	}
 }
+
+func TestReaderFrameAndAssets(t *testing.T) {
+	a := testApp(t)
+	path := "/portal-api/web-reader/frame"
+	if request(a, "GET", path, "", nil, "").Code != 401 {
+		t.Fatal("frame must be private")
+	}
+	cookie := loginCookie(t, a)
+	res := request(a, "GET", path, "", cookie, a.origin)
+	csp := res.Header().Get("Content-Security-Policy")
+	if res.Code != 200 || !strings.Contains(csp, "sandbox allow-scripts;") || strings.Contains(csp, "allow-same-origin") || !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "script-src 'sha256-") || !strings.Contains(csp, "frame-ancestors 'self'") || strings.Count(res.Body.String(), "</script>") != 1 {
+		t.Fatalf("unexpected frame isolation: %s", csp)
+	}
+	for _, payload := range []string{
+		`{"url":"http://127.0.0.1/image.png","asset":"image"}`,
+		`{"url":"https://[::1]/style.css","asset":"style"}`,
+		`{"url":"https://portal.test/","asset":"style"}`,
+		`{"url":"http://169.254.169.254/font","asset":"font"}`,
+		`{"url":"https://example.com/","asset":"script"}`,
+	} {
+		if request(a, "POST", "/portal-api/web-reader", payload, cookie, a.origin).Code != 400 {
+			t.Fatal("untrusted resource accepted")
+		}
+	}
+	for _, kind := range []string{"style", "image", "font"} {
+		for _, typ := range []string{"text/html", "application/javascript", "application/pdf", "application/octet-stream"} {
+			if readerAssetType(kind, typ) {
+				t.Fatal("unexpected asset type", kind, typ)
+			}
+		}
+	}
+	if !readerAssetType("image", "image/svg+xml") || !readerAssetType("font", "font/woff2") || !readerAssetType("style", "text/css") || readerAssetType("style", "image/svg+xml") {
+		t.Fatal("resource type mismatch")
+	}
+}
+
+func TestReaderLayout(t *testing.T) {
+	source := `<html class="no-js" onload="trigger()"><head><base href="/manual/"><link rel="stylesheet" href="../theme.css" media="screen"><link rel="preload" href="not-a-sheet"><style>h1{color:blue}</style></head><body data-md-color-scheme="default">
+ <header class="top"><img src="logo.svg" alt="logo" onerror="trigger()"><svg viewBox="0 0 24 24"><path d="M0 0L1 1"/><script>trigger()</script></svg></header>
+ <main><h1 id="start" style="color:red">Heading</h1><label for="one">First</label><input type="radio" name="tabs" id="one" checked><form><input type="password" value="secret"></form><script src="foreign.js"></script><iframe src="other.html"></iframe></main></body></html>`
+	var page readerPage
+	if err := page.readMarkup([]byte(source)); err != nil {
+		t.Fatal(err)
+	}
+	l := page.Layout
+	if l == nil || l.Root["class"] != "no-js" || l.Body["data-md-color-scheme"] != "default" || l.Base != "/manual/" || len(l.Styles) != 2 || l.Styles[0].URL != "../theme.css" || l.Styles[1].CSS != "h1{color:blue}" || len(l.Images) != 1 || l.Images[0] != "logo.svg" {
+		t.Fatalf("missing layout: %+v", l)
+	}
+	for _, v := range []string{"trigger", "onerror", "secret", "script", "iframe", "<form", "foreign.js", "src=", "style="} {
+		if strings.Contains(page.HTML, v) {
+			t.Fatalf("unexpected active markup %s", v)
+		}
+	}
+	for _, v := range []string{`data-image="0"`, `data-inline="color:red"`, `data-anchor="start"`, `class="top"`, `data-group="tabs"`, `viewbox="0 0 24 24"`} {
+		if !strings.Contains(page.HTML, v) {
+			t.Fatalf("layout lost %s", v)
+		}
+	}
+}

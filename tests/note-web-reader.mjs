@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 const base = process.env.PORTAL_TEST_URL || "http://127.0.0.1:8090";
 const fixture = "https://example.org/docs/intro";
+const styledURL = "https://example.org/docs/styled";
+const failedURL = "https://example.org/docs/failed";
 const notes = [
   {
     title: "长文",
@@ -47,8 +49,53 @@ for (const engine of [chromium, webkit]) {
       });
     });
     await page.route("**/portal-api/web-reader", (r) => {
-      const { url } = r.request().postDataJSON();
+      const { url, asset } = r.request().postDataJSON();
       requests.push(url);
+      if (asset === "style") {
+        if (url.endsWith("missing.css"))
+          return r.fulfill({ status: 415, json: { error: "不可用" } });
+        return r.fulfill({
+          json: {
+            url,
+            css: `
+          body{color:rgb(18, 52, 86)}
+          header{display:flex}h1{font-size:44px}#cards{display:grid;grid-template-columns:1fr 1fr}
+          @media(max-width:500px){h1{font-size:27px}#cards{display:block}}
+        `,
+          },
+        });
+      }
+      if (asset === "image")
+        return r.fulfill({
+          json: {
+            type: "image/svg+xml",
+            data: Buffer.from(
+              '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/></svg>',
+            ).toString("base64"),
+          },
+        });
+      if (url === styledURL || url === failedURL)
+        return r.fulfill({
+          json: {
+            url,
+            title: "Example docs",
+            layout: {
+              styles: [
+                { url: url === styledURL ? "assets/docs.css" : "missing.css" },
+              ],
+              images: ["../logo.svg"],
+            },
+            html: `<header><img alt="Logo" data-image="0"><a href="../learn">Docs</a></header>
+          <main><h1>Example guide</h1><div data-anchor="cards"><p>Translate with layout.</p><p>Do not translate this.</p></div>
+          <a href="#target">Installation</a>
+          <div data-inline="height:1400px"></div><h2 data-anchor="target">Target</h2>
+          <input type="radio" data-anchor="first" data-group="tabs" checked><label for="first">First</label>
+          <input type="radio" data-anchor="second" data-group="tabs"><label for="second">Second</label>
+          <div data-inline="height:1400px"></div>
+          <script>window.UNSAFE=true</script><a href="javascript:alert(1)">bad</a><iframe></iframe><input type="password"></main>`,
+          },
+        });
+
       if (url.endsWith("blocked"))
         return r.fulfill({
           status: 502,
@@ -232,6 +279,110 @@ for (const engine of [chromium, webkit]) {
     assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
     await button("关闭网页", dialog).click();
     await button("退出阅读模式").waitFor();
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await button("打开网页浏览器").click();
+    const visit = async (url) => {
+      await dialog.getByLabel("网页地址").fill(url);
+      await button("前往", dialog).click();
+    };
+    await visit(styledURL);
+    const iframe = dialog.locator("iframe");
+    await iframe.waitFor();
+    assert.equal(await iframe.getAttribute("sandbox"), "allow-scripts");
+    const web = dialog.frameLocator("iframe");
+    const title = web.getByRole("heading", { name: "Example guide" });
+    await title.waitFor();
+    assert.equal(
+      await title.evaluate((el) => getComputedStyle(el).fontSize),
+      "44px",
+    );
+    assert.equal(
+      await title.evaluate((el) => getComputedStyle(el).color),
+      "rgb(18, 52, 86)",
+    );
+    assert.equal(
+      await web
+        .locator("#cards")
+        .evaluate((el) => getComputedStyle(el).display),
+      "grid",
+    );
+    assert.equal(
+      await web
+        .locator("script, iframe, input[type=password], a[href^=javascript]")
+        .count(),
+      0,
+    );
+    assert.equal(await title.evaluate(() => window.origin === "null"), true);
+    assert.equal(
+      await title.evaluate((el) => el.ownerDocument.defaultView.UNSAFE),
+      undefined,
+    );
+    await web.locator("img[src]").evaluate((el) => el.decode());
+    assert.equal(
+      await web.locator("img").evaluate((el) => el.naturalWidth),
+      40,
+    );
+    assert(requests.includes("https://example.org/docs/assets/docs.css"));
+    assert(requests.includes("https://example.org/logo.svg"));
+    const selected = web.getByText("Translate with layout.", { exact: true });
+    await selected.selectText();
+    await selected.click({ button: "right", position: { x: 15, y: 8 } });
+    await button("AI 翻译", dialog).click();
+    await dialog.getByText("仅翻译这段文字。").waitFor();
+    assert.deepEqual(generations.at(-1), {
+      mode: "translate",
+      targetLanguage: "auto",
+      prompt: "Translate with layout.",
+    });
+    await button("关闭译文", dialog).click();
+    await web.getByText("Installation", { exact: true }).click();
+    await web.locator("#target").evaluate(
+      (el) =>
+        new Promise((resolve, reject) => {
+          const start = performance.now();
+          function check() {
+            const y = el.getBoundingClientRect().top;
+            if (y >= 0 && y < 200) return resolve();
+            if (performance.now() - start > 3000)
+              return reject(new Error("anchor did not move"));
+            requestAnimationFrame(check);
+          }
+          check();
+        }),
+    );
+    await web.getByText("Second", { exact: true }).click();
+    assert(await web.locator("#second").isChecked());
+    assert(!(await web.locator("#first").isChecked()));
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(
+      await title.evaluate((el) => getComputedStyle(el).fontSize),
+      "27px",
+    );
+    await selected.scrollIntoViewIfNeeded();
+    await selected.selectText();
+    await button("翻译选区", dialog).click();
+    await dialog.getByText("仅翻译这段文字。").waitFor();
+    await button("关闭译文", dialog).click();
+    await button("阅读", dialog).click();
+    await dialog.locator(".web-reader-text").waitFor();
+    assert.equal(await iframe.count(), 0);
+    await button("网页", dialog).click();
+    await title.waitFor();
+    await web.getByRole("link", { name: "Docs" }).click();
+    await paragraph.waitFor();
+    assert.equal(requests.at(-1), "https://example.org/learn");
+    await button("后退", dialog).click();
+    await title.waitFor();
+    assert.equal(requests.filter((url) => url.endsWith("docs.css")).length, 1);
+    await visit(failedURL);
+    await dialog.getByText(/原站样式加载失败/).waitFor();
+    await dialog.locator(".web-reader-text").waitFor();
+    await button("关闭网页", dialog).click();
+    console.log(
+      "PASS " +
+        engine.name() +
+        ": isolated website layout, responsive CSS, images, tabs, anchors, translation and reading fallback",
+    );
     assert.deepEqual(errors, []);
     console.log(
       "PASS " +

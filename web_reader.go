@@ -16,7 +16,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/charset"
 )
 
@@ -96,9 +95,10 @@ func readerClient(origin string) *http.Client {
 }
 
 type readerPage struct {
-	URL   string `json:"url"`
-	Title string `json:"title"`
-	HTML  string `json:"html"`
+	URL    string        `json:"url"`
+	Title  string        `json:"title"`
+	HTML   string        `json:"html"`
+	Layout *readerLayout `json:"layout,omitempty"`
 }
 
 func (a *app) webReader(w http.ResponseWriter, r *http.Request) {
@@ -107,7 +107,8 @@ func (a *app) webReader(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		URL string `json:"url"`
+		URL   string `json:"url"`
+		Asset string `json:"asset"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	if !decode(w, r, &in) {
@@ -116,6 +117,10 @@ func (a *app) webReader(w http.ResponseWriter, r *http.Request) {
 	u, err := url.Parse(in.URL)
 	if err != nil || !readerAllowed(u, a.origin) {
 		fail(w, 400, errReaderAddress.Error())
+		return
+	}
+	if in.Asset != "" {
+		a.webReaderAsset(w, r, u, in.Asset)
 		return
 	}
 	select {
@@ -179,7 +184,7 @@ func fetchReaderPage(ctx context.Context, client *http.Client, u *url.URL) (read
 	if kind == "text/plain" {
 		page.HTML = "<pre>" + html.EscapeString(string(data)) + "</pre>"
 	} else {
-		page.Title, page.HTML, err = readerMarkup(data)
+		err = page.readMarkup(data)
 	}
 	return page, err
 }
@@ -190,66 +195,4 @@ func readPageBytes(r io.Reader) ([]byte, error) {
 		return nil, errReaderLarge
 	}
 	return b, err
-}
-
-// Rebuild inert, text-only formatting. Never forward the source document,
-// its styles, forms, media URLs or executable elements to the browser.
-func readerMarkup(raw []byte) (string, string, error) {
-	z := xhtml.NewTokenizer(bytes.NewReader(raw))
-	var body, title strings.Builder
-	var skip string
-	for count := 0; count < 100000; count++ {
-		typ := z.Next()
-		if typ == xhtml.ErrorToken {
-			if z.Err() != io.EOF {
-				return "", "", z.Err()
-			}
-			return strings.Join(strings.Fields(title.String()), " "), body.String(), nil
-		}
-		if typ == xhtml.TextToken {
-			if skip == "title" && title.Len() < 512 {
-				title.Write(z.Text())
-			} else if skip == "" {
-				body.WriteString(html.EscapeString(string(z.Text())))
-			}
-			continue
-		}
-		if typ != xhtml.StartTagToken && typ != xhtml.EndTagToken && typ != xhtml.SelfClosingTagToken {
-			continue
-		}
-		name, more := z.TagName()
-		tag := string(name)
-		if skip != "" {
-			if typ == xhtml.EndTagToken && tag == skip {
-				skip = ""
-			}
-			continue
-		}
-		switch tag {
-		case "script", "style", "svg", "math", "title", "iframe", "template", "button", "textarea", "select", "object", "video", "audio", "canvas":
-			if typ == xhtml.StartTagToken {
-				skip = tag
-			}
-			continue
-		case "a", "p", "div", "main", "article", "section", "header", "nav", "aside", "footer", "blockquote", "pre", "code", "kbd", "samp", "strong", "b", "i", "em", "u", "s", "small", "sup", "sub", "br", "hr", "ul", "ol", "li", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6", "table", "thead", "tbody", "tfoot", "tr", "td", "th", "caption", "figcaption", "details", "summary", "mark", "span":
-		default:
-			continue
-		}
-		if typ == xhtml.EndTagToken {
-			body.WriteString("</" + tag + ">")
-			continue
-		}
-		body.WriteString("<" + tag)
-		for more {
-			key, val, next := z.TagAttr()
-			more = next
-			if string(key) == "id" || (tag == "a" && string(key) == "name") {
-				body.WriteString(` data-anchor="` + html.EscapeString(string(val)) + `"`)
-			} else if tag == "a" && string(key) == "href" && len(val) <= 4096 {
-				body.WriteString(` href="` + html.EscapeString(string(val)) + `"`)
-			}
-		}
-		body.WriteByte('>')
-	}
-	return "", "", errReaderLarge
 }
