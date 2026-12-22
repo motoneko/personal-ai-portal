@@ -1,0 +1,24 @@
+# VPN 连接观察
+
+栖站登录后打开 `/status/#vpn`。数据在服务端内存和当前页面中使用，连接快照不写入栖站数据库。页面后台暂停采样。展开「丢包检测和统计范围」可查看检测方法。
+
+## 数据口径
+
+- 一个条目对应 sing-box 的一条逻辑流，可能与其他流复用一个隧道。每次采样用同一 ID 和开始时间计算增量。首个样本、计数回退或间隔超过 8 秒时速率留空。断开操作只转发已列出的单个 UUID，应用可以重新连接。
+- WebSocket 入口来自校验后的 Host。直连的 AnyTLS 和 Hysteria2 显示部署时配置的 TLS 域名。HAProxy 仅从受信 CDN 网段或本机 Tunnel 入口接收客户端地址。目标来自代理元数据及 sing-box 的协议识别，不解密网站 TLS。仅有 IP 时不做反向猜测。
+- WebSocket 对同一隧道发送带随机标识的 Ping，统计最近 30 次回应的超时数。超过 4 秒计一次超时。中间代理、设备后台和 TCP 重传都会影响结果。不能将其视为第三方网站的 IP 丢包率。没有应答就不显示百分比。
+- 浏览器可以发起 12 次经过当前栖站域名的 HTTPS 往返。每次要求原样返回随机标识，并用可信来源地址对照已配置的 VPS 出口；只对当前浏览器路径有效。
+- Windows FlClash 用户可以从已登录的页面下载并检查 PowerShell 脚本，运行 `./qizhan-vpn-probe.ps1 -Port 7890`。选用支持 UDP 的代理，脚本经本地 SOCKS5 发送 40 个带序号的数据报，3 秒内没有收到对应回包计为丢失。回执只与独占探测端口、时间匹配的测试连接关联。完全没有回包时不能区分 UDP 不受支持和全丢，保留未知。无需公开 UDP 测试端口。Shadowrocket 用户可用浏览器域名测试，手机没有提供的原始套接字统计留空。
+- 旧入口只读监测专用后端端口上的活动 TCP 字节增量，不用公共 443 或内部环回的 RTT、重传数推算客户端丢包。旧连接自然结束后退出列表，备用路径同样只读。列表不包含 WireGuard、公共 HTTP 以及未接入采集器的其他服务。
+
+## 部署
+
+1. 用 `go build -o observer ./deploy/vpn` 构建宿主机进程。将二进制安装到 `/usr/local/lib/qizhan-vpn/observer`，安装同目录下的 systemd 单元。单元使用动态用户，组 10001 与 portal 容器一致。门户只读挂载运行目录，不能接触代理凭据、管理密钥或系统管理接口。
+2. 以 root 身份在权限 0700 的私有工作目录创建 `controller` 文件，写入独立的强随机密钥，权限 0600。将其副本安装到 `/etc/qizhan-vpn/controller`。同目录的 `hosts.env` 设置 VPN_ENTRY 和 VPN_BACKBONE 为已有的域名。设置 VPN_STANDBY=1 时仅读取现有 TCP 连接，既不创建代理入口也不修改路由。启动 qizhan-vpn 服务，检查 Unix 套接字和页面。门户环境的 PORTAL_VPN_IPV4 和 PORTAL_VPN_IPV6 应为实际公网出口。
+3. 完整模式适用于这里的 HAProxy 2.8 和 sing-box 1.14 拓扑。先备份现有配置。给 `configure.py` 设置 VPN_PROBE_IP 为私有部署使用的公网 IPv4，在私有工作目录运行。只会生成 `core.json` 和 `haproxy.cfg`，都包含敏感信息。检查差异、验证 HAProxy 配置和运行时凭据路径下的 sing-box 配置。保留原来的订阅、认证、证书和私网阻断。仅允许代理内部将出口自身 IPv4 的 UDP 16110 至 16125 路由至环回探测器。
+4. 在允许 VPN 短暂重连时，替换 qizhan-extra-proxies 的配置并重启该单元，移除 VPN_STANDBY 并重启 qizhan-vpn。检查本机 16109 需要认证、16100 的 /ready 成功以及 Unix 套接字的连接列表。最后替换 HAProxy 配置并平滑 reload。保留旧后端作为备用。使用独立客户端检查每条线路，避免断开用户的会话。
+5. 回滚时先恢复 HAProxy 并平滑 reload，然后恢复原始 sing-box 配置并重启该单元，最后恢复只读模式。全程保留现有 Compose 覆盖文件和持久卷。
+
+## 验证
+
+运行 `go test -race ./...` 和 `python3 -m unittest discover -s deploy/vpn`。CI 使用 `node tests/vpn.mjs` 在 Chromium 与 WebKit 验证桌面和手机布局、登录保护、授权范围、断开确认、筛选与离线提示。
