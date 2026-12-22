@@ -334,6 +334,61 @@ for (const engine of [chromium, webkit]) {
       targetLanguage: "auto",
       prompt: "Translate with layout.",
     });
+    const panel = dialog.getByRole("complementary", { name: "AI 翻译结果" });
+    const split = panel.getByRole("separator", { name: "调整译文宽度" });
+    const chooseLayout = async (name) => {
+      await button("译文布局", panel).click();
+      await button(name, panel).click();
+    };
+    const beforeCalls = generations.length,
+      beforePages = requests.length;
+    const original = await panel.boundingBox();
+    const webWidth = (await iframe.boundingBox()).width;
+    await drag(split, -85, 0);
+    const wider = await panel.boundingBox();
+    assert(Math.abs(wider.width - original.width - 85) < 2);
+    assert(Math.abs((await iframe.boundingBox()).width - webWidth + 85) < 2);
+    assert.equal(
+      await selected.evaluate(() => getSelection().toString().trim()),
+      "Translate with layout.",
+    );
+    await split.press("ArrowRight");
+    assert(Math.abs((await panel.boundingBox()).width - wider.width + 16) < 2);
+    await chooseLayout("左侧嵌入");
+    const left = await panel.boundingBox();
+    assert(left.x + left.width <= (await iframe.boundingBox()).x);
+    await drag(split, 55, 0);
+    assert(Math.abs((await panel.boundingBox()).width - left.width - 55) < 2);
+    await drag(panel.getByRole("heading", { name: "AI 翻译" }), 160, 40);
+    await dialog.locator(".web-reader-translation.floating").waitFor();
+    const floating = await panel.boundingBox();
+    assert(
+      Math.abs(floating.x - left.x - 160) < 2 &&
+        Math.abs(floating.y - left.y - 40) < 2,
+    );
+    await drag(panel.locator('[data-edge="se"]'), 35, -55);
+    const resized = await panel.boundingBox();
+    assert(
+      Math.abs(resized.width - floating.width - 35) < 2 &&
+        Math.abs(resized.height - floating.height + 55) < 2,
+    );
+    await button("收起译文", panel).click();
+    await button("展开译文", panel).click();
+    await panel.getByText("仅翻译这段文字。").waitFor();
+    assert.deepEqual(await panel.boundingBox(), resized);
+    await chooseLayout("右侧嵌入");
+    await button("全屏浏览", dialog).click();
+    assert.equal((await panel.boundingBox()).width, resized.width);
+    await button("还原窗口", dialog).click();
+    assert.equal(generations.length, beforeCalls);
+    assert.equal(requests.length, beforePages);
+    await button("关闭译文", dialog).click();
+    await selected.selectText();
+    await button("翻译选区", dialog).click();
+    await panel.getByText("仅翻译这段文字。").waitFor();
+    assert.equal((await panel.boundingBox()).width, resized.width);
+    await chooseLayout("恢复默认布局");
+    assert.equal((await panel.boundingBox()).width, original.width);
     await button("关闭译文", dialog).click();
     await web.getByText("Installation", { exact: true }).click();
     await web.locator("#target").evaluate(
@@ -362,6 +417,30 @@ for (const engine of [chromium, webkit]) {
     await selected.selectText();
     await button("翻译选区", dialog).click();
     await dialog.getByText("仅翻译这段文字。").waitFor();
+    const bottom = panel.getByRole("separator", { name: "调整译文高度" });
+    await bottom.waitFor();
+    const mobile = await panel.boundingBox();
+    await drag(bottom, 0, -60);
+    const taller = await panel.boundingBox();
+    assert(Math.abs(taller.height - mobile.height - 60) < 2);
+    assert((await iframe.boundingBox()).height > 120);
+    await button("译文布局", panel).click();
+    await panel
+      .getByRole("slider", { name: "译文窗口高度" })
+      .press("ArrowDown");
+    await button("译文布局", panel).click();
+    assert.equal((await panel.boundingBox()).height, taller.height - 1);
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await split.waitFor();
+    assert.equal((await panel.boundingBox()).width, original.width);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await bottom.waitFor();
+    assert.equal((await panel.boundingBox()).height, taller.height - 1);
+    console.log(
+      "PASS " +
+        engine.name() +
+        ": translation panel resizing, docking, selection, collapse, fullscreen and responsive saved layouts",
+    );
     await button("关闭译文", dialog).click();
     await button("阅读", dialog).click();
     await dialog.locator(".web-reader-text").waitFor();

@@ -12,6 +12,7 @@ import {
   RefreshIcon,
 } from "naive-icons";
 import { languages, translateText } from "./translator.jsx";
+import NoteWindow from "./note-chat-window.jsx";
 import WebLayout, { address } from "./note-web-layout.jsx";
 
 function formatPage(page) {
@@ -86,6 +87,7 @@ const Content = React.memo(function Content({ html }) {
 
 export default function NoteWebReader({ initial, api, close }) {
   const dialog = useRef(null),
+    workspace = useRef(null),
     body = useRef(null),
     input = useRef(null);
   const [history, setHistory] = useState({ entries: [initial], index: 0 });
@@ -104,6 +106,7 @@ export default function NoteWebReader({ initial, api, close }) {
   const [selection, setSelection] = useState("");
   const [target, setTarget] = useState("auto");
   const [translation, setTranslation] = useState(null);
+  const [translationPanel, setTranslationPanel] = useState("");
   const request = useRef(null);
   const displayed = page?.url || url;
   useLayoutEffect(() => {
@@ -124,6 +127,7 @@ export default function NoteWebReader({ initial, api, close }) {
   function dismissTranslation() {
     request.current?.abort();
     setTranslation(null);
+    setTranslationPanel("");
   }
   useEffect(() => {
     const controller = new AbortController();
@@ -190,6 +194,7 @@ export default function NoteWebReader({ initial, api, close }) {
   }
   async function translate(text, language = target) {
     if (!text) return;
+    setTranslationPanel("");
     request.current?.abort();
     setMenu(null);
     if (new TextEncoder().encode(text).length > 100000) {
@@ -245,6 +250,7 @@ export default function NoteWebReader({ initial, api, close }) {
   }
   function escape() {
     if (menu) setMenu(null);
+    else if (translationPanel === "layout") setTranslationPanel("");
     else if (translation) dismissTranslation();
     else close();
   }
@@ -380,7 +386,7 @@ export default function NoteWebReader({ initial, api, close }) {
           翻译选区
         </Button>
       </div>
-      <div className="web-reader-body">
+      <div className="web-reader-body" ref={workspace}>
         {styled ? (
           <WebLayout
             page={page}
@@ -443,15 +449,14 @@ export default function NoteWebReader({ initial, api, close }) {
           </div>
         )}
         {translation && (
-          <section className="web-reader-translation" aria-label="AI 翻译结果">
-            <div className="row spread">
-              <h3>AI 翻译</h3>
-              <Tool
-                label="关闭译文"
-                icon={CloseIcon}
-                onClick={dismissTranslation}
-              />
-            </div>
+          <NoteWindow
+            container={workspace}
+            open={translationPanel !== "collapsed"}
+            setOpen={(open) => setTranslationPanel(open ? "" : "collapsed")}
+            panel={translationPanel}
+            setPanel={setTranslationPanel}
+            onClose={dismissTranslation}
+          >
             <select
               aria-label="翻译目标语言"
               value={target}
@@ -485,7 +490,7 @@ export default function NoteWebReader({ initial, api, close }) {
                 重新翻译
               </Button>
             )}
-          </section>
+          </NoteWindow>
         )}
       </div>
       {page && (

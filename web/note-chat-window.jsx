@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Card } from "animal-island-ui";
 import {
   GripIcon,
+  CloseIcon,
   BookOpenIcon,
   ListIcon,
   MinusIcon,
@@ -9,8 +10,32 @@ import {
   MessagesIcon,
 } from "naive-icons";
 
-const directoryDefaults = { mode: "auto", width: 280, height: 700 };
-const chatDefaults = { mode: "auto", width: 520, height: 700 };
+const panelTypes = {
+  translation: {
+    title: "AI 翻译",
+    label: "AI 翻译结果",
+    name: "译文",
+    rail: "web-reader-translation",
+    card: "note-translation-card",
+    defaults: { mode: "auto" },
+  },
+  directory: {
+    title: "笔记目录",
+    label: "笔记目录",
+    name: "目录",
+    rail: "notes-directory",
+    card: "note-directory-card",
+    defaults: { mode: "auto", width: 280, height: 700 },
+  },
+  chat: {
+    title: "问问这篇笔记",
+    label: "笔记助手",
+    name: "聊天",
+    rail: "note-chat-rail",
+    card: "note-chat",
+    defaults: { mode: "auto", width: 520, height: 700 },
+  },
+};
 const modes = {
   auto: "自动",
   float: "自由悬浮",
@@ -60,44 +85,15 @@ function IconButton({ label, active, onClick, children }) {
   );
 }
 
-export default function NoteChatWindow({
-  open,
-  setOpen,
+function noteSize({
+  view,
+  layout,
+  directory,
   reading,
   wide,
-  panel,
-  setPanel,
-  history,
+  open,
   directoryWidth,
-  onDirectoryWidth,
-  children,
 }) {
-  const rail = useRef(null),
-    gesture = useRef(null);
-  const directory = Boolean(onDirectoryWidth);
-  const defaults = directory ? directoryDefaults : chatDefaults;
-  const key = directory
-    ? "portal.notes.directory.layout.v1"
-    : "portal.notes.chat.layout.v1";
-  const panelID = directory ? "note-directory-panel" : "note-chat-panel";
-  const [layout, setLayout] = useState(() => readLayout(key, defaults));
-  const [view, setView] = useState(viewport);
-  useEffect(() => {
-    const resize = () => setView(viewport());
-    const vv = window.visualViewport;
-    window.addEventListener("resize", resize);
-    vv?.addEventListener("resize", resize);
-    vv?.addEventListener("scroll", resize);
-    return () => {
-      window.removeEventListener("resize", resize);
-      vv?.removeEventListener("resize", resize);
-      vv?.removeEventListener("scroll", resize);
-    };
-  }, []);
-  useEffect(() => {
-    if (!open) setPanel("");
-  }, [open, setPanel]);
-
   // Auto only occupies space outside the original 1440px reader shell.
   // Explicit split layouts can share that space while keeping a readable column.
   const auto = layout.mode === "auto";
@@ -130,6 +126,156 @@ export default function NoteChatWindow({
       ? Math.min(extra - 24, reading && wide ? 416 : 520)
       : clamp(layout.width, minWidth, maxWidth);
   const height = clamp(layout.height, minHeight, maxHeight);
+  return {
+    extra,
+    canDock,
+    dock,
+    pad,
+    width,
+    height,
+    minWidth,
+    maxWidth,
+    minHeight,
+    maxHeight,
+  };
+}
+
+// The web preview can be smaller than the viewport. Keep floating panels
+// inside its content area, leaving the browser toolbar and footer accessible.
+function translationSize({ view, layout, open }) {
+  const pad = 12;
+  const canDock = !view.compact;
+  const dock =
+    !open || layout.mode === "float"
+      ? ""
+      : view.compact
+        ? "bottom"
+        : layout.mode === "left"
+          ? "left"
+          : "right";
+  const bottom = dock === "bottom";
+  const side = dock && !bottom;
+  const maxWidth = Math.max(1, view.width - 2 * pad - (side ? 340 : 0));
+  const minWidth = Math.min(284, maxWidth);
+  const maxHeight = Math.max(
+    1,
+    view.height -
+      2 * pad -
+      (bottom ? Math.min(120, Math.round(view.height * 0.3)) : 0),
+  );
+  const minHeight = Math.min(220, maxHeight);
+  const width = bottom
+    ? maxWidth
+    : clamp(layout.width ?? view.width * 0.34, minWidth, maxWidth);
+  const height = side
+    ? maxHeight
+    : clamp(
+        layout.height ?? view.height * (bottom ? 0.48 : 0.78),
+        minHeight,
+        maxHeight,
+      );
+  return {
+    canDock,
+    dock,
+    pad,
+    width,
+    height,
+    minWidth,
+    maxWidth,
+    minHeight,
+    maxHeight,
+  };
+}
+
+export default function NoteChatWindow({
+  open,
+  setOpen,
+  reading,
+  wide,
+  panel,
+  setPanel,
+  history,
+  directoryWidth,
+  onDirectoryWidth,
+  container,
+  onClose,
+  children,
+}) {
+  const rail = useRef(null),
+    gesture = useRef(null);
+  const directory = Boolean(onDirectoryWidth);
+  const translation = Boolean(container);
+  const kind = translation ? "translation" : directory ? "directory" : "chat";
+  const {
+    title,
+    label,
+    name,
+    rail: railClass,
+    card,
+    defaults,
+  } = panelTypes[kind];
+  const layoutLabel = kind === "chat" ? "窗口布局" : name + "布局";
+  const panelID = "note-" + kind + "-panel";
+  const [view, setView] = useState(viewport);
+  const key =
+    "portal.notes." + kind + (view.compact ? ".mobile" : "") + ".layout.v1";
+  const [layout, setLayout] = useState(() => readLayout(key, defaults));
+  useLayoutEffect(() => {
+    if (translation) setLayout(readLayout(key, defaults));
+  }, [key, translation, defaults]);
+  useLayoutEffect(() => {
+    if (translation) {
+      const owner = container.current;
+      const resize = () =>
+        setView({
+          width: owner.clientWidth,
+          height: owner.clientHeight,
+          x: 0,
+          y: 0,
+          compact: matchMedia("(max-width: 759px)").matches,
+        });
+      const observer = new ResizeObserver(resize);
+      observer.observe(owner);
+      resize();
+      return () => observer.disconnect();
+    }
+    const resize = () => setView(viewport());
+    const vv = window.visualViewport;
+    window.addEventListener("resize", resize);
+    vv?.addEventListener("resize", resize);
+    vv?.addEventListener("scroll", resize);
+    return () => {
+      window.removeEventListener("resize", resize);
+      vv?.removeEventListener("resize", resize);
+      vv?.removeEventListener("scroll", resize);
+    };
+  }, [container, translation]);
+  useEffect(() => {
+    if (!open && !translation) setPanel("");
+  }, [open, setPanel, translation]);
+
+  const {
+    extra,
+    canDock,
+    dock,
+    pad,
+    width,
+    height,
+    minWidth,
+    maxWidth,
+    minHeight,
+    maxHeight,
+  } = translation
+    ? translationSize({ view, layout, open })
+    : noteSize({
+        view,
+        layout,
+        directory,
+        reading,
+        wide,
+        open,
+        directoryWidth,
+      });
   const x = clamp(
     layout.x ?? (directory ? pad : view.width - pad - width),
     pad,
@@ -141,6 +287,7 @@ export default function NoteChatWindow({
     view.height - pad - height,
   );
   useLayoutEffect(() => {
+    if (translation) return;
     const workspace = rail.current.parentElement;
     if (directory) {
       onDirectoryWidth(dock ? width : 0);
@@ -166,8 +313,19 @@ export default function NoteChatWindow({
     wide,
     directory,
     onDirectoryWidth,
+    translation,
     directory ? width : 0,
   ]);
+
+  const splitEdge = translation
+    ? { left: "e", right: "w", bottom: "n" }[dock]
+    : null;
+  const side = splitEdge === "e" || splitEdge === "w";
+  const resizeMode = dock === "bottom" ? "auto" : dock || "float";
+  const dimensions = [
+    ["width", "宽度", width, minWidth, maxWidth],
+    ["height", "高度", height, minHeight, maxHeight],
+  ].filter(([field]) => !splitEdge || field === (side ? "width" : "height"));
 
   function commit(next) {
     setLayout(next);
@@ -177,21 +335,53 @@ export default function NoteChatWindow({
       /* Session only. */
     }
   }
+  function resizeTo(prop, value) {
+    const size = splitEdge ? {} : { width, height };
+    commit({ ...layout, mode: resizeMode, ...size, [prop]: value });
+  }
+  function splitKeys(e) {
+    const [prop, , value, min, max] = dimensions[0];
+    const step = e.shiftKey ? 64 : 16;
+    const increase = side
+      ? dock === "left"
+        ? "ArrowRight"
+        : "ArrowLeft"
+      : "ArrowUp";
+    const decrease = side
+      ? dock === "left"
+        ? "ArrowLeft"
+        : "ArrowRight"
+      : "ArrowDown";
+    if (![increase, decrease, "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    resizeTo(
+      prop,
+      e.key === "Home"
+        ? min
+        : e.key === "End"
+          ? max
+          : clamp(value + (e.key === increase ? step : -step), min, max),
+    );
+  }
   function start(e, edge) {
     if (!open || !e.isPrimary || e.button !== 0 || gesture.current) return;
     e.preventDefault();
     rail.current.setPointerCapture(e.pointerId);
     const box = rail.current.getBoundingClientRect();
+    const origin = container?.current?.getBoundingClientRect() ?? view;
     gesture.current = {
       id: e.pointerId,
       edge,
-      mode: dock || "float",
+      mode: resizeMode,
       cx: e.clientX,
       cy: e.clientY,
-      x: box.left - view.x,
-      y: box.top - view.y,
+      x: box.left - origin.x,
+      y: box.top - origin.y,
       width,
-      height,
+      height:
+        side && edge === "move"
+          ? clamp(view.height * 0.78, minHeight, maxHeight)
+          : height,
     };
   }
   function move(e) {
@@ -227,7 +417,11 @@ export default function NoteChatWindow({
           dock ? maxWidth : view.width - g.x - pad,
         );
       if (g.edge.includes("n")) {
-        next.height = clamp(g.height - dy, minHeight, g.height + g.y - pad);
+        next.height = clamp(
+          g.height - dy,
+          minHeight,
+          dock ? maxHeight : g.height + g.y - pad,
+        );
         next.y = g.y + g.height - next.height;
       }
       if (g.edge.includes("s"))
@@ -237,8 +431,11 @@ export default function NoteChatWindow({
           dock ? maxHeight : view.height - g.y - pad,
         );
     }
-    g.next = next;
-    setLayout(next);
+    if (splitEdge && g.edge !== "move") {
+      const field = side ? "width" : "height";
+      g.next = { ...layout, mode: resizeMode, [field]: next[field] };
+    } else g.next = next;
+    setLayout(g.next);
   }
   function finish(e) {
     const g = gesture.current;
@@ -261,8 +458,19 @@ export default function NoteChatWindow({
       </aside>
     );
   const toggle = (name) => setPanel(panel === name ? "" : name);
-  const edges =
-    dock === "left"
+  let hint = "拖动标题可脱离正文，拖动边缘或角落可调整大小。";
+  if (translation)
+    hint = view.compact
+      ? "拖动顶边调整高度，拖动标题可悬浮。"
+      : "拖动分隔条调整宽度，拖动标题可悬浮。";
+  else if (!canDock)
+    hint =
+      reading && directory
+        ? "阅读模式下目录以悬浮窗打开。"
+        : "屏幕较窄，暂用悬浮窗。加宽窗口后可左右嵌入。";
+  const edges = splitEdge
+    ? [splitEdge]
+    : dock === "left"
       ? ["e", "s", "se"]
       : dock
         ? ["w", "s", "sw"]
@@ -271,12 +479,12 @@ export default function NoteChatWindow({
     <aside
       ref={rail}
       className={
-        (directory
-          ? "notes-directory note-panel-rail "
-          : "note-chat-rail note-panel-rail ") +
+        railClass +
+        " note-panel-rail " +
         (dock ? "docked" : open ? "floating" : "collapsed")
       }
-      aria-label={directory ? "笔记目录" : "笔记助手"}
+      data-dock={dock || undefined}
+      aria-label={label}
       style={
         open
           ? {
@@ -292,29 +500,26 @@ export default function NoteChatWindow({
       onLostPointerCapture={finish}
       onKeyDown={(e) => {
         if (e.key === "Escape" && panel) {
+          e.preventDefault();
           e.stopPropagation();
           setPanel("");
         }
       }}
     >
-      <Card
-        className={
-          (directory
-            ? "note-panel note-directory-card"
-            : "note-panel note-chat") + (open ? " is-open" : "")
-        }
-      >
+      <Card className={"note-panel " + card + (open ? " is-open" : "")}>
         <div className="note-chat-heading">
-          <h2
-            title={open ? "拖动标题可自由移动窗口" : undefined}
-            onPointerDown={(e) => start(e, "move")}
-          >
-            {open ? <GripIcon size={18} /> : <MessagesIcon size={19} />}
-            {directory ? "笔记目录" : "问问这篇笔记"}
-          </h2>
+          {(open || !translation) && (
+            <h2
+              title={open ? "拖动标题可自由移动窗口" : undefined}
+              onPointerDown={(e) => start(e, "move")}
+            >
+              {open ? <GripIcon size={18} /> : <MessagesIcon size={19} />}
+              {title}
+            </h2>
+          )}
           {open && (
             <>
-              {!directory && (
+              {kind === "chat" && (
                 <IconButton
                   label="对话列表"
                   active={panel === "history"}
@@ -324,7 +529,7 @@ export default function NoteChatWindow({
                 </IconButton>
               )}
               <IconButton
-                label={directory ? "目录布局" : "窗口布局"}
+                label={layoutLabel}
                 active={panel === "layout"}
                 onClick={() => toggle("layout")}
               >
@@ -333,31 +538,34 @@ export default function NoteChatWindow({
             </>
           )}
           {open ? (
-            <IconButton
-              label={directory ? "收起目录" : "收起聊天"}
-              onClick={() => setOpen(false)}
-            >
+            <IconButton label={"收起" + name} onClick={() => setOpen(false)}>
               <MinusIcon size={18} />
             </IconButton>
           ) : (
             <Button
               size="small"
               aria-expanded={false}
-              aria-controls="note-chat-panel"
+              aria-controls={panelID}
               onClick={() => setOpen(true)}
             >
-              展开聊天
+              {"展开" + name}
             </Button>
+          )}
+          {translation && (
+            <IconButton label="关闭译文" onClick={onClose}>
+              <CloseIcon size={18} />
+            </IconButton>
           )}
         </div>
         {panel === "layout" && (
-          <section
-            className="note-chat-drawer"
-            aria-label={directory ? "目录布局" : "窗口布局"}
-          >
-            <h3>{directory ? "目录布局" : "窗口布局"}</h3>
+          <section className="note-chat-drawer" aria-label={layoutLabel}>
+            <h3>{layoutLabel}</h3>
             <div className="note-chat-placements">
-              {Object.entries(modes).map(([mode, name]) => (
+              {Object.entries(
+                translation && view.compact
+                  ? { auto: "底部嵌入", float: "自由悬浮" }
+                  : modes,
+              ).map(([mode, name]) => (
                 <button
                   key={mode}
                   type="button"
@@ -374,34 +582,17 @@ export default function NoteChatWindow({
                 </button>
               ))}
             </div>
-            <p className="muted">
-              {canDock
-                ? "拖动标题可脱离正文，拖动边缘或角落可调整大小。"
-                : reading && directory
-                  ? "阅读模式下目录以悬浮窗打开。"
-                  : "屏幕较窄，暂用悬浮窗。加宽窗口后可左右嵌入。"}
-            </p>
-            {[
-              ["width", "宽度", width, minWidth, maxWidth],
-              ["height", "高度", height, minHeight, maxHeight],
-            ].map(([prop, label, value, min, max]) => (
+            <p className="muted">{hint}</p>
+            {dimensions.map(([prop, label, value, min, max]) => (
               <label key={prop}>
                 {label}
                 <input
                   type="range"
-                  aria-label={(directory ? "目录窗口" : "聊天窗口") + label}
+                  aria-label={name + "窗口" + label}
                   value={value}
                   min={min}
                   max={max}
-                  onChange={(e) =>
-                    commit({
-                      ...layout,
-                      mode: dock || "float",
-                      width,
-                      height,
-                      [prop]: Number(e.target.value),
-                    })
-                  }
+                  onChange={(e) => resizeTo(prop, Number(e.target.value))}
                 />
                 <output>{value} px</output>
               </label>
@@ -426,14 +617,29 @@ export default function NoteChatWindow({
         edges.map((edge) => (
           <span
             key={edge}
-            aria-hidden="true"
+            {...(splitEdge
+              ? {
+                  role: "separator",
+                  tabIndex: 0,
+                  "aria-label": side ? "调整译文宽度" : "调整译文高度",
+                  "aria-orientation": side ? "vertical" : "horizontal",
+                  "aria-controls": panelID,
+                  "aria-valuenow": dimensions[0][2],
+                  "aria-valuemin": dimensions[0][3],
+                  "aria-valuemax": dimensions[0][4],
+                  onKeyDown: splitKeys,
+                  title: side ? "左右拖动调整译文宽度" : "上下拖动调整译文高度",
+                }
+              : { "aria-hidden": true })}
             data-edge={edge}
-            className={
-              directory
-                ? "note-window-handle note-directory-handle"
-                : "note-window-handle note-chat-handle"
-            }
-            style={{ cursor: edge + "-resize" }}
+            className={"note-window-handle note-" + kind + "-handle"}
+            style={{
+              cursor: splitEdge
+                ? side
+                  ? "ew-resize"
+                  : "ns-resize"
+                : edge + "-resize",
+            }}
             onPointerDown={(e) => start(e, edge)}
           />
         ))}
