@@ -245,7 +245,7 @@ export default function WebLayout({ page, api, handlers, position, saved }) {
           break;
         }
         case "selection":
-          cb.selection(data.text);
+          cb.selection(data.text, data.dragging);
           break;
         case "scroll":
           cb.scroll(data.value);

@@ -1,4 +1,10 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import DOMPurify from "dompurify";
 import { Button, Tag } from "animal-island-ui";
@@ -108,23 +114,62 @@ export default function NoteWebReader({ initial, api, close }) {
   const [translation, setTranslation] = useState(null);
   const [translationPanel, setTranslationPanel] = useState("");
   const request = useRef(null);
+  const automatic = Boolean(translation && translationPanel !== "collapsed");
+  const pending = useRef(null);
+
+  // Only a new selection from the page can start a translation. Reopening a
+  // collapsed window or changing the layout must not submit a stale selection.
+  function selectText(text, dragging = false) {
+    clearTimeout(pending.current);
+    setSelection(text);
+    if (automatic && !dragging && text && text !== translation.text) {
+      pending.current = setTimeout(() => translate(text, target, true), 350);
+    }
+  }
+  const readSelection = useEffectEvent((dragging) => {
+    if (body.current) selectText(selected(body.current), dragging);
+  });
+  useLayoutEffect(() => {
+    if (translation?.text) {
+      const panel = workspace.current.querySelector("#note-translation-panel");
+      if (panel) panel.scrollTop = 0;
+    }
+  }, [translation?.text, target]);
   const displayed = page?.url || url;
   useLayoutEffect(() => {
     const el = dialog.current;
     el.showModal();
     if (!initial) input.current.focus();
-    const update = () => {
-      if (body.current) setSelection(selected(body.current));
+    let dragging = false;
+    const update = () => readSelection(dragging);
+    const start = (e) => {
+      if (e.isPrimary && e.button === 0 && body.current?.contains(e.target)) {
+        dragging = true;
+        clearTimeout(pending.current);
+      }
     };
-    document.addEventListener("selectionchange", update);
+    const finish = () => {
+      if (!dragging) return;
+      dragging = false;
+      update();
+    };
+    const events = new AbortController();
+    const options = { signal: events.signal, capture: true };
+    document.addEventListener("selectionchange", update, options);
+    document.addEventListener("pointerdown", start, options);
+    window.addEventListener("pointerup", finish, options);
+    window.addEventListener("pointercancel", finish, options);
+    window.addEventListener("blur", finish, options);
     return () => {
-      document.removeEventListener("selectionchange", update);
+      events.abort();
+      clearTimeout(pending.current);
       request.current?.abort();
       el.close();
     };
   }, [initial]);
 
   function dismissTranslation() {
+    clearTimeout(pending.current);
     request.current?.abort();
     setTranslation(null);
     setTranslationPanel("");
@@ -137,7 +182,7 @@ export default function NoteWebReader({ initial, api, close }) {
     setError("");
     setInteractive(false);
     setFailed(false);
-    setSelection("");
+    selectText("");
     setMenu(null);
     dismissTranslation();
     if (!url) return;
@@ -187,16 +232,20 @@ export default function NoteWebReader({ initial, api, close }) {
       input.current.reportValidity();
       return;
     }
+    clearTimeout(pending.current);
     const entries = [...history.entries.slice(0, history.index + 1), next]
       .filter(Boolean)
       .slice(-50);
     setHistory({ entries, index: entries.length - 1 });
   }
-  async function translate(text, language = target) {
+  async function translate(text, language = target, fromSelection = false) {
+    clearTimeout(pending.current);
     if (!text) return;
     setTranslationPanel("");
+    if (!fromSelection) setMenu(null);
+    if (text === translation?.text && language === target && !translation.error)
+      return;
     request.current?.abort();
-    setMenu(null);
     if (new TextEncoder().encode(text).length > 100000) {
       setTranslation({ text, error: "选区超过翻译上限，请缩小范围。" });
       return;
@@ -357,7 +406,7 @@ export default function NoteWebReader({ initial, api, close }) {
               onClick={() => {
                 setSimple(false);
                 setFailed(false);
-                setSelection("");
+                selectText("");
               }}
             >
               网页
@@ -367,7 +416,7 @@ export default function NoteWebReader({ initial, api, close }) {
               aria-pressed={!styled}
               onClick={() => {
                 setSimple(true);
-                setSelection("");
+                selectText("");
               }}
             >
               阅读
@@ -396,7 +445,7 @@ export default function NoteWebReader({ initial, api, close }) {
             handlers={{
               navigate,
               escape,
-              selection: setSelection,
+              selection: selectText,
               menu: showMenu,
               interactive: () => setInteractive(true),
               clear: () => {
@@ -404,7 +453,7 @@ export default function NoteWebReader({ initial, api, close }) {
                 setInteractive(false);
               },
               fallback: () => {
-                setSelection("");
+                selectText("");
                 setFailed(true);
               },
               scroll: (value) => rememberScroll(value, "layout:" + page.url),
@@ -452,7 +501,10 @@ export default function NoteWebReader({ initial, api, close }) {
           <NoteWindow
             container={workspace}
             open={translationPanel !== "collapsed"}
-            setOpen={(open) => setTranslationPanel(open ? "" : "collapsed")}
+            setOpen={(open) => {
+              clearTimeout(pending.current);
+              setTranslationPanel(open ? "" : "collapsed");
+            }}
             panel={translationPanel}
             setPanel={setTranslationPanel}
             onClose={dismissTranslation}
@@ -472,7 +524,9 @@ export default function NoteWebReader({ initial, api, close }) {
                 </option>
               ))}
             </select>
-            <blockquote dir="auto">{translation.text}</blockquote>
+            <blockquote key={translation.text} dir="auto">
+              {translation.text}
+            </blockquote>
             {translation.busy && <p role="status">正在翻译…</p>}
             {translation.error && <p role="alert">{translation.error}</p>}
             {translation.result && (
@@ -499,6 +553,8 @@ export default function NoteWebReader({ initial, api, close }) {
             <a target="_blank" href={displayed} rel="noopener noreferrer">
               这个按钮需要原站脚本，点击打开原网页
             </a>
+          ) : automatic ? (
+            "划词自动翻译已开启。收起或关闭译文后，改为手动翻译。"
           ) : failed ? (
             "原站样式加载失败，已切换到阅读视图。点击「网页」重试。"
           ) : (

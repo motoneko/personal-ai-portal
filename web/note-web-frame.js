@@ -142,9 +142,18 @@
     function selection() {
       return window.getSelection()?.toString().trim() || "";
     }
-    document.addEventListener("selectionchange", () =>
-      send("selection", { text: selection() }),
-    );
+    let dragging = false;
+    const reportSelection = () =>
+      send("selection", { text: selection(), dragging });
+    function finishSelection() {
+      if (!dragging) return;
+      dragging = false;
+      reportSelection();
+    }
+    document.addEventListener("selectionchange", reportSelection);
+    window.addEventListener("pointerup", finishSelection);
+    window.addEventListener("pointercancel", finishSelection);
+    window.addEventListener("blur", finishSelection);
     document.addEventListener("contextmenu", (e) => {
       const text = selection();
       if (!text) return;
@@ -154,7 +163,13 @@
     document.addEventListener("scroll", () =>
       send("scroll", { value: scrollY }),
     );
-    document.addEventListener("pointerdown", () => send("clear"));
+    document.addEventListener("pointerdown", (e) => {
+      send("clear");
+      if (e.isPrimary && e.button === 0) {
+        dragging = true;
+        reportSelection();
+      }
+    });
     document.addEventListener("click", follow);
     document.addEventListener("change", updateTabs);
     document.addEventListener("keydown", (e) => {

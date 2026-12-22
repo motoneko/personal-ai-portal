@@ -145,6 +145,8 @@ for (const engine of [chromium, webkit]) {
     assert.equal(page.context().pages().length, 1);
     assert.deepEqual(requests, [fixture]);
     await paragraph.selectText();
+    await page.waitForTimeout(520);
+    assert.equal(generations.length, 0);
     await paragraph.click({ button: "right", position: { x: 24, y: 10 } });
     await button("AI 翻译", dialog).waitFor();
     assert.equal(generations.length, 0);
@@ -164,7 +166,25 @@ for (const engine of [chromium, webkit]) {
     await page.screenshot({
       path: "test-results/web-reader-" + engine.name() + ".png",
     });
+    const originalText = dialog.locator(".web-reader-text");
+    const other = originalText.getByText("Other private context");
+    const quote = dialog.locator(".web-reader-translation blockquote");
+    const beforeRead = generations.length;
+    await other.selectText();
+    await quote.getByText("Other private context").waitFor();
+    await dialog.getByText("Ce paragraphe.").waitFor();
+    assert.deepEqual(generations.at(-1), {
+      mode: "translate",
+      prompt: "Other private context",
+      targetLanguage: "fr",
+    });
+    await dialog.locator(".web-reader-result").selectText();
+    await page.waitForTimeout(520);
+    assert.equal(generations.length, beforeRead + 1);
+    await originalText.getByRole("heading").selectText();
     await button("关闭译文", dialog).click();
+    await page.waitForTimeout(520);
+    assert.equal(generations.length, beforeRead + 1);
     await dialog.getByRole("link", { name: "Next" }).click();
     await page.waitForFunction(
       () =>
@@ -389,7 +409,53 @@ for (const engine of [chromium, webkit]) {
     assert.equal((await panel.boundingBox()).width, resized.width);
     await chooseLayout("恢复默认布局");
     assert.equal((await panel.boundingBox()).width, original.width);
+
+    const beforeAuto = generations.length;
+    const otherWeb = web.getByText("Do not translate this.");
+    await button("收起译文", panel).click();
+    await otherWeb.selectText();
+    await page.waitForTimeout(520);
+    await button("展开译文", panel).click();
+    await page.waitForTimeout(520);
+    assert.equal(generations.length, beforeAuto);
+    await title.selectText();
+    await otherWeb.selectText();
+    await quote.getByText("Do not translate this.").waitFor();
+    await panel.getByText("仅翻译这段文字。").waitFor();
+    assert.equal(generations.length, beforeAuto + 1);
+    assert.equal(generations.at(-1).prompt, "Do not translate this.");
+
+    // Keep the primary button down past the debounce interval. Partial
+    // selections must never reach the translator, even when dragging slowly.
+    const line = await title.boundingBox();
+    await page.mouse.move(line.x + 1, line.y + line.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(line.x + 100, line.y + line.height / 2, { steps: 5 });
+    await page.waitForTimeout(520);
+    const part = await title.evaluate(() => getSelection().toString().trim());
+    assert(
+      part && part !== "Example guide" && part !== "Do not translate this.",
+    );
+    assert.equal(generations.length, beforeAuto + 1);
+    await page.mouse.move(line.x + line.width - 12, line.y + line.height / 2, {
+      steps: 5,
+    });
+    await page.mouse.up();
+    await quote.getByText("Example guide").waitFor({ timeout: 5000 });
+    await panel.getByText("仅翻译这段文字。").waitFor();
+    assert.equal(generations.at(-1).prompt, "Example guide");
+    await title.selectText();
+    await page.waitForTimeout(520);
+    assert.equal(generations.length, beforeAuto + 2);
     await button("关闭译文", dialog).click();
+    await selected.selectText();
+    await page.waitForTimeout(520);
+    assert.equal(generations.length, beforeAuto + 2);
+    console.log(
+      "PASS " +
+        engine.name() +
+        ": continuous selection translation, manual mode, drag completion, language and cancellation",
+    );
     await web.getByText("Installation", { exact: true }).click();
     await web.locator("#target").evaluate(
       (el) =>
@@ -440,6 +506,45 @@ for (const engine of [chromium, webkit]) {
       "PASS " +
         engine.name() +
         ": translation panel resizing, docking, selection, collapse, fullscreen and responsive saved layouts",
+    );
+    // Simulate a slow response that arrives despite cancellation.
+    await page.evaluate(() => {
+      const originalFetch = window.fetch;
+      window.fetch = (url, options) => {
+        if (url !== "/portal-api/generate") return originalFetch(url, options);
+        window.fetch = originalFetch;
+        return new Promise((resolve) => {
+          window.finishOldTranslation = () => {
+            resolve(Response.json({ text: "过期的译文" }));
+            return options.signal.aborted;
+          };
+        });
+      };
+    });
+    await title.selectText();
+    await page.waitForFunction(() => !!window.finishOldTranslation);
+    await otherWeb.selectText();
+    await quote.getByText("Do not translate this.").waitFor();
+    await panel.getByText("仅翻译这段文字。").waitFor();
+    assert.equal(
+      await page.evaluate(() => window.finishOldTranslation()),
+      true,
+    );
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+    assert.equal(
+      await panel.locator(".web-reader-result").innerText(),
+      "仅翻译这段文字。",
+    );
+    assert.equal(await quote.innerText(), "Do not translate this.");
+    console.log(
+      "PASS " +
+        engine.name() +
+        ": mobile auto-translation discards late responses",
     );
     await button("关闭译文", dialog).click();
     await button("阅读", dialog).click();
