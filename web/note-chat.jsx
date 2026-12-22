@@ -145,6 +145,7 @@ export default function NoteChat({
   article,
   threads,
   blocks,
+  directoryWidth,
   reading,
   wide,
 }) {
@@ -367,6 +368,7 @@ export default function NoteChat({
       panel={panel}
       setPanel={setPanel}
       history={history}
+      directoryWidth={directoryWidth}
     >
       <div className="note-chat-context">
         <Tag color="app-green">当前笔记</Tag>

@@ -1,0 +1,451 @@
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import DOMPurify from "dompurify";
+import { Button, Tag } from "animal-island-ui";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CloseIcon,
+  ExpandIcon,
+  ExternalLinkIcon,
+  GlobeIcon,
+  RefreshIcon,
+} from "naive-icons";
+import { languages, translateText } from "./translator.jsx";
+
+function address(raw, base) {
+  try {
+    const u = new URL(raw, base);
+    if (
+      ["http:", "https:"].includes(u.protocol) &&
+      !u.username &&
+      !u.password &&
+      u.origin !== location.origin
+    )
+      return u.href;
+  } catch {
+    /* A malformed link is plain text. */
+  }
+  return "";
+}
+
+function formatPage(page) {
+  const doc = DOMPurify.sanitize(page.html, {
+    RETURN_DOM: true,
+    ALLOWED_TAGS:
+      "a p div main article section header nav aside footer blockquote pre code kbd samp strong b i em u s small sup sub br hr ul ol li dl dt dd h1 h2 h3 h4 h5 h6 table thead tbody tfoot tr td th caption figcaption details summary mark span".split(
+        " ",
+      ),
+    ALLOWED_ATTR: ["data-anchor", "href"],
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
+  });
+  for (const link of doc.querySelectorAll("a[href]")) {
+    const url = address(link.getAttribute("href"), page.url);
+    if (!url) link.removeAttribute("href");
+    else {
+      link.href = url;
+      link.rel = "noreferrer noopener";
+      link.target = "_blank";
+    }
+  }
+  const body = doc.querySelector("main") || doc;
+  if (!body.textContent.trim())
+    throw Error("此页没有可直接阅读的正文，请打开原网页。");
+  return body.innerHTML;
+}
+
+function selected(root) {
+  const selection = window.getSelection();
+  if (
+    !selection?.isCollapsed &&
+    root?.contains(selection?.anchorNode) &&
+    root.contains(selection.focusNode)
+  )
+    return selection.toString().trim();
+  return "";
+}
+
+function Tool({ label, icon: Icon, ...options }) {
+  return (
+    <button
+      type="button"
+      className="note-chat-icon"
+      title={label}
+      aria-label={label}
+      {...options}
+    >
+      <Icon size={21} />
+    </button>
+  );
+}
+
+const Content = React.memo(function Content({ html }) {
+  return (
+    <div
+      className="web-reader-text"
+      dir="auto"
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+});
+
+export default function NoteWebReader({ initial, api, close }) {
+  const dialog = useRef(null),
+    body = useRef(null),
+    input = useRef(null);
+  const [history, setHistory] = useState({ entries: [initial], index: 0 });
+  const url = history.entries[history.index];
+  const scrollOffsets = useRef(new Map());
+  const [draft, setDraft] = useState(initial);
+  const [page, setPage] = useState(null),
+    [error, setError] = useState("");
+  const [full, setFull] = useState(false);
+  const [menu, setMenu] = useState(null);
+  const [selection, setSelection] = useState("");
+  const [target, setTarget] = useState("auto");
+  const [translation, setTranslation] = useState(null);
+  const request = useRef(null);
+  const displayed = page?.url || url;
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    el.showModal();
+    if (!initial) input.current.focus();
+    const update = () => setSelection(selected(body.current));
+    document.addEventListener("selectionchange", update);
+    return () => {
+      document.removeEventListener("selectionchange", update);
+      request.current?.abort();
+      el.close();
+    };
+  }, [initial]);
+
+  function dismissTranslation() {
+    request.current?.abort();
+    setTranslation(null);
+  }
+  useEffect(() => {
+    const controller = new AbortController();
+    input.current.setCustomValidity("");
+    setDraft(url);
+    setPage(null);
+    setError("");
+    setSelection("");
+    setMenu(null);
+    dismissTranslation();
+    if (!url) return;
+    api("web-reader", {
+      method: "POST",
+      signal: controller.signal,
+      body: { url },
+    })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        const finalURL = address(data.url);
+        if (!finalURL) throw Error("无法打开该地址。");
+        setPage({ ...data, url: finalURL, html: formatPage(data) });
+        setDraft(finalURL);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message);
+      });
+    return () => controller.abort();
+  }, [api, history]);
+
+  useLayoutEffect(() => {
+    if (!page) return;
+    if (scrollOffsets.current.has(page.url)) {
+      body.current.scrollTop = scrollOffsets.current.get(page.url);
+      return;
+    }
+    body.current.scrollTop = 0;
+    try {
+      const hash = decodeURIComponent(new URL(page.url).hash.slice(1));
+      if (hash)
+        [...body.current.querySelectorAll("[data-anchor]")]
+          .find((el) => el.dataset.anchor === hash)
+          ?.scrollIntoView({ block: "start", behavior: "instant" });
+    } catch {
+      /* Keep malformed anchors at the start. */
+    }
+  }, [page]);
+
+  function navigate(raw) {
+    const value = raw.trim();
+    const next = address(
+      /^[a-z][a-z0-9+.-]*:/i.test(value) ? value : "https://" + value,
+    );
+    if (!next) {
+      input.current.setCustomValidity("请输入有效的外部 HTTP 或 HTTPS 网址");
+      input.current.reportValidity();
+      return;
+    }
+    const entries = [...history.entries.slice(0, history.index + 1), next]
+      .filter(Boolean)
+      .slice(-50);
+    setHistory({ entries, index: entries.length - 1 });
+  }
+  async function translate(text, language = target) {
+    if (!text) return;
+    request.current?.abort();
+    setMenu(null);
+    if (new TextEncoder().encode(text).length > 100000) {
+      setTranslation({ text, error: "选区超过翻译上限，请缩小范围。" });
+      return;
+    }
+    const controller = new AbortController();
+    request.current = controller;
+    setTranslation({ text, busy: true });
+    try {
+      const result = await translateText(
+        api,
+        text,
+        language,
+        controller.signal,
+      );
+      if (!controller.signal.aborted)
+        setTranslation({ text, result: result.text });
+    } catch (e) {
+      if (!controller.signal.aborted)
+        setTranslation({ text, error: e.message });
+    }
+  }
+  function contextMenu(e) {
+    const text = selected(body.current);
+    if (!text) return;
+    e.preventDefault();
+    const bounds = dialog.current.getBoundingClientRect();
+    setMenu({
+      text,
+      x: Math.max(bounds.left + 8, Math.min(e.clientX, bounds.right - 170)),
+      y: Math.max(bounds.top + 8, Math.min(e.clientY, bounds.bottom - 108)),
+    });
+  }
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setMenu(null);
+      setTranslation((prev) =>
+        prev && prev.result === text ? { ...prev, copied: true } : prev,
+      );
+    } catch {
+      setMenu(null);
+      setTranslation((prev) => ({
+        ...prev,
+        text: prev?.text || text,
+        error: "复制失败，请手动选择文字复制。",
+      }));
+    }
+  }
+  return createPortal(
+    <dialog
+      className="note-web-reader"
+      aria-label="网页浏览器"
+      ref={dialog}
+      data-full={full}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (menu) setMenu(null);
+        else if (translation) dismissTranslation();
+        else close();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") e.stopPropagation();
+      }}
+      onPointerDown={(e) => {
+        if (!e.target.closest(".web-reader-menu")) setMenu(null);
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (e.target === dialog.current) close();
+      }}
+    >
+      <div className="web-reader-bar">
+        <Tool
+          label="后退"
+          icon={ArrowLeftIcon}
+          disabled={!history.index}
+          onClick={() => setHistory({ ...history, index: history.index - 1 })}
+        />
+        <Tool
+          label="前进"
+          icon={ArrowRightIcon}
+          disabled={history.index + 1 >= history.entries.length}
+          onClick={() => setHistory({ ...history, index: history.index + 1 })}
+        />
+        <Tool
+          label="刷新网页"
+          icon={RefreshIcon}
+          disabled={!url}
+          onClick={() => setHistory({ ...history })}
+        />
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            navigate(draft);
+          }}
+        >
+          <GlobeIcon size={20} />
+          <input
+            ref={input}
+            type="text"
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            aria-label="网页地址"
+            placeholder="输入或粘贴网页地址"
+            value={draft}
+            onChange={(e) => {
+              e.currentTarget.setCustomValidity("");
+              setDraft(e.target.value);
+            }}
+          />
+          <Button htmlType="submit" size="small" disabled={!draft.trim()}>
+            前往
+          </Button>
+        </form>
+        {displayed && (
+          <a
+            href={displayed}
+            className="note-chat-icon"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="打开原网页"
+            aria-label="打开原网页"
+          >
+            <ExternalLinkIcon size={21} />
+          </a>
+        )}
+        <Tool
+          label={full ? "还原窗口" : "全屏浏览"}
+          icon={ExpandIcon}
+          onClick={() => setFull(!full)}
+        />
+        <Tool label="关闭网页" icon={CloseIcon} onClick={close} />
+      </div>
+      <div className="web-reader-info">
+        <Tag color="app-green">只读浏览</Tag>
+        <strong title={page?.title}>{page?.title || "网页阅读"}</strong>
+        <Button
+          size="small"
+          disabled={!selection}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => translate(selection)}
+        >
+          翻译选区
+        </Button>
+      </div>
+      <div className="web-reader-body">
+        <div
+          className="web-reader-scroll"
+          ref={body}
+          onScroll={(e) => {
+            setMenu(null);
+            if (!page) return;
+            const offsets = scrollOffsets.current;
+            offsets.set(page.url, e.currentTarget.scrollTop);
+            if (offsets.size > 50) offsets.delete(offsets.keys().next().value);
+          }}
+          onContextMenu={contextMenu}
+          onClick={(e) => {
+            const link = e.target.closest(".web-reader-text a[href]");
+            if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+              return;
+            e.preventDefault();
+            navigate(link.href);
+          }}
+        >
+          {!url || error ? (
+            <div className="web-reader-placeholder">
+              <GlobeIcon size={48} />
+              <h3>{error ? "暂时无法预览" : "在笔记旁阅读网页"}</h3>
+              {error && <p role="alert">{error}</p>}
+              <p>
+                支持公开文章和纯文本。需要登录、运行脚本或浏览 PDF
+                时，请打开原网页。
+              </p>
+              {url && (
+                <a target="_blank" rel="noopener noreferrer" href={url}>
+                  在新标签页打开
+                </a>
+              )}
+            </div>
+          ) : !page ? (
+            <p role="status">正在读取网页…</p>
+          ) : (
+            <Content html={page.html} />
+          )}
+        </div>
+        {translation && (
+          <section className="web-reader-translation" aria-label="AI 翻译结果">
+            <div className="row spread">
+              <h3>AI 翻译</h3>
+              <Tool
+                label="关闭译文"
+                icon={CloseIcon}
+                onClick={dismissTranslation}
+              />
+            </div>
+            <select
+              aria-label="翻译目标语言"
+              value={target}
+              onChange={(e) => {
+                const language = e.target.value;
+                setTarget(language);
+                translate(translation.text, language);
+              }}
+            >
+              {languages.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <blockquote dir="auto">{translation.text}</blockquote>
+            {translation.busy && <p role="status">正在翻译…</p>}
+            {translation.error && <p role="alert">{translation.error}</p>}
+            {translation.result && (
+              <>
+                <div className="web-reader-result" dir="auto">
+                  {translation.result}
+                </div>
+                <Button size="small" onClick={() => copy(translation.result)}>
+                  {translation.copied ? "已复制" : "复制译文"}
+                </Button>
+              </>
+            )}
+            {translation.error && (
+              <Button size="small" onClick={() => translate(translation.text)}>
+                重新翻译
+              </Button>
+            )}
+          </section>
+        )}
+      </div>
+      {page && (
+        <div className="web-reader-help">
+          选中文字后右键点「AI 翻译」，也可以使用上方的「翻译选区」。
+        </div>
+      )}
+      {menu && (
+        <div
+          className="web-reader-menu"
+          style={{ left: menu.x, top: menu.y }}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <Button
+            size="small"
+            type="primary"
+            onClick={() => translate(menu.text)}
+          >
+            AI 翻译
+          </Button>
+          <Button size="small" type="text" onClick={() => copy(menu.text)}>
+            复制原文
+          </Button>
+        </div>
+      )}
+    </dialog>,
+    document.body,
+  );
+}
