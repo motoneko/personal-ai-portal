@@ -2,12 +2,16 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
+	"html"
 	"io"
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -25,7 +29,13 @@ func (a *app) vpnStatus(w http.ResponseWriter, r *http.Request) {
 	v6, _ := netip.ParseAddr(os.Getenv("PORTAL_VPN_IPV6"))
 	const base = "/portal-api/status/vpn"
 	path, method := "/connections", "GET"
+	targetFrame := r.Method == "GET" && r.URL.Path == base+"/target"
 	switch {
+	case targetFrame:
+		if !vpnID.MatchString(r.URL.Query().Get("id")) {
+			fail(w, 400, "连接标识无效")
+			return
+		}
 	case r.Method == "GET" && r.URL.Path == base+"/echo":
 		nonce := r.URL.Query().Get("nonce")
 		if !vpnNonce.MatchString(nonce) {
@@ -87,10 +97,56 @@ func (a *app) vpnStatus(w http.ResponseWriter, r *http.Request) {
 	} else if resp.StatusCode == 200 {
 		b, e := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 		if e == nil && json.Valid(b) {
+			if targetFrame {
+				a.vpnTarget(w, r.URL.Query().Get("id"), b)
+				return
+			}
 			w.Header().Set("Content-Type", "application/json")
 			w.Write(b)
 			return
 		}
 	}
 	fail(w, 503, "暂时无法访问 VPN 连接服务")
+}
+
+//go:embed web/vpn-target.js
+var vpnTargetScript string
+
+var vpnHTTPSHost = regexp.MustCompile("^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]{2,63}$")
+
+// Derive the one permitted destination from a current flow. The portal never
+// dials it, and the opaque frame has no access to the portal or device cookies.
+func (a *app) vpnTarget(w http.ResponseWriter, id string, snapshot []byte) {
+	var data struct {
+		Rows []struct {
+			ID, Target, IP string
+			Port           int
+		}
+	}
+	if json.Unmarshal(snapshot, &data) != nil {
+		fail(w, 503, "暂时无法读取连接")
+		return
+	}
+	for _, row := range data.Rows {
+		if row.ID != id {
+			continue
+		}
+		host := row.Target
+		ip, err := netip.ParseAddr(row.IP)
+		if row.Port != 443 || len(host) > 253 || !vpnHTTPSHost.MatchString(host) ||
+			!readerAllowed(&url.URL{Scheme: "https", Host: host}, a.origin) ||
+			strings.HasSuffix(host, ".lan") || strings.HasSuffix(host, ".home.arpa") ||
+			row.IP != "" && (err != nil || !readerPublic(ip)) {
+			fail(w, 400, "仅支持已识别的外部 HTTPS 域名")
+			return
+		}
+		sum := sha256.Sum256([]byte(vpnTargetScript))
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", "sandbox allow-scripts; default-src 'none'; script-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'; connect-src https://"+host+"; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+		io.WriteString(w, "<!doctype html><meta charset=utf-8><body data-origin=\""+html.EscapeString(a.origin)+"\" data-host=\""+host+"\"><script>"+vpnTargetScript+"</script>")
+		return
+	}
+	fail(w, 409, "连接已结束")
 }

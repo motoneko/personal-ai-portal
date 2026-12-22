@@ -197,3 +197,17 @@
     padding-inline: 9px;
   }
 }
+.vpn-section button.vpn-endpoint {
+  background: transparent;
+  color: var(--animal-primary-color);
+  font: inherit;
+  font-size: 14px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.vpn-dialog p {
+  line-height: 1.6;
+}

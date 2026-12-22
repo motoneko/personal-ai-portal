@@ -128,6 +128,128 @@ function DomainCheck({ api }) {
     </div>
   );
 }
+function TargetCheck({ flow, close }) {
+  const dialog = useRef(null),
+    frame = useRef(null);
+  const [running, setRunning] = useState(false);
+  const [samples, setSamples] = useState([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const modal = dialog.current;
+    modal.showModal();
+    return () => modal.close();
+  }, []);
+  useEffect(() => {
+    if (!running) return;
+    let count = 0,
+      timer;
+    function stop(msg) {
+      setError(msg);
+      setRunning(false);
+    }
+    function arm() {
+      clearTimeout(timer);
+      timer = setTimeout(
+        () =>
+          stop("连接已结束、目标不可检测或检测窗口超时，请刷新连接后重试。"),
+        8500,
+      );
+    }
+    function receive(event) {
+      if (
+        !frame.current ||
+        event.source !== frame.current.contentWindow ||
+        event.origin !== "null" ||
+        event.data?.host !== flow.target
+      )
+        return;
+      const { sample } = event.data;
+      if (sample !== null && (!Number.isFinite(sample) || sample < 0)) return;
+      setSamples((s) => [...s, sample]);
+      if (++count === 6) setRunning(false);
+      else arm();
+    }
+    function hide() {
+      if (document.hidden) stop("页面进入后台，已停止检测。");
+    }
+    window.addEventListener("message", receive);
+    document.addEventListener("visibilitychange", hide);
+    arm();
+    const el = frame.current;
+    el.onload = () => el.contentWindow?.postMessage(flow.target, "*");
+    el.src = "/portal-api/status/vpn/target?id=" + encodeURIComponent(flow.id);
+    return () => {
+      clearTimeout(timer);
+      el.onload = null;
+      window.removeEventListener("message", receive);
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, [running, flow]);
+  const ordered = samples.filter((n) => n !== null).sort((a, b) => a - b);
+  const miss = samples.length - ordered.length;
+  return (
+    <dialog
+      ref={dialog}
+      onCancel={close}
+      className="vpn-dialog"
+      aria-label="检测访问目标"
+    >
+      <h3>本机到 {flow.target}</h3>
+      <p>
+        {flow.protocol} · {routes[flow.route]} · {flow.entry || "入口域名未知"}
+      </p>
+      <p>
+        确认后，当前浏览器向该域名首页发出 6 次 HTTPS HEAD 请求，不带 Cookie
+        和来源页。请确保当前设备也用这条线路访问该域名。
+      </p>
+      <p>
+        新请求遵循设备分流规则。跨域跳转、浏览器拦截和超时可能计入失败。结果仅代表本次检测，无法推算原连接的
+        IP 丢包。
+      </p>
+      {running && (
+        <iframe
+          hidden
+          title="目标链路检测"
+          ref={frame}
+          sandbox="allow-scripts"
+          referrerPolicy="no-referrer"
+        />
+      )}
+      {error && <p role="alert">{error}</p>}
+      <p role="status">
+        {samples.length ? (
+          <strong>
+            请求失败 {miss}/{samples.length}（{pct(miss, samples.length)}） ·{" "}
+            {ordered.length
+              ? "中位 " + ordered[Math.floor(ordered.length / 2)] + " ms"
+              : "暂无有效响应"}
+          </strong>
+        ) : running ? (
+          "检测中…"
+        ) : null}
+      </p>
+      <div className="vpn-actions">
+        <Button size="small" onClick={close}>
+          {running ? "停止并关闭" : "关闭"}
+        </Button>
+        {!running && (
+          <Button
+            type="primary"
+            size="small"
+            onClick={() => {
+              setSamples([]);
+              setError("");
+              setRunning(true);
+            }}
+          >
+            {samples.length ? "重新检测" : "开始检测"}
+          </Button>
+        )}
+      </div>
+    </dialog>
+  );
+}
+
 function Disconnect({ flow, submit, cancel, busy }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -212,6 +334,7 @@ export default function VPN({ api }) {
     [route, changeRoute] = useState(""),
     [order, sort] = useState("speed"),
     [index, page] = useState(0);
+  const [checking, check] = useState(null);
   const [choice, choose] = useState(null),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState("");
@@ -480,7 +603,21 @@ export default function VPN({ api }) {
                   <b>↑ {bytes(f.up, true)}</b>
                   <small>共 {bytes(f.upload + f.download)}</small>
                 </div>
-                <Quality flow={f} />
+                <div>
+                  <Quality flow={f} />
+                  {f.port === 443 &&
+                    f.target &&
+                    f.target !== location.hostname && (
+                      <button
+                        className="vpn-endpoint"
+                        type="button"
+                        aria-label={"检测目标 " + f.target}
+                        onClick={() => check(f)}
+                      >
+                        检测目标
+                      </button>
+                    )}
+                </div>
                 {f.route === "legacy" ? (
                   <small>只读</small>
                 ) : (
@@ -525,6 +662,7 @@ export default function VPN({ api }) {
         ) : (
           !error && <p>正在读取 VPN 连接…</p>
         )}
+        {checking && <TargetCheck flow={checking} close={() => check(null)} />}
         {choice && (
           <Disconnect
             flow={choice}

@@ -1,6 +1,7 @@
 import { chromium, webkit } from "playwright";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 const base = "http://127.0.0.1:8090";
 await mkdir("test-results", { recursive: true });
 for (const engine of [chromium, webkit]) {
@@ -111,6 +112,55 @@ for (const engine of [chromium, webkit]) {
     await section.screenshot({
       path: "test-results/vpn-" + engine.name() + ".png",
     });
+    const script = await readFile("web/vpn-target.js", "utf8");
+    const digest = createHash("sha256").update(script).digest("base64");
+    let attempts = 0;
+    await p.route("**/portal-api/status/vpn/target?*", (r) => {
+      assert.equal(
+        r.request().url(),
+        base + "/portal-api/status/vpn/target?id=" + id,
+      );
+      return r.fulfill({
+        contentType: "text/html",
+        headers: {
+          "Content-Security-Policy":
+            "sandbox allow-scripts; default-src 'none'; script-src 'sha256-" +
+            digest +
+            "'; connect-src https://docs.example; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+        },
+        body:
+          '<!doctype html><body data-origin="' +
+          base +
+          '" data-host="docs.example"><script>' +
+          script +
+          "</script>",
+      });
+    });
+    await context.addCookies([
+      {
+        name: "secret",
+        value: "never-send",
+        url: "https://docs.example/",
+        secure: true,
+        sameSite: "None",
+      },
+    ]);
+    await p.route("https://docs.example/**", async (r) => {
+      assert.equal(r.request().url(), "https://docs.example/");
+      assert.equal(r.request().method(), "HEAD");
+      const headers = await r.request().allHeaders();
+      assert.equal(headers.cookie, undefined);
+      assert.equal(headers.referer, undefined);
+      return ++attempts === 2 ? r.abort() : r.fulfill({ status: 204 });
+    });
+    await click("检测目标 docs.example");
+    assert.equal(attempts, 0);
+    await click("开始检测");
+    await section
+      .getByText(/请求失败 1\/6（16.7%）/)
+      .waitFor({ timeout: 14000 });
+    assert.equal(attempts, 6);
+    await click("关闭");
     await click("检测域名链路");
     await section.getByText(/未确认经过本机 VPN/).waitFor();
     await click("停止检测");
