@@ -48,6 +48,7 @@ jobs:
           node tests/claude-files.mjs
           node tests/fmhy.mjs
           node tests/notes-chat.mjs
+          node tests/note-web-reader.mjs
           npm run test:markdown
           npm run test:listening
           npm run test:drawing

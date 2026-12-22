@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, Card, Input, Tag } from "animal-island-ui";
-import { BookOpenIcon, RefreshIcon, LeafIcon } from "naive-icons";
+import { BookOpenIcon, RefreshIcon, LeafIcon, GlobeIcon } from "naive-icons";
 import { renderNote } from "./note-markdown.js";
 import NoteListening from "./note-listening.jsx";
 import NoteChat from "./note-chat.jsx";
+import NoteWindow from "./note-chat-window.jsx";
+import NoteWebReader from "./note-web-reader.jsx";
+import { useResumeNote, useReadingPosition } from "./note-progress.js";
 import ReaderSettings, {
   READER_DEFAULTS,
   useReaderSettings,
@@ -260,13 +263,37 @@ export default function Notes({ api }) {
   const chatThreads = useRef(Object.create(null));
   const modeButton = useRef(null);
   const [reading, setReading] = useState(false);
+  const [webURL, setWebURL] = useState(null);
+  const [directoryWidth, setDirectoryWidth] = useState(280);
+  const [directoryOpen, setDirectoryOpen] = useState(true);
+  const [directoryPanel, setDirectoryPanel] = useState("");
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  const [compact, setCompact] = useState(
+    () => matchMedia("(max-width:759px)").matches,
+  );
+  const directoryOverlay = reading || (compact && Boolean(selected));
+  useEffect(() => {
+    const media = matchMedia("(max-width:759px)");
+    const change = () => setCompact(media.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
+  useEffect(() => setOverlayOpen(false), [reading, compact, selected]);
+  useResumeNote(linkCatalog, selected, setSelected);
+  useReadingPosition(
+    article,
+    catalog && selected === note?.path ? selected : "",
+  );
   const [showSettings, setShowSettings] = useState(false);
   const [display, setDisplay, displaySaved] = useReaderSettings();
   const [expanded, setExpanded] = useState(() => new Set(["vllm-learning"]));
   useEffect(() => {
     document.body.classList.toggle("notes-reading-mode", reading);
     const escape = (e) => {
-      if (e.key === "Escape") {
+      if (
+        e.key === "Escape" &&
+        !document.querySelector("dialog.note-web-reader[open]")
+      ) {
         setReading(false);
         requestAnimationFrame(() =>
           modeButton.current
@@ -349,19 +376,47 @@ export default function Notes({ api }) {
     return [...result];
   }, [catalog]);
   function openNote(path) {
+    setOverlayOpen(false);
     setSelected(path);
     history.replaceState(null, "", "/notes/?note=" + encodeURIComponent(path));
-    if (matchMedia("(max-width: 700px)").matches)
-      article.current?.scrollIntoView({ behavior: "smooth" });
   }
   return (
     <div
       className="notes-page"
+      onClick={(e) => {
+        if (
+          e.defaultPrevented ||
+          e.metaKey ||
+          e.ctrlKey ||
+          e.shiftKey ||
+          e.altKey ||
+          e.button !== 0
+        )
+          return;
+        const link = e.target.closest?.(".markdown-note a[href]");
+        if (
+          !link ||
+          !/^https?:$/.test(link.protocol) ||
+          link.origin === location.origin ||
+          link.username ||
+          link.password
+        )
+          return;
+        e.preventDefault();
+        setWebURL(link.href);
+      }}
       style={readerStyle(display)}
       data-wide-reader={
         display.unlimitedWidth || display.width > READER_DEFAULTS.width
       }
     >
+      {webURL !== null && (
+        <NoteWebReader
+          api={api}
+          initial={webURL}
+          close={() => setWebURL(null)}
+        />
+      )}
       <div className="page-heading">
         <div>
           <Tag color="app-green" size="small">
@@ -415,7 +470,14 @@ export default function Notes({ api }) {
           <div
             className={`notes-workspace ${note && note.path === selected ? "has-note-chat" : ""}`}
           >
-            <aside className="notes-directory" aria-label="笔记目录">
+            <NoteWindow
+              open={directoryOverlay ? overlayOpen : directoryOpen}
+              setOpen={directoryOverlay ? setOverlayOpen : setDirectoryOpen}
+              panel={directoryPanel}
+              setPanel={setDirectoryPanel}
+              reading={reading}
+              onDirectoryWidth={setDirectoryWidth}
+            >
               <label htmlFor="notes-search">搜索笔记</label>
               <Input
                 id="notes-search"
@@ -474,7 +536,7 @@ export default function Notes({ api }) {
                   ))}
                 </details>
               ))}
-            </aside>
+            </NoteWindow>
             <Card className="note-reader">
               <article ref={article} tabIndex={-1} aria-label="笔记正文">
                 {noteError ? (
@@ -492,6 +554,15 @@ export default function Notes({ api }) {
                       >
                         {showSettings ? "收起显示设置" : "显示设置"}
                       </Button>
+                      <button
+                        type="button"
+                        className="note-chat-icon"
+                        aria-label="打开网页浏览器"
+                        title="打开网页浏览器"
+                        onClick={() => setWebURL("")}
+                      >
+                        <GlobeIcon size={21} />
+                      </button>
                       {reading && <span className="muted">Esc 退出</span>}
                     </div>
                     {showSettings && (
@@ -545,6 +616,7 @@ export default function Notes({ api }) {
                 article={article}
                 threads={chatThreads}
                 blocks={rendered.blocks}
+                directoryWidth={directoryWidth}
                 reading={reading}
                 wide={
                   display.unlimitedWidth ||

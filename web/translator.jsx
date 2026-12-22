@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Button, Card, Select } from "animal-island-ui";
-const languages = [
+export const languages = [
   ["auto", "自动（中文 → 英文，其他 → 中文）"],
   ["zh", "简体中文"],
   ["zh-TW", "繁体中文"],
@@ -18,6 +18,14 @@ const languages = [
   ["th", "泰语"],
   ["id", "印度尼西亚语"],
 ];
+export function translateText(api, prompt, targetLanguage, signal) {
+  return api("generate", {
+    method: "POST",
+    signal,
+    body: { mode: "translate", prompt, targetLanguage },
+  });
+}
+
 export default function Translator({ api }) {
   const [text, setText] = useState(""),
     [target, setTarget] = useState("auto"),
@@ -33,10 +41,7 @@ export default function Translator({ api }) {
     setResult("");
     setCopied(false);
     try {
-      const data = await api("generate", {
-        method: "POST",
-        body: { mode: "translate", prompt: text, targetLanguage: target },
-      });
+      const data = await translateText(api, text, target);
       setResult(data.text);
     } catch (e) {
       setError(e.message);

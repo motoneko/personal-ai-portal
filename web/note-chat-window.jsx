@@ -2,14 +2,15 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Card } from "animal-island-ui";
 import {
   GripIcon,
+  BookOpenIcon,
   ListIcon,
   MinusIcon,
   SidebarIcon,
   MessagesIcon,
 } from "naive-icons";
 
-const key = "portal.notes.chat.layout.v1";
-const defaults = { mode: "auto", width: 520, height: 700 };
+const directoryDefaults = { mode: "auto", width: 280, height: 700 };
+const chatDefaults = { mode: "auto", width: 520, height: 700 };
 const modes = {
   auto: "自动",
   float: "自由悬浮",
@@ -18,7 +19,7 @@ const modes = {
 };
 const clamp = (n, min, max) => Math.max(min, Math.min(max, Math.round(n)));
 
-function readLayout() {
+function readLayout(key, defaults) {
   try {
     const saved = JSON.parse(localStorage.getItem(key));
     if (saved && Object.hasOwn(modes, saved.mode)) {
@@ -67,11 +68,19 @@ export default function NoteChatWindow({
   panel,
   setPanel,
   history,
+  directoryWidth,
+  onDirectoryWidth,
   children,
 }) {
   const rail = useRef(null),
     gesture = useRef(null);
-  const [layout, setLayout] = useState(readLayout);
+  const directory = Boolean(onDirectoryWidth);
+  const defaults = directory ? directoryDefaults : chatDefaults;
+  const key = directory
+    ? "portal.notes.directory.layout.v1"
+    : "portal.notes.chat.layout.v1";
+  const panelID = directory ? "note-directory-panel" : "note-chat-panel";
+  const [layout, setLayout] = useState(() => readLayout(key, defaults));
   const [view, setView] = useState(viewport);
   useEffect(() => {
     const resize = () => setView(viewport());
@@ -93,41 +102,53 @@ export default function NoteChatWindow({
   // Explicit split layouts can share that space while keeping a readable column.
   const auto = layout.mode === "auto";
   const extra = clamp(view.page - 1440, 0, 544);
-  const dockLimit =
-    (reading && wide ? view.page : Math.min(view.page, 1440) + extra) -
-    56 -
-    24 -
-    (reading ? 0 : 304) -
-    380;
-  const canDock = dockLimit >= 320 && view.width >= 760;
+  const dockLimit = directory
+    ? Math.min(520, view.page - 460)
+    : (reading && wide ? view.page : Math.min(view.page, 1440) + extra) -
+      56 -
+      24 -
+      (reading || !directoryWidth ? 0 : directoryWidth + 24) -
+      380;
+  const canDock =
+    (directory ? !reading && dockLimit >= 240 : dockLimit >= 320) &&
+    view.width >= 760;
   const dock =
-    open && canDock && (auto ? extra >= 364 : layout.mode !== "float")
-      ? layout.mode === "left"
+    open &&
+    canDock &&
+    (auto ? directory || extra >= 364 : layout.mode !== "float")
+      ? layout.mode === "left" || (directory && auto)
         ? "left"
         : "right"
       : "";
   const pad = 12;
   const maxWidth = dock ? dockLimit : Math.max(1, view.width - pad * 2);
   const maxHeight = Math.max(1, view.height - pad * 2);
-  const minWidth = Math.min(320, maxWidth),
+  const minWidth = Math.min(directory ? 240 : 320, maxWidth),
     minHeight = Math.min(380, maxHeight);
   const width =
-    dock && auto
+    dock && auto && !directory
       ? Math.min(extra - 24, reading && wide ? 416 : 520)
       : clamp(layout.width, minWidth, maxWidth);
   const height = clamp(layout.height, minHeight, maxHeight);
   const x = clamp(
-    layout.x ?? view.width - pad - width,
+    layout.x ?? (directory ? pad : view.width - pad - width),
     pad,
     view.width - pad - width,
   );
   const y = clamp(
-    layout.y ?? view.height - pad - height,
+    layout.y ?? (directory ? pad : view.height - pad - height),
     pad,
     view.height - pad - height,
   );
   useLayoutEffect(() => {
     const workspace = rail.current.parentElement;
+    if (directory) {
+      onDirectoryWidth(dock ? width : 0);
+      if (dock) workspace.dataset.directoryDock = dock;
+      return () => {
+        delete workspace.dataset.directoryDock;
+      };
+    }
     if (!dock) return;
     workspace.dataset.chatDock = dock;
     workspace.style.setProperty(
@@ -138,7 +159,15 @@ export default function NoteChatWindow({
       delete workspace.dataset.chatDock;
       workspace.style.removeProperty("--chat-extra");
     };
-  }, [dock, extra, reading, wide]);
+  }, [
+    dock,
+    extra,
+    reading,
+    wide,
+    directory,
+    onDirectoryWidth,
+    directory ? width : 0,
+  ]);
 
   function commit(next) {
     setLayout(next);
@@ -218,6 +247,19 @@ export default function NoteChatWindow({
     if (g.next) commit(g.next);
   }
 
+  if (directory && !open)
+    return (
+      <aside ref={rail} className="directory-launcher">
+        <button
+          type="button"
+          aria-label="展开目录"
+          title="展开目录"
+          onClick={() => setOpen(true)}
+        >
+          <BookOpenIcon size={24} />
+        </button>
+      </aside>
+    );
   const toggle = (name) => setPanel(panel === name ? "" : name);
   const edges =
     dock === "left"
@@ -229,9 +271,12 @@ export default function NoteChatWindow({
     <aside
       ref={rail}
       className={
-        "note-chat-rail " + (dock ? "docked" : open ? "floating" : "collapsed")
+        (directory
+          ? "notes-directory note-panel-rail "
+          : "note-chat-rail note-panel-rail ") +
+        (dock ? "docked" : open ? "floating" : "collapsed")
       }
-      aria-label="笔记助手"
+      aria-label={directory ? "笔记目录" : "笔记助手"}
       style={
         open
           ? {
@@ -252,26 +297,34 @@ export default function NoteChatWindow({
         }
       }}
     >
-      <Card className={"note-chat" + (open ? " is-open" : "")}>
+      <Card
+        className={
+          (directory
+            ? "note-panel note-directory-card"
+            : "note-panel note-chat") + (open ? " is-open" : "")
+        }
+      >
         <div className="note-chat-heading">
           <h2
             title={open ? "拖动标题可自由移动窗口" : undefined}
             onPointerDown={(e) => start(e, "move")}
           >
             {open ? <GripIcon size={18} /> : <MessagesIcon size={19} />}
-            问问这篇笔记
+            {directory ? "笔记目录" : "问问这篇笔记"}
           </h2>
           {open && (
             <>
+              {!directory && (
+                <IconButton
+                  label="对话列表"
+                  active={panel === "history"}
+                  onClick={() => toggle("history")}
+                >
+                  <ListIcon size={19} />
+                </IconButton>
+              )}
               <IconButton
-                label="对话列表"
-                active={panel === "history"}
-                onClick={() => toggle("history")}
-              >
-                <ListIcon size={19} />
-              </IconButton>
-              <IconButton
-                label="窗口布局"
+                label={directory ? "目录布局" : "窗口布局"}
                 active={panel === "layout"}
                 onClick={() => toggle("layout")}
               >
@@ -280,7 +333,10 @@ export default function NoteChatWindow({
             </>
           )}
           {open ? (
-            <IconButton label="收起聊天" onClick={() => setOpen(false)}>
+            <IconButton
+              label={directory ? "收起目录" : "收起聊天"}
+              onClick={() => setOpen(false)}
+            >
               <MinusIcon size={18} />
             </IconButton>
           ) : (
@@ -295,8 +351,11 @@ export default function NoteChatWindow({
           )}
         </div>
         {panel === "layout" && (
-          <section className="note-chat-drawer" aria-label="窗口布局">
-            <h3>窗口布局</h3>
+          <section
+            className="note-chat-drawer"
+            aria-label={directory ? "目录布局" : "窗口布局"}
+          >
+            <h3>{directory ? "目录布局" : "窗口布局"}</h3>
             <div className="note-chat-placements">
               {Object.entries(modes).map(([mode, name]) => (
                 <button
@@ -318,7 +377,9 @@ export default function NoteChatWindow({
             <p className="muted">
               {canDock
                 ? "拖动标题可脱离正文，拖动边缘或角落可调整大小。"
-                : "屏幕较窄，暂用悬浮窗。加宽窗口后可左右嵌入。"}
+                : reading && directory
+                  ? "阅读模式下目录以悬浮窗打开。"
+                  : "屏幕较窄，暂用悬浮窗。加宽窗口后可左右嵌入。"}
             </p>
             {[
               ["width", "宽度", width, minWidth, maxWidth],
@@ -328,7 +389,7 @@ export default function NoteChatWindow({
                 {label}
                 <input
                   type="range"
-                  aria-label={"聊天窗口" + label}
+                  aria-label={(directory ? "目录窗口" : "聊天窗口") + label}
                   value={value}
                   min={min}
                   max={max}
@@ -357,7 +418,7 @@ export default function NoteChatWindow({
           </section>
         )}
         {panel === "history" && history}
-        <div id="note-chat-panel" hidden={!open || Boolean(panel)}>
+        <div id={panelID} hidden={!open || Boolean(panel)}>
           {children}
         </div>
       </Card>
@@ -367,7 +428,11 @@ export default function NoteChatWindow({
             key={edge}
             aria-hidden="true"
             data-edge={edge}
-            className="note-chat-handle"
+            className={
+              directory
+                ? "note-window-handle note-directory-handle"
+                : "note-window-handle note-chat-handle"
+            }
             style={{ cursor: edge + "-resize" }}
             onPointerDown={(e) => start(e, edge)}
           />
