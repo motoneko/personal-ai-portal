@@ -80,14 +80,13 @@ async function checkWorkspace(page, chat, calls, engine) {
   );
   await marker.first().click();
   await page.waitForFunction(
-    () => document.querySelector(".note-chat-log").scrollTop < 2,
+    () => document.querySelector(".note-chat-log").scrollTop === 0,
   );
   await marker.nth(1).press("Enter");
   await page.waitForFunction(() => {
     const root = document.querySelector(".note-chat-log");
-    return (
-      Math.abs(root.scrollTop - root.querySelectorAll(".user")[1].offsetTop) < 2
-    );
+    // Sample after the last smooth-scroll frame, including the final pixel.
+    return root.scrollTop === root.querySelectorAll(".user")[1].offsetTop;
   });
   await chat
     .locator('.note-chat-markers button:nth-child(2)[aria-current="location"]')
