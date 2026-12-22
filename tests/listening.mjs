@@ -161,7 +161,10 @@ try {
   assert.equal(await audio.evaluate((el) => el.playbackRate), 1.5);
   await page.getByRole("button", { name: "收起听笔记", exact: true }).click();
   assert.ok(await audio.isVisible());
+  await page.getByRole("button", { name: "展开目录", exact: true }).click();
   await page.getByRole("button", { name: other.title, exact: true }).click();
+  await page.getByRole("heading", { name: "下一篇", exact: true }).waitFor();
+  await page.getByRole("button", { name: "展开目录", exact: true }).waitFor();
   assert.equal(
     await audio.getAttribute("src"),
     "/portal-api/listen/audio/" + id,
