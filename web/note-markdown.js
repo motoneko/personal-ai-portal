@@ -21,7 +21,12 @@ const noteURL = (path, hash = "") =>
 
 // Parse extensions as tokens: never rewrite Markdown inside fenced or inline code.
 // Only locally generated math is rendered after the untrusted HTML is sanitized.
-export function renderNote(content, currentPath, catalog = []) {
+export function renderNote(
+  content,
+  currentPath,
+  catalog = [],
+  { inlineDiagrams = Boolean(currentPath) } = {},
+) {
   const nonce = "note-" + crypto.randomUUID();
   const math = [],
     wiki = [];
@@ -368,7 +373,7 @@ export function renderNote(content, currentPath, catalog = []) {
     const diagram = language.toLowerCase() === "mermaid";
     blocks.push({ code: code.textContent, language });
     // Notes render diagrams inline. Chat keeps its opt-in preview below the code.
-    if (diagram && currentPath) {
+    if (diagram && inlineDiagrams) {
       frame.classList.add("note-diagram");
       frame.dataset.diagramSlot = slot.dataset.codeSlot;
       continue;

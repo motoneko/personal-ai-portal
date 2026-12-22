@@ -2,6 +2,177 @@ import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 const base = process.env.PORTAL_TEST_URL || "http://127.0.0.1:8090";
+const diagramSource = "flowchart LR\n  A[输入] --> B[输出]";
+const diagramFence = "```mermaid\n" + diagramSource + "\n```";
+
+async function checkWorkspace(page, chat, calls, engine) {
+  const callCount = calls.length;
+  const control = (name) => chat.getByRole("button", { name, exact: true });
+  const field = chat.locator("#note-chat-question");
+  const figure = page.locator(".reader-surface figure.note-diagram").first();
+  const preview = chat.locator(".note-chat-selection");
+  const marker = chat.locator(".note-chat-markers button");
+  assert.equal(
+    await control("对话列表").getAttribute("aria-expanded"),
+    "false",
+  );
+  assert.equal(await chat.locator(".note-chat-thread").count(), 0);
+  await field.fill("保留草稿");
+  await control("收起聊天").click();
+  await figure.locator("img").click();
+  await preview.locator("figure img").waitFor();
+  assert.equal(await field.inputValue(), "保留草稿");
+  await control("新对话").click();
+  assert.equal(await field.inputValue(), "");
+  assert.equal(await marker.count(), 0);
+  assert.equal(await preview.count(), 0);
+  await figure.getByRole("button", { name: "查看源码" }).click();
+  await figure.getByRole("button", { name: "引用图表" }).press("Enter");
+  await preview.locator("figure img").waitFor();
+  // A selection ending inside a diagram includes the complete source once.
+  await figure.evaluate((el) => {
+    const range = document.createRange();
+    range.setStartBefore(el.previousElementSibling);
+    range.setEnd(el.querySelector("code").firstChild, 3);
+    const selection = getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+  await preview.locator(".katex").waitFor();
+  await preview.locator("figure img").waitFor();
+  await page.evaluate(() => getSelection().removeAllRanges());
+  assert.equal(calls.length, callCount);
+  const submit = async (prompt, n) => {
+    await field.fill(prompt);
+    await control("发送问题").click();
+    await chat
+      .locator(".note-chat-message.assistant")
+      .nth(n - 1)
+      .waitFor();
+    assert.equal(await marker.count(), n);
+  };
+  await submit("图中 $x_i$ 是什么？", 1);
+  const sent = calls.at(-1);
+  assert.deepEqual(sent.history, []);
+  assert(sent.noteSelection.includes("$V$"));
+  assert.equal(sent.noteSelection.split(diagramFence).length, 2);
+  assert(!/查看图表|引用图表|data:image|复制代码/.test(sent.noteSelection));
+  await chat.locator(".note-chat-message.user .katex").waitFor();
+  const answer = chat.locator(".note-chat-message.assistant").first();
+  await answer.locator(".note-math-display .katex").waitFor();
+  await answer.locator("figure img").waitFor();
+  await chat.locator(".note-chat-quote summary").click();
+  await chat.locator(".note-chat-quote img").waitFor();
+  await chat.locator(".note-chat-quote .katex").waitFor();
+  await chat.locator(".note-chat-quote summary").click();
+  await submit("第二个问题", 2);
+  assert.equal(calls.at(-1).history.length, 2);
+  assert.deepEqual(Object.keys(calls.at(-1).history[0]).sort(), [
+    "content",
+    "role",
+  ]);
+  await submit("第三个问题", 3);
+  await marker.nth(1).hover();
+  assert.match(
+    await chat.locator(".note-chat-tooltip").textContent(),
+    /第二个问题/,
+  );
+  await marker.first().click();
+  await page.waitForFunction(
+    () => document.querySelector(".note-chat-log").scrollTop === 0,
+  );
+  await marker.nth(1).press("Enter");
+  await page.waitForFunction(() => {
+    const root = document.querySelector(".note-chat-log");
+    // Sample after the last smooth-scroll frame, including the final pixel.
+    return root.scrollTop === root.querySelectorAll(".user")[1].offsetTop;
+  });
+  await chat
+    .locator('.note-chat-markers button:nth-child(2)[aria-current="location"]')
+    .waitFor();
+  const position = await chat
+    .locator(".note-chat-log")
+    .evaluate((el) => el.scrollTop);
+  await control("窗口布局").click();
+  await control("窗口布局").click();
+  assert.equal(
+    await chat.locator(".note-chat-log").evaluate((el) => el.scrollTop),
+    position,
+  );
+  await chat.locator(".note-chat-log").evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await chat
+    .locator(".note-chat-markers button:last-child[aria-current]")
+    .waitFor();
+  await control("对话列表").click();
+  assert.equal(await chat.locator(".note-chat-thread").count(), 2);
+  await chat
+    .locator(".note-chat-thread")
+    .filter({ hasText: "这篇说什么" })
+    .click();
+  assert.equal(await field.inputValue(), "保留草稿");
+  await preview.locator("figure img").waitFor();
+  assert.equal(await marker.count(), 1);
+  await control("对话列表").click();
+  await chat.locator(".note-chat-thread").filter({ hasText: "图中" }).click();
+  assert.equal(await marker.count(), 3);
+  await field.fill("移动时保持输入");
+  const drag = async (locator, dx, dy) => {
+    const rect = await locator.boundingBox();
+    const x = rect.x + rect.width / 2,
+      y = rect.y + rect.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 6 });
+    await page.mouse.up();
+  };
+  await page
+    .locator(".notes-workspace")
+    .evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+  const initial = await chat.boundingBox();
+  assert(initial.width > 340);
+  await drag(chat.locator(".note-chat-heading h2"), -500, 55);
+  await page.locator(".note-chat-rail.floating").waitFor();
+  const floating = await chat.boundingBox();
+  assert(Math.abs(floating.x - initial.x + 500) < 2);
+  await drag(page.locator('.note-chat-handle[data-edge="se"]'), 100, -80);
+  const resized = await chat.boundingBox();
+  assert(Math.abs(resized.width - floating.width - 100) < 2);
+  assert(Math.abs(resized.height - floating.height + 80) < 2);
+  assert.equal(await field.inputValue(), "移动时保持输入");
+  await marker.nth(1).hover();
+  await page.screenshot({
+    path: "test-results/notes-chat-" + engine + "-floating.png",
+  });
+  const place = async (name) => {
+    await control("窗口布局").click();
+    await control(name).click();
+  };
+  const reader = page.locator(".note-reader");
+  await place("左侧嵌入");
+  const left = await chat.boundingBox();
+  assert(left.x + left.width <= (await reader.boundingBox()).x);
+  await drag(page.locator('.note-chat-handle[data-edge="e"]'), 80, 0);
+  assert(Math.abs((await chat.boundingBox()).width - left.width - 80) < 2);
+  await place("右侧嵌入");
+  const right = await reader.boundingBox();
+  assert(right.x + right.width <= (await chat.boundingBox()).x);
+  const stored = await page.evaluate(() =>
+    localStorage.getItem("portal.notes.chat.layout.v1"),
+  );
+  assert.equal(JSON.parse(stored).mode, "right");
+  assert(!stored.includes("移动时保持输入"));
+  await page.reload();
+  await page.locator('.notes-workspace[data-chat-dock="right"]').waitFor();
+  assert(Math.abs((await chat.boundingBox()).width - left.width - 80) < 2);
+  assert.equal(await marker.count(), 0);
+  assert.equal(await field.inputValue(), "");
+  await place("恢复默认布局");
+  assert(Math.abs((await chat.boundingBox()).width - initial.width) < 2);
+}
+
 for (const engine of [chromium, webkit]) {
   const browser = await engine.launch({
     headless: true,
@@ -30,7 +201,7 @@ for (const engine of [chromium, webkit]) {
         path: "vllm-learning/second.md",
         title: "第二篇",
         updated: 1700000000,
-        content: "# 第二篇\n\n不同的上下文。",
+        content: "# 第二篇\n\n不同的上下文。$V$\n\n" + diagramFence,
       },
     ];
     await page.route("**/portal-api/notes**", (r) => {
@@ -57,7 +228,9 @@ for (const engine of [chromium, webkit]) {
           json: failure
             ? { error: "上游暂不可用" }
             : {
-                text: "## 维度解释\n\n$L$ 是序列长度。\n\n```python\nx.shape\n```\n<script>window.CHAT_XSS=true</script>",
+                text: calls.at(-1).prompt.startsWith("图中")
+                  ? "$$x_i^2$$\n\n" + diagramFence
+                  : "## 维度解释\n\n$L$ 是序列长度。\n\n```python\nx.shape\n```\n<script>window.CHAT_XSS=true</script>",
               },
         });
       } catch {}
@@ -209,6 +382,7 @@ for (const engine of [chromium, webkit]) {
       2,
       "late answer leaked into new note",
     );
+    await checkWorkspace(page, chat, calls, engine.name());
     await page
       .getByRole("button", { name: "进入阅读模式", exact: true })
       .click();
@@ -298,7 +472,7 @@ for (const engine of [chromium, webkit]) {
     assert.equal(await unlimited.getAttribute("aria-checked"), "false");
     assert.deepEqual(errors, []);
     console.log(
-      `PASS ${engine.name()}: original and unlimited reader widths, LaTeX selection, note context, Markdown/math/code, thread isolation, cancellation and mobile`,
+      `PASS ${engine.name()}: original and unlimited reader widths, LaTeX selection, note context, Markdown/math/code, thread isolation, cancellation, mobile, draggable panels, prompt markers and Mermaid quotes`,
     );
   } catch (error) {
     const pages = browser.contexts().flatMap((c) => c.pages());
