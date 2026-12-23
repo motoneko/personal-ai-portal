@@ -1251,6 +1251,8 @@ body {
   overflow-wrap: anywhere;
 }
 .note-reader {
+  /* The island card must not animate its padding while anchoring a paragraph. */
+  transition: none !important;
   overflow-wrap: anywhere;
   min-width: 0;
   min-height: 480px;
@@ -3029,16 +3031,20 @@ figure.note-diagram .note-diagram-scroll img {
   background: #fff;
   color-scheme: light;
 }
-body:has(.note-web-reader[open]) {
+body:has(.note-web-reader[data-full="true"]) {
   overflow: hidden;
 }
 .note-web-reader {
-  width: min(1440px, 96vw);
-  height: min(960px, 92dvh);
+  position: fixed;
+  inset: auto;
+  z-index: 50;
+  container: web-reader / inline-size;
+  box-sizing: border-box;
   max-width: 100vw;
   max-height: 100dvh;
   padding: 0;
-  margin: auto;
+  margin: 0;
+  overscroll-behavior: contain;
   color: var(--animal-text-color);
   background: var(--animal-bg-color);
   border: 1px solid var(--animal-border-color);
@@ -3051,13 +3057,71 @@ body:has(.note-web-reader[open]) {
   flex-direction: column;
 }
 .note-web-reader[data-full="true"] {
-  width: 100vw;
-  height: 100dvh;
   border-radius: 0;
 }
-.note-web-reader::backdrop {
-  background: #221c1466;
-  backdrop-filter: blur(4px);
+.note-web-reader[data-full="false"] :is(.web-reader-bar, .web-reader-info) {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.note-web-reader[data-full="false"] :is(.web-reader-bar, .web-reader-info):active {
+  cursor: grabbing;
+}
+.web-reader-bar input {
+  user-select: text;
+}
+.web-window-grip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  min-width: 0;
+}
+.web-window-grip svg {
+  flex: none;
+  color: var(--animal-text-color-muted);
+}
+.web-window-grip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.web-window-edge {
+  z-index: 2;
+}
+.web-window-edge[data-edge^="n"] { top: 0; }
+.web-window-edge[data-edge^="s"] { bottom: 0; }
+.web-window-edge[data-edge$="w"] { left: 0; }
+.web-window-edge[data-edge$="e"] { right: 0; }
+.web-window-edge[data-edge="w"],
+.web-window-edge[data-edge="e"] { width: 7px; }
+.web-window-edge[data-edge="n"],
+.web-window-edge[data-edge="s"] { height: 7px; }
+.web-window-edge[data-edge="ne"],
+.web-window-edge[data-edge="nw"] { width: 14px; height: 14px; }
+.web-compare-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--animal-border-color);
+  border-radius: 20px;
+  background: var(--animal-bg-color);
+  padding: 7px 12px;
+  color: var(--animal-text-color);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+.web-compare-button:is(:hover,[aria-pressed="true"]) {
+  background: var(--animal-primary-color-bg);
+}
+body:has(.note-web-reader[data-split="true"]) .notes-workspace {
+  display: block;
+  width: calc(50vw - 36px);
+  margin-inline: calc(50% - 50vw + 18px) 0;
+}
+body:has(.note-web-reader[data-split="true"]) .notes-workspace > :is(.note-panel-rail,.directory-launcher) {
+  display: none;
 }
 .web-reader-bar,
 .web-reader-info,
@@ -3184,7 +3248,7 @@ body:has(.note-web-reader[open]) {
   max-width: 480px;
   line-height: 1.8;
 }
-/* Within a modal both the panel and its handles follow the preview bounds. */
+/* Translation controls follow the browser window, not the page viewport. */
 .web-reader-body .web-reader-translation.docked {
   position: relative;
   top: auto;
@@ -3289,12 +3353,11 @@ body:has(.note-web-reader[open]) {
   svg {
   filter: brightness(1.7) saturate(0.75);
 }
-@media (max-width: 759px) {
-  .note-web-reader {
-    width: 100vw;
-    height: 100dvh;
-    border-radius: 0;
-  }
+@container web-reader (max-width: 390px) {
+  .web-compare-button { padding: 8px; }
+  .web-compare-button span { display: none; }
+}
+@container web-reader (max-width: 759px) {
   .web-reader-bar,
   .web-reader-info {
     padding: 8px 12px;
@@ -3325,6 +3388,8 @@ body:has(.note-web-reader[open]) {
   .web-reader-help {
     padding: 8px 12px max(8px, env(safe-area-inset-bottom));
   }
+}
+@media (max-width: 759px) {
   .note-reading-controls {
     gap: 6px;
   }

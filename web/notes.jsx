@@ -7,7 +7,11 @@ import NoteListening from "./note-listening.jsx";
 import NoteChat from "./note-chat.jsx";
 import NoteWindow from "./note-chat-window.jsx";
 import NoteWebReader from "./note-web-reader.jsx";
-import { useResumeNote, useReadingPosition } from "./note-progress.js";
+import {
+  useResumeNote,
+  useReadingPosition,
+  keepParagraph,
+} from "./note-progress.js";
 import ReaderSettings, {
   READER_DEFAULTS,
   useReaderSettings,
@@ -279,7 +283,7 @@ export default function Notes({ api }) {
     return () => media.removeEventListener("change", change);
   }, []);
   useEffect(() => setOverlayOpen(false), [reading, compact, selected]);
-  useResumeNote(linkCatalog, selected, setSelected);
+  useResumeNote(linkCatalog, selected, setSelected, setReading);
   useReadingPosition(
     article,
     catalog && selected === note?.path ? selected : "",
@@ -288,6 +292,15 @@ export default function Notes({ api }) {
   const [display, setDisplay, displaySaved] = useReaderSettings();
   const [expanded, setExpanded] = useState(() => new Set(["vllm-learning"]));
   useEffect(() => {
+    if (!selected) return;
+    const folder = selected.includes("/")
+      ? selected.slice(0, selected.lastIndexOf("/"))
+      : "笔记库";
+    setExpanded((previous) =>
+      previous.has(folder) ? previous : new Set([...previous, folder]),
+    );
+  }, [selected]);
+  React.useLayoutEffect(() => {
     document.body.classList.toggle("notes-reading-mode", reading);
     const escape = (e) => {
       if (
@@ -312,6 +325,7 @@ export default function Notes({ api }) {
     };
   }, [reading]);
   function toggleReading() {
+    keepParagraph(article);
     setReading((value) => !value);
     if (reading)
       requestAnimationFrame(() =>
@@ -414,6 +428,7 @@ export default function Notes({ api }) {
         <NoteWebReader
           api={api}
           initial={webURL}
+          onReflow={() => keepParagraph(article)}
           close={() => setWebURL(null)}
         />
       )}

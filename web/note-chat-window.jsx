@@ -232,7 +232,7 @@ export default function NoteChatWindow({
           height: owner.clientHeight,
           x: 0,
           y: 0,
-          compact: matchMedia("(max-width: 759px)").matches,
+          compact: owner.clientWidth < 760,
         });
       const observer = new ResizeObserver(resize);
       observer.observe(owner);
