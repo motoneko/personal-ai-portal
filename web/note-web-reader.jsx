@@ -15,9 +15,12 @@ import {
   ExpandIcon,
   ExternalLinkIcon,
   GlobeIcon,
+  GripIcon,
+  SidebarIcon,
   RefreshIcon,
 } from "naive-icons";
 import { languages, translateText } from "./translator.jsx";
+import useWebWindow from "./note-web-window.jsx";
 import NoteWindow from "./note-chat-window.jsx";
 import WebLayout, { address } from "./note-web-layout.jsx";
 
@@ -91,7 +94,7 @@ const Content = React.memo(function Content({ html }) {
   );
 });
 
-export default function NoteWebReader({ initial, api, close }) {
+export default function NoteWebReader({ initial, api, close, onReflow }) {
   const dialog = useRef(null),
     workspace = useRef(null),
     body = useRef(null),
@@ -107,7 +110,17 @@ export default function NoteWebReader({ initial, api, close }) {
   const [simple, setSimple] = useState(false);
   const [failed, setFailed] = useState(false);
   const styled = page?.layout && !simple && !failed;
-  const [full, setFull] = useState(false);
+  const win = useWebWindow(dialog, onReflow);
+  const lastInitial = useRef(initial);
+  const externalLink = useEffectEvent(() => {
+    if (initial) navigate(initial);
+    else input.current?.focus({ preventScroll: true });
+  });
+  useEffect(() => {
+    if (lastInitial.current === initial) return;
+    lastInitial.current = initial;
+    externalLink();
+  }, [initial]);
   const [menu, setMenu] = useState(null);
   const [selection, setSelection] = useState("");
   const [target, setTarget] = useState("auto");
@@ -137,9 +150,7 @@ export default function NoteWebReader({ initial, api, close }) {
   }, [translation?.text, target]);
   const displayed = page?.url || url;
   useLayoutEffect(() => {
-    const el = dialog.current;
-    el.showModal();
-    if (!initial) input.current.focus();
+    if (!lastInitial.current) input.current.focus({ preventScroll: true });
     let dragging = false;
     const update = () => readSelection(dragging);
     const start = (e) => {
@@ -164,9 +175,8 @@ export default function NoteWebReader({ initial, api, close }) {
       events.abort();
       clearTimeout(pending.current);
       request.current?.abort();
-      el.close();
     };
-  }, [initial]);
+  }, []);
 
   function dismissTranslation() {
     clearTimeout(pending.current);
@@ -297,11 +307,25 @@ export default function NoteWebReader({ initial, api, close }) {
       }));
     }
   }
+  function dismiss() {
+    if (win.split) onReflow();
+    close();
+  }
+  const keydown = useEffectEvent((e) => {
+    if (e.key === "Escape" && !e.defaultPrevented) {
+      e.preventDefault();
+      escape();
+    }
+  });
+  useEffect(() => {
+    document.addEventListener("keydown", keydown);
+    return () => document.removeEventListener("keydown", keydown);
+  }, []);
   function escape() {
     if (menu) setMenu(null);
     else if (translationPanel === "layout") setTranslationPanel("");
     else if (translation) dismissTranslation();
-    else close();
+    else dismiss();
   }
   function rememberScroll(value, key) {
     setMenu(null);
@@ -315,23 +339,16 @@ export default function NoteWebReader({ initial, api, close }) {
       className="note-web-reader"
       aria-label="网页浏览器"
       ref={dialog}
-      data-full={full}
-      onCancel={(e) => {
-        e.preventDefault();
-        escape();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") e.stopPropagation();
-      }}
+      open
+      {...win.props}
       onPointerDown={(e) => {
         if (!e.target.closest(".web-reader-menu")) setMenu(null);
       }}
       onClick={(e) => {
         e.stopPropagation();
-        if (e.target === dialog.current) close();
       }}
     >
-      <div className="web-reader-bar">
+      <div className="web-reader-bar" {...win.title}>
         <Tool
           label="后退"
           icon={ArrowLeftIcon}
@@ -390,14 +407,26 @@ export default function NoteWebReader({ initial, api, close }) {
             <ExternalLinkIcon size={21} />
           </a>
         )}
+        {win.canSplit && (
+          <button
+            type="button"
+            className="web-compare-button"
+            aria-label={win.split ? "恢复悬浮" : "并排阅读"}
+            aria-pressed={win.split}
+            onClick={win.toggleSplit}
+          >
+            <SidebarIcon size={18} />
+            <span>{win.split ? "恢复悬浮" : "并排阅读"}</span>
+          </button>
+        )}
         <Tool
-          label={full ? "还原窗口" : "全屏浏览"}
+          label={win.full ? "还原窗口" : "全屏浏览"}
           icon={ExpandIcon}
-          onClick={() => setFull(!full)}
+          onClick={win.toggleFull}
         />
-        <Tool label="关闭网页" icon={CloseIcon} onClick={close} />
+        <Tool label="关闭网页" icon={CloseIcon} onClick={dismiss} />
       </div>
-      <div className="web-reader-info">
+      <div className="web-reader-info" {...win.title}>
         {page?.layout ? (
           <div className="web-reader-view" role="group" aria-label="显示方式">
             <button
@@ -425,7 +454,17 @@ export default function NoteWebReader({ initial, api, close }) {
         ) : (
           <Tag color="app-green">只读浏览</Tag>
         )}
-        <strong title={page?.title}>{page?.title || "网页阅读"}</strong>
+        <strong
+          className="web-window-grip"
+          tabIndex={win.full ? undefined : 0}
+          onKeyDown={win.keys}
+          title={
+            win.full ? page?.title : "拖动或用方向键移动窗口，拖动边缘调整大小"
+          }
+        >
+          {!win.full && <GripIcon size={18} />}
+          <span>{page?.title || "网页阅读"}</span>
+        </strong>
         <Button
           size="small"
           disabled={!selection}
@@ -580,6 +619,7 @@ export default function NoteWebReader({ initial, api, close }) {
           </Button>
         </div>
       )}
+      {win.handles}
     </dialog>,
     document.body,
   );
