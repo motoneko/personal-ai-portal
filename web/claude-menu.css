@@ -208,3 +208,65 @@
   .claude-menu-chevron {
   transform: rotate(180deg);
 }
+
+.claude-copy-menu.claude-translation {
+  width: 420px;
+  padding: 12px;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.claude-translation .claude-menu-header {
+  padding: 0 0 8px 4px;
+}
+.claude-translation label,
+.claude-translation-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.claude-translation label,
+.claude-translation summary {
+  color: var(--animal-text-color-secondary);
+  font-size: 13px;
+}
+.claude-translation select {
+  min-width: 0;
+  flex: 1;
+  font: inherit;
+  color: var(--animal-text-color);
+  background: var(--animal-bg-color-secondary);
+  border: 1px solid var(--animal-border-color);
+  border-radius: 12px;
+  padding: 8px;
+}
+.claude-translation summary {
+  cursor: pointer;
+  padding: 12px 4px;
+}
+.claude-translation details > div,
+.claude-translation-result {
+  white-space: pre-wrap;
+  user-select: text;
+  overflow: auto;
+  overscroll-behavior: contain;
+  line-height: 1.65;
+  padding: 12px;
+  border-radius: 12px;
+}
+.claude-translation details > div {
+  max-height: 16dvh;
+  margin-bottom: 8px;
+  background: var(--animal-bg-color-secondary);
+}
+.claude-translation-result {
+  background: var(--animal-primary-color-bg);
+  font-size: 16px;
+  max-height: 40dvh;
+}
+.claude-translation [role="alert"] {
+  color: var(--animal-error-color);
+}
+.claude-translation-actions {
+  justify-content: flex-end;
+  padding-top: 12px;
+}

@@ -142,13 +142,13 @@ diagonally through a bounded safe cone toward it. Phones use inline, one-at-a-ti
 accordion groups. Arrow Right opens/focuses a group; Arrow Left/Escape returns to
 its trigger. Escape outside a submenu dismisses the menu.
 
-For saved sessions, scrolling up first traverses the native xterm buffer
-with its original rendering. Up to a quarter of the rail is reserved for it.
-Earlier positions open saved turns above a live terminal strip without
-resizing the PTY. Assistant Markdown is sanitized and rendered once per
-snapshot. User messages and long replies remain plain text. Drag to the bottom or use the live button to return.
-Each visit takes a fresh snapshot. Login and unsaved sessions retain xterm's
-1500-line output scrollbar. Reading never sends input to the PTY.
+## 连续回看与选区翻译
+
+向上滚动、触摸滑动和拖动右侧滑块共用同一条滚动区域。早期对话按当前终端的字体、行高和配色排列，紧接浏览器保留的 xterm 输出。回看期间终端继续接收数据，点右下角的向下箭头可以回到最新位置。尚无已保存对话的会话和登录终端沿用 xterm 自带的滚动条。
+
+早期对话取自 Claude 保存的用户与助手文字。这里无法还原当时的逐帧重绘、工具输出或光标位置。客户端会尽量排除与实时缓冲区开头重复的整段文字，加载历史不会向 PTY 写入内容。
+
+在工作会话中选中实时输出或已保存对话的文字，右键点「AI 翻译」。工具栏「复制」菜单内也提供同一入口。仅在主动触发后将选区交给栖站翻译接口，默认中文译成英文、其他语言译成中文。可以切换目标语言、查看原文、重新翻译或复制译文。请勿选中敏感凭据。登录终端隐藏翻译入口。
 
 The private claude-context service requires Docker volume subpath support and
 an initialized Claude home. For a fresh installation, start claude-runtime

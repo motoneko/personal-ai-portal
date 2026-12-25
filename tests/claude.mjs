@@ -204,6 +204,10 @@ for (const [name, engine, viewport] of [
       .getByRole("button", { name: "登录 Claude", exact: true })
       .click();
     await page.getByText("已连接 · 输入将发送到服务器上的 Claude").waitFor();
+    await page.locator(".xterm-screen").click({ button: "right" });
+    await page.locator(".claude-copy-menu").waitFor();
+    assert.equal(await page.locator(".claude-copy-menu").getByText("AI 翻译").count(), 0);
+    await page.getByLabel("关闭复制菜单").click();
     await page
       .getByLabel("终端输入", { exact: true })
       .fill("one-time-fixture-code");

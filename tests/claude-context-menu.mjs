@@ -44,6 +44,10 @@ export async function checkContextMenu(page, fixture) {
     await target.click();
   };
   await open();
+  const translate = page
+    .locator(".claude-copy-menu")
+    .getByRole("button", { name: "AI 翻译", exact: true });
+  assert.equal(await translate.isDisabled(), true);
   assert.equal(
     await page
       .getByRole("button", { name: "复制选中文字", exact: true })
@@ -104,6 +108,7 @@ export async function checkContextMenu(page, fixture) {
   await open();
   await click("切换网页全屏");
   await page.locator(".is-terminal-fullscreen").waitFor();
+  await checkTranslation(page, fixture, translate);
   await open();
   const bounds = await page.locator(".claude-copy-menu").boundingBox(),
     viewport = page.viewportSize();
@@ -155,6 +160,77 @@ export async function checkContextMenu(page, fixture) {
   console.log(
     "PASS right-click: copy, paste, denied permission fallback, search, TXT, fullscreen, interrupt; same socket and terminal",
   );
+}
+
+async function checkTranslation(page, fixture, translate) {
+  const requests = [],
+    before = fixture.inputs.length;
+  const endpoint = "**/portal-api/generate";
+  await page.route(endpoint, async (route) => {
+    requests.push(route.request().postDataJSON());
+    if (requests.length === 2)
+      return route.fulfill({ status: 503, json: { error: "翻译暂不可用" } });
+    return route.fulfill({
+      json: { text: requests.length === 1 ? "代码\n<img src=x>" : "コード" },
+    });
+  });
+  await page.waitForFunction(() =>
+    document.querySelector(".xterm-rows")?.textContent.includes("Claude Code"),
+  );
+  await page.waitForFunction(
+    () =>
+      document.querySelector(".xterm-screen").offsetHeight > innerHeight * 0.65,
+  );
+  const row = await page.locator(".xterm-rows > div").first().boundingBox();
+  const y = row.y + row.height / 2;
+  await page.mouse.move(row.x + 1, y);
+  await page.mouse.down();
+  await page.mouse.move(row.x + 90, y, { steps: 10 });
+  await page.mouse.up();
+  await page.mouse.click(row.x + 20, y, { button: "right" });
+  await translate.waitFor();
+  assert.equal(requests.length, 0);
+  await translate.click({ timeout: 5000 });
+  const dialog = page.getByRole("dialog", { name: "AI 翻译结果" });
+  await dialog.getByText("代码 <img src=x>").waitFor({ timeout: 5000 });
+  assert.equal(await dialog.locator("img").count(), 0);
+  assert.equal(requests.length, 1);
+  assert.match(requests[0].prompt, /^Claude[^\n]*$/);
+  assert.doesNotMatch(requests[0].prompt, /Ready|img/);
+  assert.deepEqual(requests[0], {
+    mode: "translate",
+    prompt: requests[0].prompt,
+    targetLanguage: "auto",
+  });
+  const bounds = await dialog.boundingBox();
+  assert.ok(
+    bounds.x >= 0 &&
+      bounds.y >= 0 &&
+      bounds.x + bounds.width <= page.viewportSize().width + 1 &&
+      bounds.y + bounds.height <= page.viewportSize().height + 1,
+  );
+  await page.screenshot({
+    path: `test-results/claude-translation-${page.viewportSize().width}.png`,
+  });
+  await dialog.getByRole("button", { name: "复制译文" }).click();
+  await dialog.getByText("已复制", { exact: true }).waitFor();
+  assert.equal(
+    await page.evaluate(() => window.clipboardText),
+    "代码\n<img src=x>",
+  );
+  await dialog.getByLabel("翻译目标语言").selectOption("ja");
+  await dialog.getByRole("alert").waitFor();
+  await dialog.getByRole("button", { name: "重新翻译" }).click();
+  await dialog.getByText("コード", { exact: true }).waitFor();
+  assert.deepEqual(
+    requests.slice(1),
+    [1, 2].map(() => ({ ...requests[0], targetLanguage: "ja" })),
+  );
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(fixture.inputs.length, before);
+  assert.equal(await page.locator(".is-terminal-fullscreen").count(), 1);
+  await page.unroute(endpoint);
 }
 
 async function checkMenuAim(page, expectedSide) {
