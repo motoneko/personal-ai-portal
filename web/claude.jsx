@@ -27,6 +27,7 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
     xterm = useRef(),
     sendRef = useRef(),
     copyRef = useRef(),
+    historyFrame = useRef(),
     transportRef = useRef(),
     previousReconnect = useRef(reconnectSignal),
     applyAppearance = useRef(),
@@ -227,6 +228,7 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
         }
         if (out.data) await new Promise((done) => term.write(out.data, done));
         if (disposed) return;
+        if (out.data || out.reset) historyFrame.current?.(term, out.reset);
         setEnded(out.exited);
         if (out.exited) {
           term.options.disableStdin = true;
@@ -360,6 +362,7 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
             <ContextScroll
               id={terminal.kind === "session" ? terminal.id : null}
               api={api}
+              historyFrame={historyFrame}
               terminal={xterm}
               appearance={appearance}
             >

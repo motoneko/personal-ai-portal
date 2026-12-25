@@ -676,6 +676,10 @@ html[data-session-pending] .claude-terminal-mount {
   line-height: var(--terminal-row);
   color: var(--context-ink);
 }
+.context-stream {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .context-body article {
   display: grid;
   grid-template-columns: 2ch minmax(0, 1fr);
