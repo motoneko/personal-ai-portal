@@ -101,3 +101,100 @@ export function findTerminalText(
   term.scrollToLine(row);
   return { ...found, index: index + 1, total: matches.length };
 }
+
+// Claude enables mouse reporting in full-screen mode. In that mode xterm
+// sends drags to the PTY and disables its selection service. Wait until the
+// gesture is clear, then let xterm handle a click normally or a drag with
+// its local selection modifier. Keep xterm's own wide-cell and wrap logic.
+export function bindTerminalMouse(container, terminal) {
+  const mac = navigator.platform.startsWith("Mac");
+  let pending = null;
+  function cancel() {
+    pending = null;
+    document.removeEventListener("mousemove", drag, true);
+    document.removeEventListener("mouseup", release, true);
+  }
+  function begin(local) {
+    const { screen, down } = pending;
+    cancel();
+    if (!container.contains(screen)) return;
+    screen.dispatchEvent(
+      new MouseEvent("mousedown", {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+        detail: down.detail,
+        clientX: down.clientX,
+        clientY: down.clientY,
+        buttons: 1,
+        shiftKey: local && !mac,
+        altKey: local && mac,
+      }),
+    );
+  }
+  function drag(event) {
+    if (!(event.buttons & 1)) return cancel();
+    if (
+      Math.hypot(
+        event.clientX - pending.down.clientX,
+        event.clientY - pending.down.clientY,
+      ) >= 3
+    )
+      begin(true);
+  }
+  function release(event) {
+    // Capture runs before xterm's document mouseup listener.
+    if (event.button === 0) begin(false);
+  }
+  function down(event) {
+    if (!event.isTrusted) return;
+    cancel();
+    if (event.button === 2 || (mac && event.ctrlKey && event.button === 0)) {
+      // Keep the context menu local, including when xterm reports all buttons.
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    const term = terminal.current;
+    const screen = event.target.closest(".xterm-screen");
+    if (
+      !term ||
+      term.modes.mouseTrackingMode === "none" ||
+      event.button !== 0 ||
+      event.shiftKey ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      !screen
+    )
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    term.clearSelection();
+    // Rows and spans can be replaced by output while the button is down.
+    pending = { screen, down: event };
+    if (event.detail > 1) return begin(true);
+    document.addEventListener("mousemove", drag, true);
+    document.addEventListener("mouseup", release, true);
+  }
+  function hover(event) {
+    // In all-motion mode even a hover report clears xterm's selection.
+    if (
+      !event.buttons &&
+      event.target.closest(".xterm") &&
+      terminal.current?.hasSelection() &&
+      terminal.current.modes.mouseTrackingMode === "any"
+    )
+      event.stopPropagation();
+  }
+  const listeners = new AbortController();
+  const options = { capture: true, signal: listeners.signal };
+  container.addEventListener("mousedown", down, options);
+  container.addEventListener("mousemove", hover, options);
+  container.addEventListener("pointercancel", cancel, options);
+  window.addEventListener("blur", cancel, { signal: listeners.signal });
+  return () => {
+    cancel();
+    listeners.abort();
+  };
+}

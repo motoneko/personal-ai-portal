@@ -3,6 +3,7 @@ import { Button } from "animal-island-ui";
 import { MenuGroups, MenuItem, MenuIcon } from "./claude-menu.jsx";
 import { TerminalTranslation } from "./claude-translation.jsx";
 import {
+  bindTerminalMouse,
   terminalText,
   writeClipboard,
   findTerminalText,
@@ -12,7 +13,7 @@ import {
 // xterm selection or to text selected elsewhere on the page.
 function selectedText(container, terminal, target) {
   const history = container.current?.querySelector(".context-body");
-  if (!history || target?.closest(".xterm"))
+  if (!history || target?.closest(".claude-live-screen"))
     return terminal.current?.getSelection() || "";
   const range = window.getSelection();
   if (
@@ -166,6 +167,7 @@ export function TerminalCopy({
   useEffect(() => {
     const target = container.current;
     if (!target) return;
+    const disposeMouse = bindTerminalMouse(target, terminal);
     // WebKit may clear a DOM selection between right-button down and contextmenu.
     let pressed = null;
     const remember = (event) => {
@@ -191,6 +193,7 @@ export function TerminalCopy({
     target.addEventListener("pointerdown", remember, true);
     target.addEventListener("contextmenu", context, true);
     return () => {
+      disposeMouse();
       target.removeEventListener("pointerdown", remember, true);
       target.removeEventListener("contextmenu", context, true);
     };
