@@ -16,13 +16,39 @@
 
 ## 部署与回滚
 
-已有 Obsidian 和 Claude 的生产部署始终合并三个文件：
+已启用 Obsidian、Claude 和协作房间的部署保留全部四个配置文件。首次启用自动更新时先确认可以中断当前终端，只更新这两个服务。
 
 ```sh
-docker compose -f compose.yml -f compose.obsidian.yml -f compose.claude.yml up -d --build
+compose() {
+  docker compose -f compose.yml -f compose.obsidian.yml -f compose.claude.yml -f compose.rooms.yml "$@"
+}
+compose build claude-runtime
+compose up -d --no-deps claude-updater
+compose logs --tail 10 claude-updater
+# 确认版本检查成功后再切换执行器
+compose up -d --no-deps claude-runtime
+compose exec -T claude-runtime claude --version
 ```
 
-首次启用时在服务器私密目录生成 `.claude.env`（权限 0600），包含随机生成的至少 32 字节 `CLAUDE_GATEWAY_KEY`。它仅供门户与执行器签名请求，不能作为浏览器登录凭据。不要提交该文件。生产镜像与代码按 PR 最新提交的全部 CI 成功后再部署。先停止安全采集定时器并等待相关 oneshot 完成，检查无额度重置或讲解生成任务，备份源码、镜像及数据库；健康检查和只读笔记挂载检查成功后恢复定时器。回滚恢复上一版镜像及对应 compose 配置，不覆盖用户新数据，不删除卷。
+首次启用时在服务器私密目录生成 `.claude.env`（权限 0600），包含随机生成的至少 32 字节 `CLAUDE_GATEWAY_KEY`。它仅供门户与执行器签名请求，不能作为浏览器登录凭据。不要提交该文件。部署先备份源码、镜像与持久化数据，回滚时恢复上一版镜像及对应 Compose 配置，不覆盖用户新数据，不删除卷。
+
+### Claude Code 自动更新
+
+`claude-updater` 启动时和每次成功检查 30 分钟后查询 [Anthropic 官方 npm 包](https://code.claude.com/docs/en/setup#install-with-npm) 的 `latest`。只接收更高的正式版本号。程序按 CPU 架构下载对应版本的官方 Linux 原生包，禁止执行 npm 生命周期脚本。发布前用空白的临时用户目录检查实际版本、启动选项、登录状态格式、官方提供商和 Remote Control 禁用策略。检查失败时保留当前程序，5 分钟后重试。连续 2 小时没有成功检查会导致健康检查失败，首次启动宽限 10 分钟。
+
+更新服务使用独立网络，唯一的持久化挂载是 `claude-cli`。它没有网关密钥、登录凭据、用户项目或 Docker socket。执行器只读挂载同一个卷，保留进程内自更新禁用设置。空卷由镜像中的固定版本初始化。验证通过后原子替换可执行文件，运行中的终端继续使用旧版，新建、结束后重新打开和恢复的终端使用新版。刷新网页只会重新连接原来的进程。
+
+用 `compose logs --tail 10 claude-updater` 查看最近检查，用 `compose exec -T claude-runtime claude --version` 查看新进程会用到的版本。若新版运行异常，使用上方的 `compose` 函数暂停更新并恢复上一版。确认恢复后保留暂停状态，等上游修复再执行 `compose start claude-updater`。
+
+```sh
+compose stop claude-updater
+compose run --rm --no-deps --entrypoint sh claude-updater -ec '
+  cd /opt/claude-cli
+  ./previous --version
+  mv -Tf previous claude
+'
+compose exec -T claude-runtime claude --version
+```
 
 - `claude-home`：官方账号授权、配置、原生会话记录，仅 Claude 容器可见。
 - `claude-state`：项目和会话目录 SQLite，仅 Claude 容器可见。
