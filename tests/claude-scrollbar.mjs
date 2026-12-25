@@ -282,37 +282,92 @@ for (const [name, engine, viewport] of [
     await page.mouse.move(x, rect.y + 1, { steps: 10 });
     await page.mouse.up();
     const body = page.locator(".context-body");
+    const timeline = page.locator(".claude-timeline");
     await body
       .getByText("TRANSCRIPT-0 unique saved message", { exact: true })
       .waitFor();
-    assert.equal(await body.evaluate((el) => el.scrollTop), 0);
+    assert.equal(await timeline.evaluate((el) => el.scrollTop), 0);
     assert.equal(
       await body.locator("pre code").first().textContent(),
       "let x = 1;\n",
     );
+    const translations = [];
+    await page.route("**/portal-api/generate", (route) => {
+      translations.push(route.request().postDataJSON());
+      return route.fulfill({ json: { text: "已格式化" } });
+    });
+    const word = body.locator("strong").first();
+    await word.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+    });
+    await word.click({ button: "right" });
+    await page
+      .locator(".claude-copy-menu")
+      .getByRole("button", { name: "AI 翻译", exact: true })
+      .click({ timeout: 5000 });
+    await page.getByText("已格式化", { exact: true }).waitFor();
+    assert.deepEqual(translations, [
+      { mode: "translate", targetLanguage: "auto", prompt: "Formatted" },
+    ]);
+    await page.getByLabel("关闭翻译").click();
+    assert.equal(await timeline.evaluate((el) => el.scrollTop), 0);
     publish("\r\n\x1b[31mLIVE-DURING-READ\x1b[0m");
+    await page.waitForTimeout(140);
+    assert.equal(await timeline.evaluate((el) => el.scrollTop), 0);
+    assert.equal(await page.locator(".context-reader").count(), 0);
+    assert.equal(await page.locator(".xterm[inert]").count(), 0);
+    await page.mouse.click(x, rect.y + rect.height / 2);
+    await page.waitForFunction(
+      () => document.querySelector(".claude-timeline")?.scrollTop > 100,
+    );
+    // A wheel step across the join must show both sources in the same viewport.
+    await timeline.evaluate((el) => {
+      el.scrollTop = el.querySelector(".context-body").offsetHeight;
+    });
+    await page.waitForFunction(() =>
+      document.querySelector(".xterm-rows").textContent.includes("HISTORY-000"),
+    );
+    const area = await timeline.boundingBox();
+    await page.mouse.move(area.x + 30, area.y + area.height / 2);
+    await page.mouse.wheel(0, -84);
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".context-body").getBoundingClientRect().bottom >
+        document.querySelector(".claude-timeline").getBoundingClientRect().top +
+          5,
+      null,
+      { timeout: 4000 },
+    );
+    const edge = await body.boundingBox();
+    const live = await page.locator(".xterm-screen").boundingBox();
+    assert.ok(
+      Math.abs(edge.y + edge.height - live.y) < 2,
+      "no overlap or gap between history and terminal",
+    );
+    assert.ok(live.y > area.y && live.y < area.y + area.height);
+    await page.screenshot({
+      path: `test-results/claude-continuous-${name}.png`,
+    });
+    await page.mouse.wheel(0, 170);
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".claude-timeline").scrollTop >
+        document.querySelector(".context-body").offsetHeight,
+    );
+    await page.getByRole("button", { name: "回到实时终端" }).click();
     await page.waitForFunction(() =>
       document
         .querySelector(".xterm-rows")
         ?.textContent.includes("LIVE-DURING-READ"),
     );
-    const output = await page
-      .locator(".xterm-rows")
-      .getByText("LIVE-DURING-READ", { exact: false })
-      .last()
-      .boundingBox();
-    const reader = await page.locator(".context-reader").boundingBox();
     assert.ok(
-      output.y >= reader.y + reader.height,
-      "new terminal output must remain visible",
+      await timeline.evaluate(
+        (el) => el.scrollHeight - el.scrollTop - el.clientHeight <= 1,
+      ),
     );
-    assert.equal(await body.evaluate((el) => el.scrollTop), 0);
-    await page.mouse.click(x, rect.y + rect.height / 2);
-    await page.waitForFunction(
-      () => document.querySelector(".context-body")?.scrollTop > 100,
-    );
-    await page.getByText("回到实时终端 ↓").click();
-    await body.waitFor({ state: "detached" });
     assert.equal(connections, 2);
     assert.deepEqual(inputs, []);
     assert.deepEqual(errors, []);

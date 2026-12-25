@@ -1,13 +1,32 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "animal-island-ui";
 import { MenuGroups, MenuItem, MenuIcon } from "./claude-menu.jsx";
+import { TerminalTranslation } from "./claude-translation.jsx";
 import {
   terminalText,
   writeClipboard,
   findTerminalText,
 } from "./claude-copy.mjs";
 
+// Saved history uses a DOM selection. Never fall back to a different, hidden
+// xterm selection or to text selected elsewhere on the page.
+function selectedText(container, terminal, target) {
+  const history = container.current?.querySelector(".context-body");
+  if (!history || target?.closest(".xterm"))
+    return terminal.current?.getSelection() || "";
+  const range = window.getSelection();
+  if (
+    range &&
+    !range.isCollapsed &&
+    history.contains(range.anchorNode) &&
+    history.contains(range.focusNode)
+  )
+    return range.toString();
+  return target ? "" : terminal.current?.getSelection() || "";
+}
+
 export function TerminalCopy({
+  api,
   terminal,
   shortcut,
   container,
@@ -17,13 +36,14 @@ export function TerminalCopy({
   interrupt,
 }) {
   const [open, setOpen] = useState(false),
+    [selection, setSelection] = useState(null),
+    [translation, setTranslation] = useState(null),
     [message, setMessage] = useState(""),
     [manual, setManual] = useState(""),
     [position, setPosition] = useState(null),
     [pasteInput, setPasteInput] = useState(null),
     [search, setSearch] = useState(null);
   const menu = useRef(),
-    selection = useRef(null),
     searchPosition = useRef(-1);
   const generation = useRef(0);
   function close() {
@@ -32,14 +52,15 @@ export function TerminalCopy({
     setPosition(null);
     setPasteInput(null);
     setSearch(null);
-    selection.current = null;
+    setSelection(null);
+    setTranslation(null);
     setManual("");
     setMessage("");
   }
   async function copy(scope) {
     const text =
-      scope === "selection" && selection.current !== null
-        ? selection.current
+      scope === "selection"
+        ? (selection ?? selectedText(container, terminal))
         : terminalText(terminal.current, scope);
     const current = ++generation.current;
     setOpen(true);
@@ -66,7 +87,7 @@ export function TerminalCopy({
       generation.current++;
       shortcut.current = null;
     };
-  }, [terminal, shortcut]);
+  }, [terminal, shortcut, selection]);
   function find(backwards = false) {
     const found = findTerminalText(
       terminal.current,
@@ -76,7 +97,7 @@ export function TerminalCopy({
     );
     if (found) {
       searchPosition.current = found.start;
-      selection.current = terminal.current.getSelection();
+      setSelection(terminal.current.getSelection());
       setMessage("匹配 " + found.index + " / " + found.total);
     } else setMessage("当前浏览器保留的历史中未找到");
   }
@@ -106,6 +127,22 @@ export function TerminalCopy({
     close();
     terminal.current?.focus();
   }
+  function goToEdge(latest) {
+    const timeline = container.current?.querySelector(
+      ".claude-timeline.has-context",
+    );
+    if (!timeline) {
+      act(() =>
+        latest
+          ? terminal.current?.scrollToBottom()
+          : terminal.current?.scrollToTop(),
+      );
+      return;
+    }
+    close();
+    timeline.scrollTop = latest ? timeline.scrollHeight : 0;
+    if (latest) terminal.current?.focus();
+  }
   function insert(text) {
     if (!connected || terminal.current?.options.disableStdin) {
       setMessage("终端尚未连接，请恢复连接后粘贴");
@@ -129,11 +166,21 @@ export function TerminalCopy({
   useEffect(() => {
     const target = container.current;
     if (!target) return;
+    // WebKit may clear a DOM selection between right-button down and contextmenu.
+    let pressed = null;
+    const remember = (event) => {
+      pressed =
+        event.button === 2
+          ? selectedText(container, terminal, event.target)
+          : null;
+    };
     const context = (event) => {
       event.preventDefault();
       event.stopImmediatePropagation();
       generation.current++;
-      selection.current = terminal.current?.getSelection() || "";
+      setSelection(pressed || selectedText(container, terminal, event.target));
+      pressed = null;
+      setTranslation(null);
       setManual("");
       setPasteInput(null);
       setSearch(null);
@@ -141,8 +188,12 @@ export function TerminalCopy({
       setPosition({ left: event.clientX, top: event.clientY });
       setOpen(true);
     };
+    target.addEventListener("pointerdown", remember, true);
     target.addEventListener("contextmenu", context, true);
-    return () => target.removeEventListener("contextmenu", context, true);
+    return () => {
+      target.removeEventListener("pointerdown", remember, true);
+      target.removeEventListener("contextmenu", context, true);
+    };
   }, [container, terminal]);
   useLayoutEffect(() => {
     if (!open || !position || !menu.current) return;
@@ -168,7 +219,7 @@ export function TerminalCopy({
       observer.disconnect();
       window.removeEventListener("resize", fit);
     };
-  }, [open, position]);
+  }, [open, position, translation]);
   useEffect(() => {
     if (!open) return;
     const outside = (e) => {
@@ -194,9 +245,14 @@ export function TerminalCopy({
       <Button
         size="small"
         aria-expanded={open}
+        onPointerDown={() => {
+          if (!open) setSelection(selectedText(container, terminal));
+        }}
         onClick={(e) => {
           if (open) close();
           else {
+            if (selection === null)
+              setSelection(selectedText(container, terminal));
             const box = e.currentTarget.getBoundingClientRect();
             setPosition({
               left: Math.max(8, box.right - 280),
@@ -208,7 +264,18 @@ export function TerminalCopy({
       >
         复制
       </Button>
-      {open && (
+      {open && translation && (
+        <div
+          ref={menu}
+          className="claude-copy-menu claude-translation"
+          style={position}
+          role="dialog"
+          aria-label="AI 翻译结果"
+        >
+          <TerminalTranslation api={api} text={translation} close={close} />
+        </div>
+      )}
+      {open && !translation && (
         <div
           ref={menu}
           className={"claude-copy-menu" + (position ? " is-context-menu" : "")}
@@ -245,6 +312,23 @@ export function TerminalCopy({
             >
               粘贴
             </MenuItem>
+            {api && (
+              <MenuItem
+                icon="translate"
+                disabled={!selection?.trim()}
+                title={
+                  selection?.trim()
+                    ? "仅将选中文字发送给栖站 AI 翻译"
+                    : "请先选中文字"
+                }
+                onClick={() => {
+                  generation.current++;
+                  setTranslation(selection);
+                }}
+              >
+                AI 翻译
+              </MenuItem>
+            )}
           </div>
           <MenuGroups
             groups={[
@@ -257,8 +341,7 @@ export function TerminalCopy({
                     <MenuItem
                       onClick={() => {
                         terminal.current?.selectAll();
-                        selection.current =
-                          terminal.current?.getSelection() || "";
+                        setSelection(terminal.current?.getSelection() || "");
                         setMessage("已选中全部终端记录");
                       }}
                     >
@@ -297,16 +380,10 @@ export function TerminalCopy({
                     </MenuItem>
                     <MenuItem onClick={exportText}>导出记录 TXT</MenuItem>
                     <div className="claude-menu-divider" />
-                    <MenuItem
-                      onClick={() => act(() => terminal.current?.scrollToTop())}
-                    >
+                    <MenuItem onClick={() => goToEdge(false)}>
                       跳到记录顶部
                     </MenuItem>
-                    <MenuItem
-                      onClick={() =>
-                        act(() => terminal.current?.scrollToBottom())
-                      }
-                    >
+                    <MenuItem onClick={() => goToEdge(true)}>
                       回到最新输出
                     </MenuItem>
                     <small className="claude-menu-note">

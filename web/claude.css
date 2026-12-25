@@ -626,102 +626,99 @@ html[data-session-pending] .claude-terminal-mount {
   border-radius: 10px;
   background: var(--context-accent);
 }
-.context-reader {
-  position: absolute;
-  inset: 0;
-  z-index: 14;
-  background: inherit;
-  color: var(--context-ink);
-  display: flex;
-  flex-direction: column;
-  padding: 10px 34px 10px 14px;
+.claude-timeline,
+.claude-live-track,
+.claude-live-screen {
+  height: 100%;
+  min-width: 0;
 }
-.context-reader header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 14px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--claude-scroll-track);
-}
-.context-reader button {
-  background: var(--claude-scroll-track);
-  border: 0;
-  color: inherit;
-  padding: 7px 12px;
-  border-radius: 24px;
-  cursor: pointer;
-  font: inherit;
-}
-.context-body {
-  overflow: auto;
+.claude-timeline.has-context {
+  overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  user-select: text;
-  touch-action: pan-y;
+  overflow-anchor: none;
+  touch-action: pan-y pinch-zoom;
 }
-.context-body::-webkit-scrollbar {
+.claude-timeline::-webkit-scrollbar {
   display: none;
 }
+.has-context .claude-live-track {
+  height: calc(100% + var(--live-backlog, 0px));
+}
+.has-context .claude-live-screen {
+  position: sticky;
+  top: 0;
+  height: calc(100% - var(--live-backlog, 0px));
+  overflow: hidden;
+}
+.claude-terminal .context-return {
+  position: absolute;
+  right: 40px;
+  bottom: 14px;
+  z-index: 15;
+  width: 36px;
+  height: 36px;
+  background: var(--context-accent);
+  color: var(--terminal-bg);
+  border: none;
+  border-radius: 50%;
+  font: bold 20px/1 var(--animal-font-family);
+  cursor: pointer;
+  box-shadow: var(--animal-shadow-sm);
+}
+.claude-terminal .context-return[hidden] {
+  display: none;
+}
+.context-body {
+  margin-right: 18px;
+  user-select: text;
+  line-height: var(--terminal-row);
+  color: var(--context-ink);
+}
 .context-body article {
-  padding: 14px 4px;
-  border-bottom: 1px solid var(--claude-scroll-track);
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr);
+  padding-bottom: var(--terminal-row);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.context-body article b {
-  display: block;
-  font-size: 13px;
-  margin-bottom: 5px;
+.context-body article::before {
+  content: "●";
   color: var(--context-accent);
 }
-
-/* Keep live output visible without resizing the PTY while reading. */
-.claude-terminal .context-reader {
-  bottom: 25%;
-  border-bottom: 2px solid var(--claude-scroll-track);
+.context-body article[data-speaker="user"]::before {
+  content: "❯";
 }
-.claude-terminal .context-notice {
-  bottom: auto;
-  max-height: 40%;
-}
-.context-reader header {
-  flex: none;
-}
-.context-body {
-  min-height: 0;
-  overflow-anchor: none;
+.context-body article[data-speaker="user"] > div {
+  background: var(--claude-scroll-track);
 }
 .context-markdown {
   white-space: normal;
 }
-.context-markdown :is(p, pre, ul, ol, blockquote, table) {
-  margin: 0.5em 0;
+.context-markdown
+  :is(p, pre, ol, ul, blockquote, table, h1, h2, h3, h4, h5, h6) {
+  font: inherit;
+  margin: 0;
+  color: inherit;
+}
+.context-markdown :is(p, pre, ol, ul, blockquote, table) + * {
+  margin-top: var(--terminal-row);
 }
 .context-markdown :is(h1, h2, h3, h4, h5, h6) {
-  font-size: 1.08em;
-  color: inherit;
-  margin: 0.7em 0;
+  font-weight: bold;
 }
 .context-markdown :is(pre, code) {
-  font-family: inherit;
-  background: var(--claude-scroll-track);
-  border-radius: 5px;
-}
-.context-markdown pre {
-  padding: 0.7em;
-  overflow: auto;
-  white-space: pre;
-}
-.context-markdown pre code {
-  background: none;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--context-accent);
 }
 .context-markdown table {
   display: block;
   overflow: auto;
 }
 .context-markdown :is(td, th) {
-  padding: 0.25em 0.5em;
+  padding: 0 1ch;
   border: 1px solid var(--claude-scroll-track);
 }

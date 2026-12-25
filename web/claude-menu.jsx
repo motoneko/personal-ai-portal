@@ -12,6 +12,8 @@ export function MenuIcon({ kind }) {
   const paths = {
     copy: "M9 9h10v11H9z M5 15H3V3h11v2",
     paste: "M8 5H5v16h14V5h-3 M9 3h6v5H9z",
+    translate:
+      "M2 5h12 M8 2v3 M12 5c-1 5-4 9-10 12 M5 9c1 2 3 4 6 6 M12 21l5-12 5 12 M14 17h6",
     select: "M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5 M8 12l3 3 5-6",
     history: "M4 5v5h5 M4 10a8 8 0 1 1 0 5 M12 7v5l3 2",
     terminal: "M4 6l5 6-5 6 M12 18h8",

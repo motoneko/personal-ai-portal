@@ -23,6 +23,7 @@ import { useTerminalFullscreen } from "./claude-fullscreen.js";
 
 function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
   const container = useRef(),
+    surface = useRef(),
     xterm = useRef(),
     sendRef = useRef(),
     copyRef = useRef(),
@@ -114,13 +115,14 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
           window.open(uri, "_blank", "noopener,noreferrer");
       }),
     );
-    term.open(container.current);
+    term.open(surface.current);
     xterm.current = term;
     const theme = () => {
       const a = appearanceRef.current;
       const palette = terminalTheme(a.theme);
       term.options.theme = palette;
       container.current.style.setProperty("--context-ink", palette.foreground);
+      container.current.style.setProperty("--terminal-bg", palette.background);
       container.current.style.setProperty("--context-accent", palette.cursor);
       term.options.fontFamily = fonts[a.font];
       term.options.fontSize = a.fontSize;
@@ -282,6 +284,7 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
             </div>
             <div className="claude-console-actions">
               <TerminalCopy
+                api={terminal.kind === "session" ? api : null}
                 terminal={xterm}
                 shortcut={copyRef}
                 container={container}
@@ -353,15 +356,14 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
             className="claude-terminal"
             aria-label="Claude 官方交互终端"
           >
-            {terminal.kind === "session" && (
-              <ContextScroll
-                id={terminal.id}
-                api={api}
-                container={container}
-                terminal={xterm}
-                appearance={appearance}
-              />
-            )}
+            <ContextScroll
+              id={terminal.kind === "session" ? terminal.id : null}
+              api={api}
+              terminal={xterm}
+              appearance={appearance}
+            >
+              <div className="claude-live-screen" ref={surface} />
+            </ContextScroll>
           </div>
           <div className="claude-input-tools">
             <div className="claude-keybar" aria-label="终端快捷键">
