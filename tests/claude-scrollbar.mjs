@@ -19,12 +19,15 @@ for (const [name, engine, viewport] of [
       inputs = [];
     page.on("pageerror", (e) => errors.push(e.message));
     let transcript = false;
+    const extraTurns = [];
+    let contextReads = 0;
     let connections = 0,
       socket,
       cursor = 1;
     await page.route("**/portal-api/claude/**", (route) => {
       const p = new URL(route.request().url()).pathname;
-      if (p.endsWith("/context"))
+      if (p.endsWith("/context")) {
+        if (!route.request().url().includes("probe")) contextReads++;
         return route.fulfill({
           json: route.request().url().includes("probe")
             ? { available: transcript }
@@ -35,9 +38,10 @@ for (const [name, engine, viewport] of [
                     i === 1
                       ? "**Formatted**\n\n```js\nlet x = 1;\n```"
                       : "TRANSCRIPT-" + i + " unique saved message",
-                })),
+                })).concat(extraTurns),
               },
         });
+      }
       return route.fulfill({
         json: p.endsWith("/status")
           ? {
@@ -458,6 +462,74 @@ for (const [name, engine, viewport] of [
       "ordinary clicks still reach Claude exactly once",
     );
     assert.equal(translations.length, 3);
+    await page.getByLabel("关闭复制菜单").click();
+    const inputCount = inputs.length;
+    const frame = (...lines) =>
+      publish("\x1b[?1003l\x1b[2J\x1b[H" + lines.join("\r\n"));
+    const opening = "Streaming introduction in the first row";
+    const middle = "Still streaming the middle paragraph";
+    const last = "Another part of the live response";
+    const readsBefore = contextReads;
+    frame(opening, middle, last, "working...");
+    // On narrow screens the opening sentence spans multiple terminal rows.
+    await page.locator(".xterm-rows").filter({ hasText: opening }).waitFor();
+    await timeline.evaluate((el) => {
+      el.scrollTop = 174;
+    });
+    await page.waitForFunction(
+      () => document.querySelector(".context-rail").value < 1000,
+    );
+    const anchor = await timeline.evaluate((el) => el.scrollTop);
+    extraTurns.push({
+      role: "user",
+      text: "Saved while reading earlier turns",
+    });
+    // A full-screen repaint discards rows before Claude saves its reply.
+    frame(middle, last, "Streaming another line", "working...");
+    // The renderer can pause when off screen. The parser still receives data.
+    await body.getByText(opening, { exact: false }).waitFor({ timeout: 3500 });
+    await body
+      .getByText(extraTurns[0].text, { exact: true })
+      .waitFor({ timeout: 6500 });
+    assert.equal(await timeline.evaluate((el) => el.scrollTop), anchor);
+    assert.ok(contextReads > readsBefore);
+    // An unchanged status repaint must not produce extra scrollback.
+    for (let i = 0; i < 12; i++)
+      frame(middle, last, "Streaming another line", "status " + i);
+    assert.equal((await body.textContent()).split(opening).length, 2);
+    assert.ok(!(await body.textContent()).includes("working..."));
+    assert.ok(contextReads <= readsBefore + 2);
+    await timeline.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await page.waitForFunction(
+      () => document.querySelector(".context-rail").value === "0",
+    );
+    extraTurns.push({
+      role: "assistant",
+      text: opening + "\n" + middle + "\n" + last,
+    });
+    frame("Finishing the response");
+    await body
+      .locator("article")
+      .filter({ hasText: last })
+      .waitFor({ timeout: 6500 });
+    assert.equal((await body.textContent()).split(opening).length, 2);
+    assert.equal(await timeline.evaluate((el) => el.scrollTop), 0);
+    await page.getByRole("button", { name: "回到实时终端" }).click();
+    await page.waitForFunction(
+      () => document.querySelector(".context-rail").value === "1000",
+    );
+    await first
+      .filter({ hasText: "Finishing the response" })
+      .waitFor({ timeout: 3500 });
+    assert.equal(connections, 2);
+    assert.equal(inputs.length, inputCount);
+    console.log(
+      "PASS " +
+        name +
+        " streamed scrollback before save, stable reading position and saved handoff",
+    );
     assert.deepEqual(errors, []);
     console.log(
       "PASS " +

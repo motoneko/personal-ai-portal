@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useLayoutEffect } from "react";
 
+import { createHistory } from "./claude-history.mjs";
 import { fonts } from "./claude-appearance.jsx";
 import { Marked } from "marked";
 import DOMPurify from "dompurify";
@@ -71,34 +72,11 @@ const Turns = React.memo(function Turns({ messages }) {
   return messages.map((m, i) => <Turn key={i} role={m.role} text={m.text} />);
 });
 
-// Match whole turns, not individual words or snippets of code. A resumed CLI
-// often repaints the most recent turns into the start of its own scrollback.
-function withoutOverlap(messages, term) {
-  const b = term.buffer.active;
-  const compact = (s) => s.replace(/[\s`*_#❯●│─]+/gu, "");
-  const live = compact(
-    Array.from(
-      { length: Math.min(b.length, 180) },
-      (_, i) => b.getLine(i)?.translateToString(true) || "",
-    ).join(""),
-  );
-  let end = live.length,
-    first = messages.length;
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const text = compact(messages[i].text);
-    if (!text || text.length > end) break;
-    const index = live.lastIndexOf(text, end - text.length);
-    if (index < 0) break;
-    if (text.length >= 16 && index < 400) first = i;
-    end = index;
-  }
-  return messages.slice(0, first);
-}
-
 export default function ContextScroll({
   id,
   api,
   terminal,
+  historyFrame,
   appearance,
   children,
 }) {
@@ -112,66 +90,90 @@ export default function ContextScroll({
     if (!id) return;
     const controller = new AbortController();
     const route = "claude/sessions/" + id + "/context";
+    const el = timeline.current;
+    const update = createHistory();
     let pending = false,
+      queued = false,
       ready = false,
-      last = 0;
-    async function load() {
-      if (
-        pending ||
-        document.hidden ||
-        !following.current ||
-        controller.signal.aborted
-      )
+      last = 0,
+      due = Infinity,
+      timer;
+    function render(term, result, reset) {
+      const next = update(term, result, reset);
+      if (next) React.startTransition(() => setData(next));
+    }
+    // Output can arrive dozens of times per second. Only refetch after
+    // activity, with a shorter interval when the reader scrolls up.
+    function schedule(reading = false) {
+      if (controller.signal.aborted || document.hidden) return;
+      if (pending) {
+        queued = true;
         return;
+      }
+      const now = Date.now();
+      const at = Math.max(
+        now + (reading ? 100 : 1500),
+        last + (reading ? 2500 : 15000),
+      );
+      if (at >= due) return;
+      clearTimeout(timer);
+      due = at;
+      timer = setTimeout(load, at - now);
+    }
+    async function load() {
+      due = Infinity;
+      if (controller.signal.aborted || document.hidden) return;
       pending = true;
+      queued = false;
+      last = Date.now();
       try {
         const options = { signal: controller.signal };
         if (!ready && !(await api(route + "?probe=1", options)).available)
           return;
         const result = await api(route, options);
-        if (
-          controller.signal.aborted ||
-          !terminal.current ||
-          !following.current
-        )
-          return;
-        last = Date.now();
+        if (controller.signal.aborted || !terminal.current) return;
         ready = !!result.messages?.length;
-        if (ready)
-          React.startTransition(() =>
-            setData({
-              ...result,
-              messages: withoutOverlap(result.messages, terminal.current),
-            }),
-          );
+        if (ready) render(terminal.current, result, false);
       } catch {
         // Keep the live buffer scrollable through a transient context failure.
       } finally {
         pending = false;
+        if (queued || !ready) schedule(queued && !following.current);
       }
     }
-    const el = timeline.current;
-    const refresh = () => {
-      if (Date.now() - last > 30000) void load();
+    historyFrame.current = (term, reset) => {
+      render(term, undefined, reset);
+      schedule(!following.current);
+    };
+    const refresh = () => schedule(true);
+    const scroll = () => {
+      if (el.scrollTop + el.clientHeight < el.scrollHeight - 1) refresh();
+    };
+    const wheel = (event) => {
+      if (event.deltaY < 0 && !event.ctrlKey) refresh();
     };
     void load();
-    const timer = setInterval(() => {
-      if (!ready) void load();
-    }, 15000);
-    el.addEventListener("scrollend", refresh);
+    el.addEventListener("wheel", wheel, { capture: true, passive: true });
+    el.addEventListener("scroll", scroll);
     document.addEventListener("visibilitychange", refresh);
     return () => {
+      historyFrame.current = null;
       controller.abort();
-      clearInterval(timer);
-      el.removeEventListener("scrollend", refresh);
+      clearTimeout(timer);
+      el.removeEventListener("wheel", wheel, true);
+      el.removeEventListener("scroll", scroll);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [api, id, terminal]);
+  }, [api, id, terminal, historyFrame]);
 
+  const enabled = !!(data?.messages.length || data?.pending);
   // One native scroll surface. The live terminal follows the final saved
   // line, then sticks to the viewport while xterm advances its own rows.
   useLayoutEffect(() => {
-    if (!data?.messages.length) return;
+    if (!enabled) {
+      following.current = true;
+      return;
+    }
     const el = timeline.current,
       term = terminal.current,
       slider = rail.current;
@@ -179,6 +181,7 @@ export default function ContextScroll({
       screen = el.querySelector(".xterm-screen");
     let row = 0,
       height = 0,
+      width = 0,
       base = -1,
       syncing = false,
       frame;
@@ -198,7 +201,9 @@ export default function ContextScroll({
     }
     function measure() {
       const oldHeight = height,
-        oldTop = el.scrollTop;
+        oldTop = el.scrollTop,
+        reflow = width !== body.offsetWidth;
+      width = body.offsetWidth;
       const b = term.buffer.active;
       const first = base < 0;
       base = b.baseY;
@@ -211,8 +216,11 @@ export default function ContextScroll({
       if (first && following.current && b.viewportY < base)
         el.scrollTop = height + b.viewportY * row;
       else if (following.current) el.scrollTop = max();
+      // Appending history below the reader must not move the first visible row.
       else if (!first && oldHeight && oldTop < oldHeight)
-        el.scrollTop = Math.round((oldTop * height) / oldHeight);
+        el.scrollTop = reflow
+          ? Math.round((oldTop * height) / oldHeight)
+          : oldTop;
       else if (!first) el.scrollTop = height + b.viewportY * row;
       sync();
     }
@@ -295,8 +303,7 @@ export default function ContextScroll({
       cancelAnimationFrame(frame);
       el.style.removeProperty("--live-backlog");
     };
-  }, [data, terminal, appearance]);
-  const enabled = !!data?.messages.length;
+  }, [enabled, terminal, appearance]);
   return (
     <>
       <div
@@ -315,6 +322,9 @@ export default function ContextScroll({
             }}
           >
             <Turns messages={data.messages} />
+            {data.pending && (
+              <div className="context-stream">{data.pending}</div>
+            )}
             {data.truncated && <p>部分记录过大，未完整显示</p>}
           </div>
         )}
