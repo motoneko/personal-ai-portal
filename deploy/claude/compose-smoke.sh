@@ -31,7 +31,20 @@ assert not c["HostConfig"]["PortBindings"]
 assert c["HostConfig"]["Memory"]==384*1024*1024
 assert c["Config"]["User"]=="10001:10001"
 assert c["HostConfig"]["ReadonlyRootfs"]
+assert any(m["Destination"] == "/opt/claude-cli" and not m["RW"] for m in c["Mounts"])
 print("Actual compose overlays: healthy, private, non-root and correctly bounded")'
+    compose run --rm --no-deps --entrypoint sh claude-updater -ec '
+      test "$(id -u)" = 10001
+      test -z "${CLAUDE_GATEWAY_KEY+x}"
+      test ! -e /state/sessions.sqlite
+      test -x /opt/claude-cli/claude
+      flock -n /opt/claude-cli/.lock touch /opt/claude-cli/.probe
+    '
+    docker exec qizhan-claude-runtime sh -ec '
+      test -f /opt/claude-cli/.probe
+      test ! -w /opt/claude-cli
+      claude --version
+    '
     exit 0
   fi
   if [ "$state" = unhealthy ]; then exit 1; fi

@@ -1,11 +1,13 @@
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { childEnvironment } from "./server.mjs";
+const executable = process.argv[2] || "claude";
+const env = childEnvironment(process.env.HOME || "/home/claude");
 const help = execFileSync(
-  "claude",
+  executable,
   ["--dangerously-skip-permissions", "--help"],
   {
-    env: childEnvironment("/home/claude"),
+    env,
     timeout: 20000,
     encoding: "utf8",
   },
@@ -13,8 +15,8 @@ const help = execFileSync(
 assert.match(help, /--dangerously-skip-permissions/);
 let result;
 try {
-  execFileSync("claude", ["auth", "status", "--json"], {
-    env: childEnvironment("/home/claude"),
+  execFileSync(executable, ["auth", "status", "--json"], {
+    env,
     timeout: 20000,
     encoding: "utf8",
   });
@@ -28,8 +30,8 @@ assert.deepEqual(result.allowedProviders, ["anthropic"]);
 assert.equal(result.forcedLoginMethod, "claudeai");
 let rc;
 try {
-  execFileSync("claude", ["remote-control"], {
-    env: childEnvironment("/home/claude"),
+  execFileSync(executable, ["remote-control"], {
+    env,
     timeout: 20000,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
