@@ -304,6 +304,10 @@ for (const [name, engine, viewport] of [
       window.getSelection().addRange(range);
     });
     await word.click({ button: "right" });
+    assert.equal(
+      await page.evaluate(() => window.getSelection().toString()),
+      "Formatted",
+    );
     await page
       .locator(".claude-copy-menu")
       .getByRole("button", { name: "AI 翻译", exact: true })
@@ -371,13 +375,102 @@ for (const [name, engine, viewport] of [
     assert.equal(connections, 2);
     assert.deepEqual(inputs, []);
     assert.deepEqual(errors, []);
+    // Claude's full-screen TUI enables mouse reporting. Exercise both a
+    // restored screen and SGR mouse reports from a running process.
+    publish(
+      "\x1b[?1049h\x1b[?1003h\x1b[2J\x1b[HTranslate me\r\nprivate next line",
+    );
+    const first = page.locator(".xterm-rows > div").first();
+    await first.filter({ hasText: "Translate me" }).waitFor();
+    await page.locator(".xterm.enable-mouse-events").waitFor();
+    await page.waitForFunction(() => {
+      const el = document.querySelector(".claude-timeline");
+      return el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
+    });
+    const translate = page.locator(".claude-copy-menu").getByRole("button", {
+      name: "AI 翻译",
+      exact: true,
+    });
+    for (const sgr of [false, true]) {
+      if (sgr) {
+        publish("\x1b[?1006h\x1b[2;1HSGR active");
+        await page.waitForFunction(() =>
+          document
+            .querySelector(".xterm-rows")
+            .textContent.includes("SGR active"),
+        );
+      }
+      const row = await first.boundingBox();
+      const y = row.y + row.height / 2;
+      await page.mouse.move(row.x + 1, y);
+      await page.mouse.down();
+      if (sgr) {
+        publish("\x1b[H\x1b[32mTranslate me\x1b[0m\r\nredrawn");
+        await page.waitForFunction(() =>
+          document.querySelector(".xterm-rows").textContent.includes("redrawn"),
+        );
+      }
+      await page.mouse.move(row.x + 178, y, { steps: 8 });
+      await page.mouse.up();
+      const highlight = page.locator(".xterm-selection > div").first();
+      await highlight.waitFor({ timeout: 5000 });
+      await page.mouse.move(row.x + 50, y, { steps: 4 });
+      await page.mouse.click(row.x + 50, y, { button: "right" });
+      await translate.waitFor();
+      assert.ok(
+        await highlight.isVisible(),
+        "keep selected text highlighted while the menu is open",
+      );
+      assert.equal(
+        await translate.isEnabled(),
+        true,
+        "mouse tracking must not steal drag selection",
+      );
+      assert.equal(translations.length, sgr ? 2 : 1);
+      await translate.click();
+      await page.getByText("已格式化", { exact: true }).waitFor();
+      assert.deepEqual(translations.at(-1), {
+        mode: "translate",
+        targetLanguage: "auto",
+        prompt: "Translate me",
+      });
+      await page.getByLabel("关闭翻译").click();
+      assert.deepEqual(
+        inputs.filter((s) => !s.startsWith("\x1b[<35;")),
+        [],
+        "selection and right click must stay local",
+      );
+    }
+    const row = await first.boundingBox();
+    await page.mouse.click(row.x + 60, row.y + row.height / 2);
+    await page.mouse.click(row.x + 60, row.y + row.height / 2, {
+      button: "right",
+    });
+    await translate.waitFor();
+    assert.equal(
+      await translate.isDisabled(),
+      true,
+      "a click must clear the last selection",
+    );
+    assert.deepEqual(
+      inputs.filter((s) => !s.startsWith("\x1b[<35;")).map((s) => s.slice(-1)),
+      ["M", "m"],
+      "ordinary clicks still reach Claude exactly once",
+    );
+    assert.equal(translations.length, 3);
+    assert.deepEqual(errors, []);
+    console.log(
+      "PASS " +
+        name +
+        " Claude mouse tracking, right-click selection and AI translation",
+    );
     console.log(
       "PASS " + name + " saved conversation scrub and return to live",
     );
     console.log(
       "PASS " +
         name +
-        ": persistent 18px native scrollbar, drag history/latest, preserve viewport during output, web/native fullscreen, theme, same terminal/socket and no input sent",
+        ": persistent 18px native scrollbar, drag history/latest, preserve viewport during output, web/native fullscreen, theme, same terminal/socket and no unintended input",
     );
   } catch (error) {
     if (page) {

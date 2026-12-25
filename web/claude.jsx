@@ -83,6 +83,7 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
       fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
       cursorBlink: true,
       scrollback: 1500,
+      macOptionClickForcesSelection: true,
       overviewRuler: { width: 18 },
       allowProposedApi: false,
       linkHandler: {
