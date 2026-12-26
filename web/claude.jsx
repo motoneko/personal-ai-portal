@@ -123,6 +123,14 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
       const a = appearanceRef.current;
       const palette = terminalTheme(a.theme);
       term.options.theme = palette;
+      host.style.setProperty(
+        "--claude-selection-bg",
+        palette.selectionBackground,
+      );
+      host.style.setProperty(
+        "--claude-selection-ink",
+        palette.selectionForeground,
+      );
       container.current.style.setProperty("--context-ink", palette.foreground);
       container.current.style.setProperty("--terminal-bg", palette.background);
       container.current.style.setProperty("--context-accent", palette.cursor);

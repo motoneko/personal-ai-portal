@@ -586,6 +586,12 @@ html[data-session-pending] .claude-terminal-mount {
 .claude-terminal {
   position: relative;
 }
+.claude-console::selection,
+.claude-console *::selection {
+  background-color: var(--claude-selection-bg);
+  color: var(--claude-selection-ink);
+  text-shadow: none;
+}
 .claude-terminal:has(.context-rail)
   .xterm
   .xterm-scrollable-element
