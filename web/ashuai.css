@@ -1,0 +1,632 @@
+.ash {
+  --ash-ink: #57462e;
+  --ash-sub: #806d51;
+  --ash-card: #fffdf3;
+  --ash-fill: #f6f1df;
+  --ash-edge: #e9e1c9;
+  --ash-main: #247c68;
+  --ash-soft: #dff3de;
+  color: var(--ash-ink);
+  width: min(100%, 1030px);
+  margin: 26px auto 50px;
+}
+:root[data-portal-theme="dark"] .ash {
+  --ash-ink: #f8eed9;
+  --ash-sub: #cdc5ac;
+  --ash-card: #30382e;
+  --ash-fill: #414939;
+  --ash-edge: #505944;
+  --ash-main: #92dbc0;
+  --ash-soft: #374f43;
+}
+.ash :where(button:not(.ash-start button)),
+.ash-random {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+  touch-action: manipulation;
+}
+.ash button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.ash button:focus-visible {
+  outline: 3px solid #df8a40;
+  outline-offset: -3px;
+}
+.ash button:not(:disabled):active {
+  transform: translateY(1px);
+}
+.ash .ash-hero,
+.ash-shelf {
+  border: 2px solid var(--ash-card);
+  border-radius: 30px;
+  box-shadow:
+    0 5px 0 #684a2711,
+    0 12px 22px #684a2709;
+}
+.ash .ash-hero {
+  display: grid;
+  grid-template-columns: 1fr 38%;
+  grid-template-rows: auto auto;
+  align-items: center;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(#f1c86c77 1.5px, transparent 1.5px) right top / 14px 14px,
+    linear-gradient(110deg, #fff7d7 10%, #ffe2a3);
+  color: #5e452a;
+  padding: 32px 5%;
+}
+.ash-hero:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, #fff3cb 28%, transparent 78%);
+}
+:root[data-portal-theme="dark"] .ash-hero {
+  color: #fff0d2;
+  background:
+    radial-gradient(#ecc97825 1.5px, transparent 1.5px) right top / 14px 14px,
+    linear-gradient(115deg, #39392c, #684c2d);
+}
+:root[data-portal-theme="dark"] .ash-hero:before {
+  background: linear-gradient(105deg, #3c392a 28%, transparent 78%);
+}
+:root[data-portal-theme="dark"] .ash-kicker {
+  color: #9ce4c5;
+}
+:root[data-portal-theme="dark"] .ash-intro p {
+  color: #efc593;
+}
+:root[data-portal-theme="dark"] .ash .ash-random {
+  background: #5a4630;
+  color: #fff0d2;
+  border-color: #927046;
+  box-shadow: 0 3px 0 #342b20;
+}
+:root[data-portal-theme="dark"] .ash-art {
+  filter: brightness(0.87);
+}
+.ash-art {
+  width: 100%;
+  max-height: 235px;
+  grid-column: 2;
+  grid-row: 1/3;
+  justify-self: center;
+  filter: drop-shadow(0 4px 0 #9a612113);
+}
+.ash-intro {
+  align-self: end;
+}
+.ash-kicker,
+.ash-start > div,
+.ash-attribution a,
+.ash-toggle,
+.ash-filter,
+.ash-head,
+.ash-browse,
+.ash-tabs,
+.ash-marks > div,
+.ash button.ash-entry small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ash-kicker {
+  font-weight: 850;
+  color: #237563;
+  letter-spacing: 0.08em;
+}
+.ash-intro h1 {
+  font-size: clamp(34px, 5vw, 54px);
+  font-weight: 950;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  margin: 7px 0 6px;
+}
+.ash-intro p {
+  font-size: 16px;
+  color: #80613f;
+  font-weight: 750;
+  line-height: 1.4;
+  margin: 0;
+}
+.ash-intro span {
+  color: #d68141;
+  font-size: 14px;
+  margin: 0 6px;
+}
+.ash-start {
+  align-self: start;
+  margin-top: 22px;
+}
+.ash-start strong {
+  font-size: 15px;
+  display: block;
+  margin-bottom: 10px;
+}
+.ash-start > div {
+  gap: 12px;
+}
+.ash .ash-random {
+  min-height: 46px;
+  color: #73512a;
+  background: #fff9e6;
+  box-shadow: 0 3px 0 #d7a0495c;
+  border: 1px solid #efd39a;
+  border-radius: 25px;
+}
+.ash-shelf {
+  padding: 24px 28px;
+  background: var(--ash-card);
+  margin-top: 22px;
+}
+.ash .ash-tabs {
+  background: var(--ash-fill);
+  border-radius: 21px;
+  padding: 5px;
+  gap: 4px;
+}
+.ash .ash-tabs button {
+  flex: 1;
+  color: var(--ash-sub);
+  font-size: 17px;
+  padding: 0 5px;
+  white-space: nowrap;
+}
+.ash .ash-tabs button[aria-pressed="true"] {
+  color: var(--ash-main);
+  background: var(--ash-card);
+  box-shadow: 0 2px 5px #604b231c;
+}
+.ash-head,
+.ash-browse,
+.ash-toggle,
+.ash-marks > div {
+  justify-content: space-between;
+}
+.ash-head {
+  margin: 26px 0 16px;
+}
+.ash-head h2 {
+  font-size: 22px;
+  line-height: 1.35;
+  margin: 0;
+}
+.ash-head span,
+.ash-attribution,
+.ash-empty {
+  font-size: 15px;
+  color: var(--ash-sub);
+}
+.ash-filter {
+  gap: 10px;
+}
+.ash-filter label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 14px;
+  border: 2px solid var(--ash-edge);
+  color: var(--ash-sub);
+  border-radius: 17px;
+}
+.ash-filter label:focus-within {
+  border-color: var(--ash-main);
+}
+.ash-filter input {
+  border: 0;
+  background: none;
+  color: var(--ash-ink);
+  font: inherit;
+  font-size: 16px;
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  outline: none;
+}
+.ash-filter input::placeholder {
+  color: var(--ash-sub);
+}
+.ash .ash-filter button,
+.ash .ash-browse button,
+.ash .ash-toggle button,
+.ash .ash-empty button {
+  background: var(--ash-fill);
+  color: var(--ash-main);
+}
+.ash-groups {
+  position: relative;
+  display: flex;
+  gap: 7px;
+  padding: 16px 0 6px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ash-edge) transparent;
+  overscroll-behavior-x: contain;
+}
+.ash .ash-groups button {
+  flex: none;
+  color: var(--ash-sub);
+  border-radius: 100px;
+}
+.ash .ash-groups button[aria-pressed="true"],
+.ash .ash-toggle button[aria-pressed="true"] {
+  color: #fff;
+  background: #287966;
+}
+.ash-entries {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.ash button.ash-entry {
+  position: relative;
+  overflow: hidden;
+  flex-wrap: wrap;
+  align-content: center;
+  min-height: 72px;
+  background: var(--ash-fill);
+  padding: 11px 8px;
+  border: 2px solid transparent;
+}
+.ash button.ash-entry small {
+  width: 100%;
+  justify-content: center;
+  gap: 2px;
+  color: var(--ash-main);
+  line-height: 1.1;
+}
+.ash button.ash-entry i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  background: var(--ash-main);
+  height: 3px;
+}
+.ash button.ash-entry[aria-current="true"] {
+  background: var(--ash-soft);
+  border-color: var(--ash-main);
+}
+@media (hover: hover) {
+  .ash .ash-groups button:hover,
+  .ash button.ash-entry:hover,
+  .ash .ash-marks button:hover,
+  .ash .ash-browse button:enabled:hover {
+    background: var(--ash-soft);
+    color: var(--ash-main);
+  }
+}
+.ash-marks {
+  margin-top: 16px;
+}
+.ash-marks > div {
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--ash-edge);
+}
+.ash .ash-marks button {
+  text-align: left;
+  padding: 0 10px;
+  min-width: 44px;
+}
+.ash-marks svg,
+.ash-attribution a,
+.ash-toggle a {
+  color: var(--ash-main);
+}
+.ash-attribution,
+.ash-empty {
+  text-align: center;
+  margin: 22px 0 8px;
+}
+.ash-attribution a {
+  display: inline-flex;
+  gap: 3px;
+  font-weight: 800;
+}
+html:has(.ash-reader[open]),
+body:has(.ash-reader[open]) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.ash-reader[open] {
+  position: fixed;
+  inset: 0;
+  border: none;
+  max-height: none;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  background: #191c1b;
+  color: #fff8e7;
+  overflow: hidden;
+  --top: calc(56px + env(safe-area-inset-top));
+  --bottom: calc(58px + env(safe-area-inset-bottom));
+}
+.ash-reader::backdrop {
+  background: #191c1b;
+}
+.ash-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: #242a27f7;
+  padding: 0 max(8px, env(safe-area-inset-right)) 0
+    max(8px, env(safe-area-inset-left));
+}
+.ash-top {
+  top: 0;
+  height: var(--top);
+  padding-top: env(safe-area-inset-top);
+}
+.ash-bottom {
+  bottom: 0;
+  height: var(--bottom);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.ash-top strong {
+  flex: 1;
+  font-size: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.ash .ash-bar button,
+.ash .ash-sheet .ash-head button {
+  min-width: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+.ash .ash-bar button[aria-pressed="true"] {
+  color: #ffd675;
+  background: #574b36;
+}
+.ash .ash-bar button[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.ash-bottom input {
+  min-width: 28px;
+  height: 44px;
+  accent-color: #85debc;
+  flex: 1;
+  margin: 0 6px;
+  cursor: pointer;
+}
+.ash-bottom output {
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.ash-stream {
+  position: relative;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  height: 100%;
+  padding: var(--top) 0 var(--bottom);
+  text-align: center;
+}
+.ash-paper {
+  position: relative;
+  width: min(100%, 820px);
+  margin: auto;
+  aspect-ratio: 800/1320;
+  background: #292d2c;
+}
+.ash-paper:not([data-loaded]):has(img):after {
+  content: "第 " attr(data-page) " 页 · 加载中…";
+  position: absolute;
+  inset: 45% 0 auto;
+  color: #c7ccc9;
+  font-size: 15px;
+  pointer-events: none;
+}
+.ash-paper img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.ash-stream.dim img {
+  filter: brightness(0.66) sepia(0.11);
+}
+.ash-stream.single {
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
+}
+.ash-stream.single .ash-paper {
+  height: 100%;
+  width: 100%;
+  background: none;
+}
+
+.ash .ash-next {
+  margin: 16px auto 20px;
+  color: #22382e;
+  background: #92dbbc;
+}
+.ash-trouble,
+.ash-loading {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  height: 100%;
+  margin: 0;
+}
+.ash-trouble p {
+  margin: 0;
+}
+.ash .ash-trouble button {
+  background: #375f51;
+}
+.ash-trouble a {
+  color: #92dbbc;
+}
+.ash-sync {
+  position: absolute;
+  bottom: calc(var(--bottom) + 10px);
+  background: #823e2e;
+  padding: 8px 16px;
+  border-radius: 14px;
+  left: 12px;
+}
+.ash-backdrop {
+  position: absolute;
+  inset: 0;
+  background: #10131290;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.ash-sheet {
+  padding: 18px 22px calc(20px + env(safe-area-inset-bottom));
+  width: min(100%, 600px);
+  max-height: 83%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--ash-card);
+  color: var(--ash-ink);
+  border-radius: 26px 26px 0 0;
+}
+.ash-sheet .ash-head {
+  margin: 0 0 12px;
+}
+.ash-sheet p {
+  margin: 12px 0;
+  line-height: 1.6;
+  color: var(--ash-sub);
+}
+.ash-sheet .ash-browse {
+  margin-top: 12px;
+}
+.ash-sheet .ash-entries.compact {
+  grid-template-columns: repeat(auto-fill, minmax(125px, 1fr));
+}
+.ash-sheet .ash-entries.compact button {
+  min-height: 52px;
+}
+@media (max-width: 640px) {
+  .ash {
+    margin: 10px auto 36px;
+  }
+  .ash .ash-hero,
+  .ash-shelf {
+    border-radius: 24px;
+  }
+  .ash .ash-hero {
+    grid-template-columns: 54% 46%;
+    padding: 18px;
+  }
+  .ash-intro {
+    align-self: center;
+  }
+  .ash-kicker {
+    font-size: 14px;
+  }
+  .ash-intro h1 {
+    font-size: clamp(27px, 8vw, 36px);
+    letter-spacing: 0;
+  }
+  .ash-intro p {
+    font-size: 14px;
+  }
+  .ash-art {
+    grid-row: 1;
+    width: 116%;
+    max-height: 145px;
+  }
+  .ash-start {
+    grid-column: 1/-1;
+    margin-top: 12px;
+  }
+  .ash-start > div {
+    gap: 9px;
+  }
+  .ash-start > div > button {
+    flex: 1;
+    white-space: nowrap;
+    min-width: 0;
+    padding: 0 7px;
+    min-height: 46px;
+    font-size: 16px;
+  }
+  .ash-start strong {
+    font-size: 14px;
+  }
+  .ash-shelf {
+    margin-top: 16px;
+    padding: 14px;
+  }
+  .ash-head {
+    margin: 20px 0 12px;
+  }
+  .ash-head h2 {
+    font-size: 19px;
+  }
+  .ash .ash-tabs button {
+    font-size: 16px;
+  }
+  .ash-groups {
+    padding-top: 12px;
+  }
+  .ash .ash-groups button {
+    padding: 0 10px;
+  }
+  .ash-entries {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+    margin: 10px 0 14px;
+  }
+  .ash-attribution {
+    font-size: 13px;
+  }
+  .ash-sheet {
+    padding-inline: 14px;
+  }
+  .ash-bar {
+    gap: 1px;
+  }
+}
+@media (max-width: 359px) {
+  .ash .ash-hero {
+    padding: 12px;
+  }
+  .ash-shelf {
+    padding: 10px;
+  }
+  .ash .ash-random svg,
+  .ash-start > div > button svg {
+    display: none;
+  }
+  .ash-start > div > button,
+  .ash .ash-tabs button {
+    font-size: 14px;
+  }
+  .ash .ash-bar {
+    padding-inline: 2px;
+  }
+}

@@ -32,6 +32,7 @@ import (
 var files embed.FS
 
 type app struct {
+	ashuai                                          ashuaiLibrary
 	fmhyOnce                                        sync.Once
 	fmhy                                            *fmhyLibrary
 	network                                         *networkMonitor
@@ -85,7 +86,7 @@ func openDB(path string) (*sql.DB, error) {
 	db.SetMaxOpenConns(1)
 	_, e = db.Exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS login_recovery (id TEXT PRIMARY KEY, ip TEXT NOT NULL, ban_expiry INTEGER NOT NULL, expires INTEGER NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS login_bans (ip TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, updated INTEGER NOT NULL);`)
 	if e == nil {
-		_, e = db.Exec(auditSchema + quotaSchema + boardSchema + networkSchema + fmhySchema + guardSchema)
+		_, e = db.Exec(auditSchema + quotaSchema + boardSchema + networkSchema + fmhySchema + guardSchema + ashuaiSchema)
 		if e == nil {
 			_, e = db.Exec("INSERT OR IGNORE INTO audit_meta VALUES('enabledAt',?)", strconv.FormatInt(time.Now().Unix(), 10))
 		}
@@ -251,6 +252,8 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.claudeAPI(w, r)
 	case strings.HasPrefix(p, "/portal-api/boards/"):
 		a.boardAPI(w, r, strings.TrimPrefix(p, "/portal-api/boards/"), boardAccess{Owner: true, Role: "edit", Name: "岛主"})
+	case strings.HasPrefix(p, "/portal-api/ashuai/"):
+		a.ashuaiAPI(w, r)
 	case p == "/portal-api/fmhy" || strings.HasPrefix(p, "/portal-api/fmhy/"):
 		a.fmhyAPI(w, r)
 	case p == "/portal-api/navigation" && r.Method == "GET":
@@ -336,7 +339,7 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		w.Header().Set("Content-Security-Policy", strings.ReplaceAll(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'", "frame-ancestors 'self'"))
 		file = "web/drawing.html"
-	case "/claude/", "/fmhy/", "/portal-login/recover/", "/", "/draw/", "/chat/", "/translate/", "/tools/", "/notes/", "/status/", "/security/", "/quota/", "/ios/", "/portal-login/":
+	case "/claude/", "/fmhy/", "/ashuai/", "/portal-login/recover/", "/", "/draw/", "/chat/", "/translate/", "/tools/", "/notes/", "/status/", "/security/", "/quota/", "/ios/", "/portal-login/":
 		file = "web/index.html"
 	case "/portal-assets/style.css":
 		file = "web/style.css"
@@ -369,7 +372,7 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		for _, v := range []string{"claude", "draw", "chat", "translate", "tools", "notes", "status", "security", "quota", "ios", "portal-login"} {
+		for _, v := range []string{"claude", "ashuai", "draw", "chat", "translate", "tools", "notes", "status", "security", "quota", "ios", "portal-login"} {
 			if p == "/"+v {
 				http.Redirect(w, r, p+"/", 308)
 				return

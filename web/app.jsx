@@ -52,6 +52,7 @@ import "./style.css";
 import QRCode from "qrcode";
 import { diffLines } from "diff";
 const Claude = React.lazy(() => import("./claude.jsx"));
+const Ashuai = React.lazy(() => import("./ashuai.jsx"));
 const FMHY = React.lazy(() => import("./fmhy.jsx"));
 const Notes = React.lazy(() => import("./notes.jsx"));
 const ChatMarkdown = React.lazy(() => import("./chat-markdown.jsx"));
@@ -76,6 +77,15 @@ const modules = [
     hint: "VPS 执行 · 官方登录",
     color: "app-orange",
     Icon: SettingsIcon,
+  },
+  {
+    id: "ashuai",
+    title: "阿衰漫画",
+    short: "课间漫画屋",
+    desc: "翻一本阿衰，接着上次那一页看。",
+    hint: "按卷阅读 · 连载 · 书签",
+    color: "app-yellow",
+    Icon: BookOpenIcon,
   },
   {
     id: "fmhy",
@@ -198,6 +208,7 @@ modules.sort((a, b) => {
     "chat",
     "quant",
     "fmhy",
+    "ashuai",
     "tools",
     "security",
     "status",
@@ -491,6 +502,8 @@ function App() {
                 <Translator api={api} />
               ) : pageID === "claude" ? (
                 <Claude api={api} />
+              ) : pageID === "ashuai" ? (
+                <Ashuai api={api} />
               ) : pageID === "fmhy" ? (
                 <FMHY api={api} />
               ) : pageID === "notes" ? (
