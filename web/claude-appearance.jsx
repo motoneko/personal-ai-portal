@@ -54,10 +54,10 @@ export function terminalTheme(selected) {
         : "paper"
       : selected;
   const colors = {
-    paper: ["#fcf9ee", "#574635", "#527854", "#9fbd9880"],
-    forest: ["#232821", "#eee8d9", "#9ed8bd", "#637b6680"],
-    midnight: ["#111827", "#e5e7eb", "#93c5fd", "#3b82f655"],
-    warm: ["#f4ead5", "#513c2c", "#8b5e34", "#bb945766"],
+    paper: ["#fcf9ee", "#574635", "#527854", "#ffd176"],
+    forest: ["#232821", "#eee8d9", "#9ed8bd", "#83581e"],
+    midnight: ["#111827", "#e5e7eb", "#93c5fd", "#80521f"],
+    warm: ["#f4ead5", "#513c2c", "#8b5e34", "#f5bd6c"],
   };
   const [background, foreground, cursor, selectionBackground] =
     colors[id] || colors.paper;
@@ -66,6 +66,7 @@ export function terminalTheme(selected) {
     foreground,
     cursor,
     selectionBackground,
+    selectionForeground: foreground,
     cursorAccent: background,
     scrollbarSliderBackground: foreground + "66",
     scrollbarSliderHoverBackground: cursor + "b3",

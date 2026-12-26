@@ -49,6 +49,11 @@ export async function checkPresentation(page, name, connectionCount) {
     ),
   }));
   assert.equal(rendered.background, "rgb(17, 24, 39)");
+  const selectionColor = () =>
+    page
+      .locator("#claude-draft")
+      .evaluate((el) => getComputedStyle(el, "::selection").backgroundColor);
+  assert.equal(await selectionColor(), "rgb(128, 82, 31)");
   assert.match(rendered.font, /Courier/);
   assert.ok(rendered.rowHeight >= 28, "line spacing must change rendered rows");
   assert.deepEqual(rendered.settings, {
@@ -241,6 +246,12 @@ export async function checkPresentation(page, name, connectionCount) {
   await page
     .getByRole("combobox", { name: "终端配色", exact: true })
     .selectOption("paper");
+  await page.waitForFunction(
+    () =>
+      document.querySelector(".claude-terminal").dataset.terminalTheme ===
+      "paper",
+  );
+  assert.equal(await selectionColor(), "rgb(255, 209, 118)");
   await page.getByRole("button", { name: "显示设置", exact: true }).click();
   console.log(
     `PASS ${name}: web/native terminal fullscreen, native/fallback exit, live appearance, rendered typography, draft/DOM/socket preservation and preferences`,

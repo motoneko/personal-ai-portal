@@ -301,6 +301,14 @@ for (const [name, engine, viewport] of [
       return route.fulfill({ json: { text: "已格式化" } });
     });
     const word = body.locator("strong").first();
+    const selectionColor = (el) =>
+      getComputedStyle(el, "::selection").backgroundColor;
+    const amber = "rgb(131, 88, 30)";
+    assert.equal(await word.evaluate(selectionColor), amber);
+    assert.equal(
+      await body.locator("pre code").first().evaluate(selectionColor),
+      amber,
+    );
     await word.evaluate((el) => {
       const range = document.createRange();
       range.selectNodeContents(el);
@@ -312,6 +320,7 @@ for (const [name, engine, viewport] of [
       await page.evaluate(() => window.getSelection().toString()),
       "Formatted",
     );
+    assert.equal(await word.evaluate(selectionColor), amber);
     await page
       .locator(".claude-copy-menu")
       .getByRole("button", { name: "AI 翻译", exact: true })
@@ -418,6 +427,8 @@ for (const [name, engine, viewport] of [
       await page.mouse.up();
       const highlight = page.locator(".xterm-selection > div").first();
       await highlight.waitFor({ timeout: 5000 });
+      const liveColor = (el) => getComputedStyle(el).backgroundColor;
+      assert.equal(await highlight.evaluate(liveColor), amber);
       await page.mouse.move(row.x + 50, y, { steps: 4 });
       await page.mouse.click(row.x + 50, y, { button: "right" });
       await translate.waitFor();
@@ -425,6 +436,7 @@ for (const [name, engine, viewport] of [
         await highlight.isVisible(),
         "keep selected text highlighted while the menu is open",
       );
+      assert.equal(await highlight.evaluate(liveColor), amber);
       assert.equal(
         await translate.isEnabled(),
         true,
