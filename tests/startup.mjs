@@ -43,7 +43,7 @@ for (const engine of [chromium, webkit]) {
     await page.locator("#login-form button").click();
     await page.locator(".island-header").waitFor();
     assert(
-      !requests.some((u) => /\/(security-|notes-|chat-markdown-)/.test(u)),
+      !requests.some((u) => /\/(ashuai-|security-|notes-|chat-markdown-)/.test(u)),
       "home eagerly downloaded route modules",
     );
     await page.route("**/portal-api/session", (route) => route.abort());
