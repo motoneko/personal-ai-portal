@@ -227,6 +227,13 @@ func (a *app) bookAccount(w http.ResponseWriter, r *http.Request) {
 		bookAccountError(w, errZDisabled)
 		return
 	}
+	s.mu.Lock()
+	active := slices.ContainsFunc(s.queue, (*bookJob).active)
+	s.mu.Unlock()
+	if active {
+		fail(w, 409, "请等添加任务完成，或先取消排队的书籍")
+		return
+	}
 	if r.Method == http.MethodDelete {
 		if _, err := a.db.Exec("DELETE FROM library_account WHERE id=1"); err != nil {
 			bookAccountError(w, errZDisabled)
@@ -259,6 +266,8 @@ func (a *app) bookAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	s.results = nil
+	s.queue = nil
+	_, _ = a.db.Exec("DELETE FROM library_searches")
 	s.mu.Unlock()
 	_, status = a.readBookAccount()
 	jsonOut(w, 200, status)
