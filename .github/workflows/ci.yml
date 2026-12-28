@@ -49,6 +49,7 @@ jobs:
           node tests/claude-files.mjs
           node tests/fmhy.mjs
           node tests/ashuai.mjs
+          node tests/books.mjs
           node tests/notes-chat.mjs
           node tests/note-web-reader.mjs
           node tests/notes-resume.mjs

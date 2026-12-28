@@ -1,0 +1,150 @@
+.bk-reader[open] {
+  display: flex;
+  flex-direction: column;
+  inset: 0;
+  position: fixed;
+  width: 100%;
+  height: 100dvh;
+  max-height: none;
+  max-width: none;
+  border: 0;
+  background: #fbf4e1;
+  color: #493925;
+  padding: 0;
+  margin: 0;
+  --book-rule: #725b3830;
+  --book-accent: #377b61;
+}
+.bk-reader.night {
+  background: #202821;
+  color: #e0d9bf;
+  --book-rule: #d6ceb22e;
+  --book-accent: #a5d9b1;
+}
+.bk-reader::backdrop {
+  background: #211d18;
+}
+.bk-bar {
+  display: flex;
+  align-items: center;
+  min-height: 58px;
+  gap: 5px;
+  padding: 6px max(env(safe-area-inset-right), 10px) 6px
+    max(env(safe-area-inset-left), 10px);
+}
+.bk-bar:first-child {
+  padding-top: calc(6px + env(safe-area-inset-top));
+  border-bottom: 1px solid var(--book-rule);
+}
+.bk-bar:last-child {
+  padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--book-rule);
+}
+.bk-bar strong {
+  flex: 1;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bk-bar button,
+.bk-bar a {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  font-weight: 800;
+}
+.bk-bar input {
+  flex: 1;
+  min-width: 30px;
+  accent-color: var(--book-accent);
+  height: 44px;
+  cursor: pointer;
+}
+.bk-bar output {
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bk-bar .bk-finish {
+  width: auto;
+  gap: 3px;
+  padding: 0 10px;
+  color: var(--book-accent);
+  border-radius: 18px;
+}
+.bk-scroll {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
+  position: relative;
+  scrollbar-color: #8a795d77 transparent;
+}
+.bk-scroll article {
+  font-family: "Songti SC", "Noto Serif SC", Georgia, serif;
+  line-height: 2.03;
+  max-width: 39em;
+  padding: 1.9em max(5vw, 20px) 4em;
+  margin: 0 auto;
+  box-sizing: content-box;
+  overflow-wrap: anywhere;
+}
+.bk-scroll article h1 {
+  font-size: 1.75em;
+  text-align: center;
+  letter-spacing: 0.08em;
+  margin: 0 0 0.3em;
+}
+.bk-scroll article small {
+  display: block;
+  text-align: center;
+  color: var(--book-accent);
+  margin-bottom: 1.5em;
+}
+.bk-scroll article p,
+.bk-plain {
+  white-space: pre-wrap;
+  line-height: inherit;
+}
+.bk-scroll article pre {
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.bk-scroll article img {
+  max-width: 100%;
+  height: auto;
+}
+.bk-scroll .bk-poem {
+  text-align: center;
+  padding-top: 10vh;
+  line-height: 2.35;
+}
+.bk-scroll > img:not([hidden]),
+.bk-scroll canvas {
+  display: block;
+  width: min(100%, 940px);
+  height: auto;
+  margin: 0 auto;
+}
+.bk-loading {
+  position: absolute;
+  inset: 30% 0 auto;
+  text-align: center;
+  z-index: 1;
+}
+.bk-reader.night .bk-scroll > img,
+.bk-reader.night canvas {
+  filter: brightness(0.78);
+}
+@media (max-width: 400px) {
+  .bk-bar {
+    gap: 1px;
+    padding-inline: 4px;
+  }
+  .bk-bar strong {
+    font-size: 15px;
+  }
+}

@@ -52,6 +52,7 @@ import "./style.css";
 import QRCode from "qrcode";
 import { diffLines } from "diff";
 const Claude = React.lazy(() => import("./claude.jsx"));
+const Books = React.lazy(() => import("./books.jsx"));
 const Ashuai = React.lazy(() => import("./ashuai.jsx"));
 const FMHY = React.lazy(() => import("./fmhy.jsx"));
 const Notes = React.lazy(() => import("./notes.jsx"));
@@ -79,11 +80,11 @@ const modules = [
     Icon: SettingsIcon,
   },
   {
-    id: "ashuai",
-    title: "阿衰漫画",
-    short: "课间漫画屋",
-    desc: "翻一本阿衰，接着上次那一页看。",
-    hint: "按卷阅读 · 连载 · 书签",
+    id: "books",
+    title: "栖站书架",
+    short: "私人藏书室",
+    desc: "收藏电子书、古诗文和阿衰漫画，接着上次那一页看。",
+    hint: "导入 · 分类 · 续读",
     color: "app-yellow",
     Icon: BookOpenIcon,
   },
@@ -208,7 +209,7 @@ modules.sort((a, b) => {
     "chat",
     "quant",
     "fmhy",
-    "ashuai",
+    "books",
     "tools",
     "security",
     "status",
@@ -217,7 +218,7 @@ modules.sort((a, b) => {
   return order.indexOf(a.id) - order.indexOf(b.id);
 });
 const pageID = location.pathname.split("/")[1] || "home";
-const here = modules.find((m) => m.id === pageID);
+const here = modules.find((m) => m.id === (pageID === "ashuai" ? "books" : pageID));
 let inform = () => {};
 async function api(route, options = {}) {
   const opts = { credentials: "same-origin", ...options };
@@ -469,7 +470,7 @@ function App() {
               <Button
                 key={m.id}
                 size="small"
-                type={pageID === m.id ? "primary" : "text"}
+                type={here?.id === m.id ? "primary" : "text"}
                 icon={<m.Icon size={19} />}
                 onClick={() => go("/" + m.id + "/")}
               >
@@ -502,6 +503,8 @@ function App() {
                 <Translator api={api} />
               ) : pageID === "claude" ? (
                 <Claude api={api} />
+              ) : pageID === "books" ? (
+                <Books api={api} />
               ) : pageID === "ashuai" ? (
                 <Ashuai api={api} />
               ) : pageID === "fmhy" ? (

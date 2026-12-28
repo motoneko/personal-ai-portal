@@ -132,6 +132,8 @@ for (const engine of [chromium, webkit]) {
     await button("开始阅读").tap();
     await loaded(1);
     await loaded(2);
+    await p.locator('.ash-paper[data-page="4"][data-loaded]').waitFor();
+    await checkPage(1);
     await button("下一页").tap();
     await checkPage(2);
     const saved = p.waitForResponse(
@@ -183,6 +185,9 @@ for (const engine of [chromium, webkit]) {
     await button("夜间调暗 关").tap();
     await button("收起面板").tap();
     await p.locator(".ash-stream.single.dim").waitFor();
+    await p
+      .locator('.ash-paper[data-page="5"][data-loaded]')
+      .waitFor({ state: "attached" });
     await p.touchscreen.tap(340, 320);
     await checkPage(3);
     await p.locator(".ash-stream").evaluate((el) => {
@@ -205,6 +210,10 @@ for (const engine of [chromium, webkit]) {
     await checkPage(6);
     await button("下一页").tap();
     await p.locator(".ash-top").getByText("单行本 · 第01卷(二)").waitFor();
+    await checkPage(1);
+    await p
+      .locator('.ash-paper[data-page="4"][data-loaded]')
+      .waitFor({ state: "attached" });
     await checkPage(1);
     await button("目录").tap();
     await p.locator(".ash-sheet").getByText("第01卷(三)").tap();
