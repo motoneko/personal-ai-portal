@@ -362,11 +362,14 @@ export default function Books({ api }) {
       open(null);
       reload();
     }
+    function resume(event) {
+      if (event.persisted) restore();
+    }
     window.addEventListener("popstate", restore);
-    window.addEventListener("pageshow", restore);
+    window.addEventListener("pageshow", resume);
     return () => {
       window.removeEventListener("popstate", restore);
-      window.removeEventListener("pageshow", restore);
+      window.removeEventListener("pageshow", resume);
     };
   }, [reload]);
   useLayoutEffect(() => {

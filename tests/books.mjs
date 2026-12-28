@@ -54,6 +54,11 @@ for (const engine of [chromium, webkit]) {
       colorScheme: engine === webkit ? "dark" : "light",
     });
     const p = await ctx.newPage();
+    const fonts = [];
+    p.on("request", (r) => {
+      if (r.url().includes("noto-sans-sc-chinese-simplified-"))
+        fonts.push(r.url());
+    });
     // Keep playback deterministic even on CI hosts without installed voices.
     await p.addInitScript(() => {
       let current;
@@ -112,12 +117,25 @@ for (const engine of [chromium, webkit]) {
         await reader.innerText(),
       );
     }
+    if (engine === webkit) {
+      // The first session request may outlast the old eight-second deadline.
+      await p.route(
+        "**/portal-api/session",
+        async (route) => {
+          await new Promise((resolve) => setTimeout(resolve, 8300));
+          await route.continue();
+        },
+        { times: 1 },
+      );
+    }
     await p.goto(base + "/books/");
     await p
       .locator("#password")
       .fill("preview-only-password-not-for-production");
     await p.locator("#login-form button").click();
-    await btn("打开《阿衰》").waitFor();
+    await btn("打开《阿衰》").waitFor({ timeout: 20000 });
+    if (engine === webkit)
+      assert.deepEqual(fonts, [], "mobile reader requested full CJK fonts");
     assert.equal(
       await p
         .locator(".bk-cell")

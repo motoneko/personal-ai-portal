@@ -746,9 +746,12 @@ body:has(.bk dialog[open]) {
 .bk-opening .bk-fly {
   opacity: 1;
 }
-.bk-comic .ash,
-.bk-comic .ash-empty {
-  animation: bk-reveal 0.31s ease-out both;
+/* Keep the loading screen and reader off the multi-megabyte font queue. */
+@media (pointer: coarse), (max-width: 768px) {
+  html:root.shelf-session {
+    --animal-font-family:
+      -apple-system, "PingFang SC", system-ui, sans-serif !important;
+  }
 }
 @keyframes bk-dissolve {
   to {
@@ -766,8 +769,6 @@ body:has(.bk dialog[open]) {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bk-comic .ash,
-  .bk-comic .ash-empty,
   .bk-reader[open] {
     animation: none;
   }
