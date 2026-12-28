@@ -76,7 +76,7 @@ func TestBooks(t *testing.T) {
 		post(path+"edit", b, 200)
 		var books []libraryBook
 		w := request(a, "GET", "/portal-api/books", "", c, "")
-		if json.Unmarshal(w.Body.Bytes(), &books) != nil || len(books) != 5 || books[0].Title != b.Title || books[0].Archived != archived || books[0].Fraction != 0.5 || books[0].Page != 2 {
+		if json.Unmarshal(w.Body.Bytes(), &books) != nil || len(books) != 2 || books[0].Title != b.Title || books[0].Archived != archived || books[0].Fraction != 0.5 || books[0].Page != 2 {
 			t.Fatal("archive lost progress", books)
 		}
 	}
@@ -85,7 +85,7 @@ func TestBooks(t *testing.T) {
 		t.Fatal(err)
 	}
 	var shelves []libraryBook
-	if json.Unmarshal(request(a, "GET", "/portal-api/books", "", c, "").Body.Bytes(), &shelves) != nil || len(shelves) != 5 || shelves[1].ID != "ashuai" || shelves[1].Opened != 111 {
+	if json.Unmarshal(request(a, "GET", "/portal-api/books", "", c, "").Body.Bytes(), &shelves) != nil || len(shelves) != 2 || shelves[1].ID != "ashuai" || shelves[1].Opened != 111 {
 		t.Fatal("old comic reads must appear on the shelf independently from bookmarks")
 	}
 	post(path+"remove", libraryBook{ID: "other"}, 400)

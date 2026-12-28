@@ -54,6 +54,46 @@ for (const engine of [chromium, webkit]) {
       colorScheme: engine === webkit ? "dark" : "light",
     });
     const p = await ctx.newPage();
+    const fonts = [];
+    p.on("request", (r) => {
+      if (r.url().includes("noto-sans-sc-chinese-simplified-"))
+        fonts.push(r.url());
+    });
+    // Keep playback deterministic even on CI hosts without installed voices.
+    await p.addInitScript(() => {
+      let current;
+      Object.defineProperty(window, "SpeechSynthesisUtterance", {
+        configurable: true,
+        value: class {
+          constructor(text) {
+            this.text = text;
+          }
+        },
+      });
+      Object.defineProperty(window, "speechSynthesis", {
+        configurable: true,
+        value: {
+          getVoices: () => [
+            {
+              name: "测试声音",
+              lang: "zh-CN",
+              voiceURI: "local",
+              localService: true,
+            },
+          ],
+          speak: (u) => {
+            current = u;
+            window.spoken = u.text;
+            window.spokenRate = u.rate;
+          },
+          cancel: () => {
+            current = null;
+            window.spoken = "";
+          },
+          complete: () => current?.onend(),
+        },
+      });
+    });
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
     p.setDefaultTimeout(12000);
@@ -77,12 +117,82 @@ for (const engine of [chromium, webkit]) {
         await reader.innerText(),
       );
     }
+    if (engine === webkit) {
+      // The first session request may outlast the old eight-second deadline.
+      await p.route(
+        "**/portal-api/session",
+        async (route) => {
+          await new Promise((resolve) => setTimeout(resolve, 8300));
+          await route.continue();
+        },
+        { times: 1 },
+      );
+    }
     await p.goto(base + "/books/");
     await p
       .locator("#password")
       .fill("preview-only-password-not-for-production");
     await p.locator("#login-form button").click();
+    await btn("打开《阿衰》").waitFor({ timeout: 20000 });
+    if (engine === webkit)
+      assert.deepEqual(fonts, [], "mobile reader requested full CJK fonts");
+    assert.equal(
+      await p
+        .locator(".bk-cell")
+        .filter({ hasText: /唐诗八首|桃花源记|爱莲说/ })
+        .count(),
+      0,
+    );
+    await p.route("**/portal-api/ashuai/**", async (r) => {
+      const name = new URL(r.request().url()).pathname.split("/").pop();
+      if (name === "state") return r.fulfill({ json: [] });
+      if (name === "more")
+        return r.fulfill({ json: { volumes: [], issues: [] } });
+      return r.fulfill({
+        json: [{ id: "1", title: name === "volumes" ? "第01卷(一)" : "第1期" }],
+      });
+    });
+    await p.evaluate(() => (window.shelfDocument = true));
+    await btn("打开《阿衰》").click();
+    await p.locator(".bk-comic .ash").waitFor();
+    assert.equal(new URL(p.url()).pathname, "/books/");
+    assert.equal(await p.evaluate(() => window.shelfDocument), true);
+    await p.locator(".ash-shelf-link a").first().click();
     await btn("打开《阿衰》").waitFor();
+    assert.equal(await p.evaluate(() => window.shelfDocument), true);
+    await p.route("**/portal-api/books/search", async (r) => {
+      const args = r.request().postDataJSON();
+      if (args.source === "zlibrary")
+        return r.fulfill({
+          status: 409,
+          json: { error: "尚未配置 Z-Library 授权" },
+        });
+      return r.fulfill({
+        json:
+          args.query === "红楼梦"
+            ? [
+                {
+                  title: "紅樓夢",
+                  author: "曹雪芹",
+                  key: "demo",
+                  link: "https://www.gutenberg.org/ebooks/24264",
+                  format: "epub",
+                },
+              ]
+            : [],
+      });
+    });
+    await btn("找书").click();
+    await btn("红楼梦").click();
+    await btn("加入书架").waitFor();
+    await btn("Z-Library").click();
+    await panel.getByRole("alert").waitFor();
+    assert.ok(
+      decodeURIComponent(
+        await panel.locator("a").first().getAttribute("href"),
+      ).endsWith("/s/红楼梦"),
+    );
+    await btn("关闭").click();
     assert.ok(
       await p.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth + 1,
@@ -104,6 +214,16 @@ for (const engine of [chromium, webkit]) {
       open("txt").click(),
     ]);
     await ready();
+    await btn("听书").click();
+    await btn("播放朗读").click();
+    assert.ok((await p.evaluate(() => window.spoken)).includes("燕子"));
+    await p.getByLabel("朗读速度").selectOption("1.5");
+    assert.equal(await p.evaluate(() => window.spokenRate), 1.5);
+    await btn("暂停朗读").click();
+    assert.equal(await p.evaluate(() => window.spoken), "");
+    await btn("下一句").click();
+    assert.equal(await p.getByLabel("本页朗读进度").inputValue(), "2");
+    await btn("关闭听书").click();
     await btn("下一页").click();
     await p
       .locator(".bk-reader output")
@@ -137,7 +257,11 @@ for (const engine of [chromium, webkit]) {
     await open("md").click();
     await ready();
     assert.equal(await reader.locator("h1").innerText(), "章节测试");
+    await btn("听书").click();
+    await btn("播放朗读").click();
+    assert.equal(await p.evaluate(() => window.spoken), "章节测试");
     await exit();
+    await p.waitForFunction(() => window.spoken === "");
     await open("epub").click();
     await ready();
     await reader.locator("h1").getByText("首章").waitFor();
@@ -145,11 +269,20 @@ for (const engine of [chromium, webkit]) {
       () =>
         document.querySelector(".bk-reader article img")?.naturalWidth === 1,
     );
-    await btn("下一页").click();
-    await reader.getByText("第二章").waitFor();
+    await btn("听书").click();
+    await btn("播放朗读").click();
+    assert.equal(await p.evaluate(() => window.spoken), "首章");
+    await p.evaluate(() => window.speechSynthesis.complete());
+    await reader.locator("article").getByText("第二章").waitFor();
+    await reader
+      .getByRole("region", { name: "听书控制" })
+      .getByText("第二章")
+      .waitFor();
+    await p.waitForFunction(() => window.spoken === "第二章");
     await exit();
     await open("cbz").click();
     await ready();
+    assert.equal(await btn("听书").count(), 0);
     await p.waitForFunction(
       () =>
         Array.from(document.querySelectorAll(".bk-scroll img")).filter(
@@ -162,6 +295,10 @@ for (const engine of [chromium, webkit]) {
     await open("pdf").click();
     await ready();
     assert.ok(await reader.locator("canvas").evaluate((el) => el.width >= 850));
+    await btn("听书").click();
+    await btn("播放朗读").click();
+    assert.equal(await p.evaluate(() => window.spoken), "First");
+    await btn("关闭听书").click();
     await btn("下一页").click();
     await ready();
     assert.equal(await reader.locator("output").innerText(), "2 / 2");

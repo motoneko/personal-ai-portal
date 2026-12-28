@@ -21,20 +21,20 @@ import {
   LeafIcon,
 } from "naive-icons";
 import Cover from "./book-covers.jsx";
+import Search from "./book-search.jsx";
 import "./books.css";
 const Reader = lazy(() => import("./book-reader.jsx"));
-const builtIn = (b) => b.kind === "comic" || b.kind === "classic";
-const selectedBook = () => location.hash.match(/^#read\/([a-z0-9]+)$/)?.[1];
+const Comic = lazy(() => import("./ashuai.jsx"));
+const builtIn = (b) => b.kind === "comic";
+const selectedBook = () =>
+  /^#(volumes|issues)\//.test(location.hash)
+    ? "ashuai"
+    : location.hash.match(/^#read\/([a-z0-9]+)$/)?.[1];
 const percent = (b) =>
   !b.total
     ? 0
     : Math.min(100, Math.floor((100 * (b.page - 1 + b.fraction)) / b.total));
-const format = (b) =>
-  b.kind === "comic"
-    ? "连载漫画"
-    : b.kind === "classic"
-      ? "栖站文库"
-      : b.kind.toUpperCase();
+const format = (b) => (b.kind === "comic" ? "连载漫画" : b.kind.toUpperCase());
 
 function Panel({ title, onClose, children }) {
   const ref = useRef();
@@ -343,6 +343,8 @@ export default function Books({ api }) {
     [shelf, setShelf] = useState("");
   const [reading, choose] = useState(selectedBook),
     [opening, open] = useState(null);
+  const comic = reading === "ashuai";
+  const scroll = useRef(null);
   const [cols, columns] = useState(4),
     rack = useRef();
   const reload = useCallback(async () => {
@@ -360,47 +362,58 @@ export default function Books({ api }) {
       open(null);
       reload();
     }
+    function resume(event) {
+      if (event.persisted) restore();
+    }
     window.addEventListener("popstate", restore);
-    window.addEventListener("pageshow", restore);
+    window.addEventListener("pageshow", resume);
     return () => {
       window.removeEventListener("popstate", restore);
-      window.removeEventListener("pageshow", restore);
+      window.removeEventListener("pageshow", resume);
     };
   }, [reload]);
   useLayoutEffect(() => {
-    if (!rack.current) return;
+    if (!rack.current || comic) return;
     const obs = new ResizeObserver(([entry]) => {
       const w = entry.contentRect.width;
       columns(w < 535 ? 2 : w < 790 ? 3 : 4);
     });
     obs.observe(rack.current);
     return () => obs.disconnect();
-  }, [!!books]);
+  }, [!!books, comic]);
+  useLayoutEffect(() => {
+    if (comic) window.scrollTo(0, 0);
+    else if (scroll.current !== null) {
+      window.scrollTo(0, scroll.current);
+      scroll.current = null;
+    }
+  }, [comic]);
   const close = () => {
     show(null);
     if (specific) history.replaceState(null, "", "/books/");
   };
   function start(b, node) {
     if (opening) return;
-    const go = () => {
-      if (b.kind === "comic") {
-        location.assign("/ashuai/");
-        return;
-      }
+    const enter = () => {
       history.pushState({ book: true }, "", "#read/" + b.id);
       choose(b.id);
-      open(null);
     };
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !node.animate)
-      go();
-    else {
-      if (b.kind !== "comic") import("./book-reader.jsx");
+    const animate =
+      !matchMedia("(prefers-reduced-motion: reduce)").matches && !!node.animate;
+    if (b.kind === "comic") scroll.current = window.scrollY;
+    if (animate) {
+      if (b.kind !== "comic") import("./book-reader.jsx").catch(() => {});
       open({
         b,
         rect: node.querySelector(".bk-cover").getBoundingClientRect(),
-        go,
+        go: () => {
+          if (b.kind !== "comic") enter();
+          open(null);
+        },
       });
     }
+    // Load the actual comic module and its catalog while the cover unfolds.
+    if (!animate || b.kind === "comic") enter();
   }
   function leave() {
     if (history.state?.book) history.back();
@@ -440,145 +453,199 @@ export default function Books({ api }) {
     setShelf("");
   };
   return (
-    <section className="bk">
-      <header className="bk-header">
-        <div>
-          <div className="bk-kicker">
-            <LeafIcon size={18} />
-            私人藏书室
-          </div>
-          <h1>栖站书架</h1>
-        </div>
-        <Button
-          type="primary"
-          icon={<UploadIcon size={19} />}
-          onClick={() => show("add")}
-        >
-          导入书籍
-        </Button>
-      </header>
-      <div className="bk-tools">
-        <div className="bk-tabs">
-          {["全部", "在读", "已读", "已归档"].map((label) => (
-            <button
-              key={label}
-              aria-pressed={filter === label}
-              onClick={() => {
-                setFilter(label);
-                setShelf("");
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="bk-find">
-          <label>
-            <SearchIcon size={19} />
-            <input
-              type="search"
-              aria-label="查找藏书"
-              placeholder="书名、作者、分类"
-              value={query}
-              onChange={(e) => search(e.target.value)}
-            />
-          </label>
-          <select
-            aria-label="按分类筛选"
-            value={shelf}
-            onChange={(e) => setShelf(e.target.value)}
+    <>
+      {comic ? (
+        <div className="bk-comic">
+          <Suspense
+            fallback={
+              <p className="bk-empty" role="status">
+                正在翻开书本…
+              </p>
+            }
           >
-            <option value="">全部分类</option>
-            {shelves.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
+            <Comic api={api} onShelf={leave} />
+          </Suspense>
         </div>
-      </div>
-      {err && <p role="alert">{err}</p>}
-      <div className="bk-rack" ref={rack} style={{ "--columns": cols }}>
-        {Array.from({ length: Math.ceil(visible.length / cols) }, (_, i) => (
-          <div className="bk-row" key={i}>
-            {visible.slice(i * cols, (i + 1) * cols).map((b) => (
-              <article className="bk-cell" key={b.id}>
-                <button
-                  className="bk-open"
-                  aria-label={"打开《" + b.title + "》"}
-                  onClick={(e) => start(b, e.currentTarget)}
-                >
-                  <span className="bk-spine">
-                    <Cover book={b} />
-                    {b.opened > 0 && (
-                      <span className="bk-ribbon">
-                        {percent(b) === 100
-                          ? "读完"
-                          : b.kind === "comic"
-                            ? "续读"
-                            : percent(b) + "%"}
-                      </span>
-                    )}
-                  </span>
-                </button>
-                <div className="bk-caption">
-                  <div>
-                    <b>{b.title}</b>
-                    <small>
-                      {b.author || format(b)} · {b.shelf}
-                    </small>
-                  </div>
-                  <button
-                    aria-label={"整理《" + b.title + "》"}
-                    onClick={() => show(b)}
-                  >
-                    <MoreVerticalIcon size={20} />
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-        ))}
-        {!visible.length && (
-          <div className="bk-empty">
-            <BookOpenIcon size={34} />
-            <p>
-              {filter === "已归档"
-                ? "这里还没有归档的书"
-                : "这里没有符合条件的书"}
-            </p>
-            <button onClick={reset}>查看全部藏书</button>
-          </div>
-        )}
-      </div>
-      <div className="bk-count">共 {visible.length} 本 · 轻点封面阅读</div>
-      {modal === "add" ? (
-        <Import
-          ashuai={specific}
-          reload={reload}
-          close={() => {
-            reset();
-            close();
-          }}
-        />
       ) : (
-        modal && (
-          <Edit
-            book={modal}
-            shelves={shelves}
-            close={() => {
-              setShelf("");
-              close();
-            }}
-            api={api}
-            reload={reload}
-          />
-        )
+        <section className="bk">
+          <header className="bk-header">
+            <div>
+              <div className="bk-kicker">
+                <LeafIcon size={18} />
+                私人藏书室
+              </div>
+              <h1>栖站书架</h1>
+            </div>
+            <div className="bk-buttons">
+              <button className="bk-online-btn" onClick={() => show("search")}>
+                <SearchIcon size={18} />
+                找书
+              </button>
+              <Button
+                type="primary"
+                icon={<UploadIcon size={19} />}
+                onClick={() => show("add")}
+              >
+                导入书籍
+              </Button>
+            </div>
+          </header>
+          <div className="bk-tools">
+            <div className="bk-tabs">
+              {["全部", "在读", "已读", "已归档"].map((label) => (
+                <button
+                  key={label}
+                  aria-pressed={filter === label}
+                  onClick={() => {
+                    setFilter(label);
+                    setShelf("");
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="bk-find">
+              <label>
+                <SearchIcon size={19} />
+                <input
+                  type="search"
+                  aria-label="查找藏书"
+                  placeholder="书名、作者、分类"
+                  value={query}
+                  onChange={(e) => search(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      !e.nativeEvent.isComposing &&
+                      query.trim()
+                    )
+                      show("search");
+                  }}
+                />
+              </label>
+              <select
+                aria-label="按分类筛选"
+                value={shelf}
+                onChange={(e) => setShelf(e.target.value)}
+              >
+                <option value="">全部分类</option>
+                {shelves.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          {err && <p role="alert">{err}</p>}
+          <div className="bk-rack" ref={rack} style={{ "--columns": cols }}>
+            {Array.from(
+              { length: Math.ceil(visible.length / cols) },
+              (_, i) => (
+                <div className="bk-row" key={i}>
+                  {visible.slice(i * cols, (i + 1) * cols).map((b) => (
+                    <article className="bk-cell" key={b.id}>
+                      <button
+                        className="bk-open"
+                        aria-label={"打开《" + b.title + "》"}
+                        onClick={(e) => start(b, e.currentTarget)}
+                      >
+                        <span className="bk-spine">
+                          <Cover book={b} />
+                          {b.opened > 0 && (
+                            <span className="bk-ribbon">
+                              {percent(b) === 100
+                                ? "读完"
+                                : b.kind === "comic"
+                                  ? "续读"
+                                  : percent(b) + "%"}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                      <div className="bk-caption">
+                        <div>
+                          <b>{b.title}</b>
+                          <small>
+                            {b.author || format(b)} · {b.shelf}
+                          </small>
+                        </div>
+                        <button
+                          aria-label={"整理《" + b.title + "》"}
+                          onClick={() => show(b)}
+                        >
+                          <MoreVerticalIcon size={20} />
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ),
+            )}
+            {!visible.length && (
+              <div className="bk-empty">
+                <BookOpenIcon size={34} />
+                <p>
+                  {filter === "已归档"
+                    ? "这里还没有归档的书"
+                    : "这里没有符合条件的书"}
+                </p>
+                {query.trim() ? (
+                  <button onClick={() => show("search")}>在网上找这本书</button>
+                ) : (
+                  <button onClick={reset}>查看全部藏书</button>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="bk-count">共 {visible.length} 本 · 轻点封面阅读</div>
+          {modal === "search" ? (
+            <Panel title="在线找书" onClose={close}>
+              <Search
+                api={api}
+                initial={query}
+                refresh={async () => {
+                  reset();
+                  await reload();
+                }}
+                upload={() => show("add")}
+                close={close}
+              />
+            </Panel>
+          ) : modal === "add" ? (
+            <Import
+              ashuai={specific}
+              reload={reload}
+              close={() => {
+                reset();
+                close();
+              }}
+            />
+          ) : (
+            modal && (
+              <Edit
+                book={modal}
+                shelves={shelves}
+                close={() => {
+                  setShelf("");
+                  close();
+                }}
+                api={api}
+                reload={reload}
+              />
+            )
+          )}
+          {current && (
+            <Suspense fallback={<p role="status">正在翻开书本…</p>}>
+              <Reader key={current.id} book={current} api={api} close={leave} />
+            </Suspense>
+          )}
+        </section>
       )}
-      {opening && <Opening target={opening} done={opening.go} />}
-      {current && (
-        <Suspense fallback={<p role="status">正在翻开书本…</p>}>
-          <Reader key={current.id} book={current} api={api} close={leave} />
-        </Suspense>
+      {opening && (
+        <div className="bk bk-transition">
+          <Opening target={opening} done={opening.go} />
+        </div>
       )}
-    </section>
+    </>
   );
 }

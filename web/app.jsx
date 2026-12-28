@@ -218,6 +218,8 @@ modules.sort((a, b) => {
   return order.indexOf(a.id) - order.indexOf(b.id);
 });
 const pageID = location.pathname.split("/")[1] || "home";
+const bookRoute = pageID === "books" || pageID === "ashuai";
+if (bookRoute) document.documentElement.classList.add("shelf-session");
 const here = modules.find((m) => m.id === (pageID === "ashuai" ? "books" : pageID));
 let inform = () => {};
 async function api(route, options = {}) {
@@ -345,15 +347,21 @@ function App() {
   useEffect(() => {
     inform = setToast;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
+    // Give cold mobile connections time for the authenticated first load.
+    // Background checks and resume protection remain in session-guard.
+    const timer = setTimeout(() => controller.abort(), bookRoute ? 25000 : 8000);
     setStartupFailed(false);
-    api("session", { signal: controller.signal })
+    api("session", { signal: controller.signal, priority: "high" })
       .then((s) => {
         if (!s.authenticated) location.replace("/");
         else setSession(s);
       })
       .catch(() => setStartupFailed(true))
       .finally(() => clearTimeout(timer));
+    if (bookRoute) {
+      const route = pageID === "books" ? import("./books.jsx") : import("./ashuai.jsx");
+      route.catch(() => {});
+    }
     const expire = () => {
       document.documentElement.style.visibility = "hidden";
       setSession({ authenticated: false });

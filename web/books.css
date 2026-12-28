@@ -352,7 +352,7 @@
   --j-ink: #653322;
 }
 .bk-ashuai small,
-.bk-lotus small {
+.bk-mint small {
   color: inherit;
 }
 .bk-ashuai strong {
@@ -365,21 +365,19 @@
   color: #62331f;
   letter-spacing: -0.03em;
 }
-.bk-peach,
 .bk-spice {
   --j1: #fff2d0;
   --j2: #fcb088;
   --j-ink: #7a353b;
   --j-art: #884b48;
 }
-.bk-poems,
 .bk-sea {
   --j1: #102e42;
   --j2: #328381;
   --j-ink: #ffe8ac;
   --j-art: #112e3c;
 }
-.bk-lotus {
+.bk-mint {
   --j1: #d2ecce;
   --j2: #9ec497;
   --j-ink: #204f43;
@@ -715,7 +713,7 @@ body:has(.bk dialog[open]) {
 .bk-ashuai .bk-imprint {
   top: 4%;
 }
-.bk-lotus small {
+.bk-mint small {
   padding: 3px 5px;
   bottom: 4%;
   left: 31%;
@@ -736,4 +734,188 @@ body:has(.bk dialog[open]) {
   background-size: 5px 5px;
   background-repeat: no-repeat;
   text-overflow: ellipsis;
+}
+.bk.bk-transition {
+  margin: 0;
+}
+.bk-opening {
+  animation:
+    bk-light 0.18s ease,
+    bk-dissolve 0.2s ease 0.61s forwards;
+}
+.bk-opening .bk-fly {
+  opacity: 1;
+}
+/* Keep the loading screen and reader off the multi-megabyte font queue. */
+@media (pointer: coarse), (max-width: 768px) {
+  html:root.shelf-session {
+    --animal-font-family:
+      -apple-system, "PingFang SC", system-ui, sans-serif !important;
+  }
+}
+@keyframes bk-dissolve {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes bk-reveal {
+  from {
+    opacity: 0.05;
+    translate: 0 6px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bk-reader[open] {
+    animation: none;
+  }
+}
+@supports not (font-size: 1cqw) {
+  .bk-cover strong {
+    font-size: clamp(15px, 5vw, 29px);
+  }
+  .bk-cover.bk-ashuai strong {
+    font-size: clamp(32px, 10vw, 55px);
+  }
+  .bk-cover small,
+  .bk-imprint {
+    font-size: 11px;
+  }
+}
+.bk-buttons,
+.bk .bk-online-btn,
+.bk-discover form,
+.bk-discover form button,
+.bk-discover .bk-back,
+.bk-online article,
+.bk-zlinks a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.bk .bk-online-btn,
+.bk-discover form button,
+.bk-online button,
+.bk-discover .bk-back {
+  border-radius: 22px;
+  color: var(--bk-leaf);
+  background: var(--bk-tint);
+  font-weight: 800;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 15px;
+  white-space: nowrap;
+}
+.bk .bk-online-btn {
+  box-shadow: 0 3px var(--bk-edge);
+}
+.bk-discover .bk-tabs {
+  justify-content: flex-start;
+  gap: 0;
+}
+.bk-discover .bk-tabs button {
+  flex: 1;
+}
+.bk-discover form {
+  margin: 16px 0 8px;
+  gap: 8px;
+}
+.bk-discover form input {
+  min-width: 0;
+  flex: 1;
+}
+.bk-discover form button,
+.bk-online button:not(:disabled) {
+  color: #fff;
+  background: #24775d;
+}
+.bk-panel:has(.bk-discover) {
+  width: min(570px, 94vw);
+  overscroll-behavior: contain;
+}
+.bk-chips,
+.bk-zlinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+}
+.bk-chips button,
+.bk-zlinks a,
+.bk-zlinks button {
+  font-weight: 750;
+  min-height: 44px;
+  border-radius: 16px;
+  background: var(--bk-tint);
+  color: var(--bk-leaf);
+  padding: 0 12px;
+  font-size: 14px;
+}
+.bk-discover .bk-back {
+  margin: 10px auto;
+  width: 100%;
+}
+.bk-online {
+  overflow: auto;
+  max-height: 42dvh;
+  overscroll-behavior: contain;
+  margin-top: 12px;
+}
+.bk-online article {
+  border-top: 1px dashed var(--bk-edge);
+  padding: 14px 0;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.bk-online article div {
+  min-width: 0;
+}
+.bk-online small {
+  display: block;
+  margin: 4px 0;
+  color: var(--bk-muted);
+  line-height: 1.45;
+}
+.bk-online a {
+  font-weight: 850;
+}
+.bk-online button {
+  font-size: 14px;
+  padding: 0 11px;
+}
+@media (max-width: 530px) {
+  .bk-header {
+    gap: 6px;
+    margin-inline: 0;
+  }
+  .bk-header h1 {
+    font-size: clamp(24px, 7vw, 31px);
+  }
+  .bk-buttons {
+    gap: 6px;
+  }
+  .bk-buttons > button {
+    font-size: 14px;
+    padding-inline: 10px !important;
+    min-width: 0;
+    min-height: 44px;
+  }
+  .bk-buttons .bk-online-btn {
+    gap: 4px;
+  }
+  .bk-kicker {
+    font-size: 12px;
+    gap: 4px;
+  }
+}
+@media (max-width: 359px) {
+  .bk-buttons > button svg {
+    display: none;
+  }
+  .bk-buttons > button {
+    padding-inline: 8px !important;
+  }
 }

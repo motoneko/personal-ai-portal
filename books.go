@@ -21,10 +21,8 @@ CREATE TABLE IF NOT EXISTS library_books (
  cover INTEGER NOT NULL DEFAULT -1, spine TEXT NOT NULL DEFAULT '[]'
 );
 INSERT OR IGNORE INTO library_books(id,kind,title,author,shelf,added) VALUES
- ('ashuai','comic','阿衰','猫小乐','漫画',4),
- ('peach','classic','桃花源记','陶渊明','散文',3),
- ('poems','classic','唐诗八首','唐代诗人选集','诗词',2),
- ('lotus','classic','爱莲说','周敦颐','散文',1);
+ ('ashuai','comic','阿衰','猫小乐','漫画',4);
+DELETE FROM library_books WHERE kind='classic' AND id IN ('peach','poems','lotus');
 `
 const maxBookSize = 80 << 20
 
@@ -86,13 +84,17 @@ func (a *app) importBook(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "请提供电子书文件")
 		return
 	}
+	a.storeBook(w, r.Body, r.ContentLength, b, r.Header.Get("X-Book-Series") == "ashuai")
+}
+
+func (a *app) storeBook(w http.ResponseWriter, body io.ReadCloser, length int64, b libraryBook, comic bool) {
 	switch b.Kind {
 	case "epub", "pdf", "txt", "md", "cbz":
 	default:
 		fail(w, 400, "文件格式暂不支持")
 		return
 	}
-	if r.ContentLength > maxBookSize {
+	if length > maxBookSize {
 		fail(w, 413, "文件不能超过 80 MB")
 		return
 	}
@@ -112,7 +114,7 @@ func (a *app) importBook(w http.ResponseWriter, r *http.Request) {
 			os.Remove(file)
 		}
 	}()
-	size, e := io.Copy(out, http.MaxBytesReader(w, r.Body, maxBookSize))
+	size, e := io.Copy(out, http.MaxBytesReader(w, body, maxBookSize))
 	if closeErr := out.Close(); closeErr != nil || e != nil || size == 0 {
 		fail(w, 400, "请检查文件是否完整，单本上限 80 MB")
 		return
@@ -141,7 +143,7 @@ func (a *app) importBook(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if strings.Contains(b.Title, "阿衰") || r.Header.Get("X-Book-Series") == "ashuai" {
+	if strings.Contains(b.Title, "阿衰") || comic {
 		b.Shelf = "阿衰"
 	}
 	encoded, _ := json.Marshal(spine)
@@ -164,13 +166,17 @@ func (a *app) booksAPI(w http.ResponseWriter, r *http.Request) {
 		a.importBook(w, r)
 		return
 	}
+	if (route == "/search" || route == "/acquire") && r.Method == http.MethodPost {
+		a.discoverBooks(w, r, route == "/acquire")
+		return
+	}
 	id, operation, _ := strings.Cut(strings.TrimPrefix(route, "/"), "/")
 	var kind, spine string
 	if id == "" || a.db.QueryRow("SELECT kind,spine FROM library_books WHERE id=?", id).Scan(&kind, &spine) != nil {
 		fail(w, 404, "书架上没有这本书")
 		return
 	}
-	builtin := kind == "classic" || kind == "comic"
+	builtin := kind == "comic"
 	file := filepath.Join(libraryDir(), id)
 	if r.Method == http.MethodGet && !builtin {
 		if operation == "file" {

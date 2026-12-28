@@ -330,7 +330,7 @@ function Shelf({
   );
 }
 
-export default function Ashuai({ api }) {
+export default function Ashuai({ api, onShelf }) {
   const [reading, setReading] = useState(route);
   const [book, setBook] = useState(() => reading?.book || "volumes");
   const [saved, setSaved] = useState([]);
@@ -426,7 +426,11 @@ export default function Ashuai({ api }) {
   function close() {
     if (history.state?.ashuai) history.back();
     else {
-      history.replaceState(null, "", location.pathname);
+      history.replaceState(
+        null,
+        "",
+        location.pathname + (onShelf ? "#read/ashuai" : ""),
+      );
       setReading(null);
     }
   }
@@ -483,7 +487,15 @@ export default function Ashuai({ api }) {
   return (
     <section className="ash">
       <div className="ash-shelf-link">
-        <a href="/books/">
+        <a
+          href="/books/"
+          onClick={(e) => {
+            if (onShelf && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+              e.preventDefault();
+              onShelf();
+            }
+          }}
+        >
           <ChevronLeftIcon size={19} />
           栖站书架
         </a>

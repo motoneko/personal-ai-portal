@@ -10,7 +10,8 @@ import {
 } from "naive-icons";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
-import { classics } from "./book-texts.js";
+import Speech from "./book-speech.jsx";
+
 import "./book-reader.css";
 
 function splitText(bytes) {
@@ -106,8 +107,7 @@ export default function Reader({ book: b, api, close }) {
   const writes = useRef(Promise.resolve()),
     txt = useRef([]),
     cache = useRef(new Map());
-  const classic = classics[b.id],
-    picture = b.kind === "pdf" || b.kind === "cbz";
+  const picture = b.kind === "pdf" || b.kind === "cbz";
   const prev = page > 1,
     next = page < total;
   const markReady = () => show(page);
@@ -183,10 +183,6 @@ export default function Reader({ book: b, api, close }) {
       task;
     const abort = new AbortController();
     (async () => {
-      if (classic) {
-        setTotal(classic.length);
-        return;
-      }
       if (b.kind === "pdf") {
         const moduleURL = "/portal-assets/book-pdf.js";
         const lib = await import(moduleURL);
@@ -253,7 +249,7 @@ export default function Reader({ book: b, api, close }) {
           if (alive) error("本章读取失败");
         });
       if (next) get(page + 1).catch(() => {});
-    } else if (classic || txt.current.length) markReady();
+    } else if (txt.current.length) markReady();
     return () => {
       alive = false;
     };
@@ -279,7 +275,6 @@ export default function Reader({ book: b, api, close }) {
     size(n);
     localStorage.setItem("books.font", String(n));
   }
-  const entry = classic?.[page - 1];
   const raw = txt.current[page - 1] || "";
   const html = b.kind === "md" ? clean(marked.parse(raw)) : text;
   return (
@@ -307,15 +302,13 @@ export default function Reader({ book: b, api, close }) {
             </button>
           </>
         )}
-        {!classic && (
-          <a
-            aria-label="下载原文件"
-            download={b.title + "." + b.kind}
-            href={base + "/file"}
-          >
-            <DownloadIcon size={19} />
-          </a>
-        )}
+        <a
+          aria-label="下载原文件"
+          download={b.title + "." + b.kind}
+          href={base + "/file"}
+        >
+          <DownloadIcon size={19} />
+        </a>
         <button aria-label="切换阅读配色" onClick={() => dark((x) => !x)}>
           {night ? <SunIcon size={20} /> : <MoonIcon size={20} />}
         </button>
@@ -401,19 +394,8 @@ export default function Reader({ book: b, api, close }) {
                   />
                 ))}
             {!picture && (
-              <article
-                style={{ fontSize: font }}
-                className={b.id === "poems" ? "bk-poem" : ""}
-              >
-                {entry ? (
-                  <>
-                    <h1>{entry[0]}</h1>
-                    <small>{entry[1]}</small>
-                    {entry[2].split("\n\n").map((par, i) => (
-                      <p key={i}>{par}</p>
-                    ))}
-                  </>
-                ) : html != null ? (
+              <article style={{ fontSize: font }}>
+                {html != null ? (
                   <div dangerouslySetInnerHTML={{ __html: html }} />
                 ) : (
                   <div className="bk-plain">{raw}</div>
@@ -423,6 +405,18 @@ export default function Reader({ book: b, api, close }) {
           </>
         )}
       </div>
+      {b.kind !== "cbz" && (
+        <Speech
+          id={b.id}
+          scroller={scroller}
+          pdf={pdf}
+          page={page}
+          ready={ready === page}
+          failed={!!err}
+          total={total}
+          jump={jump}
+        />
+      )}
       <div className="bk-bar">
         <button
           aria-label="上一页"

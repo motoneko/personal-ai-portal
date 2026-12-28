@@ -50,7 +50,7 @@ function JacketArt({ id }) {
             d="M29 149l4 9 9 3-9 4-4 9-3-9-9-4 9-3zM142 199l3 7 7 2-7 3-3 7-2-7-7-3 7-2z"
           />
         </>
-      ) : id === "lotus" ? (
+      ) : id === "mint" ? (
         <>
           <circle cx="116" cy="150" r="49" fill="#ffe8a9" opacity=".8" />
           <path
@@ -107,7 +107,7 @@ function JacketArt({ id }) {
             strokeWidth="1.6"
             fill="none"
           />
-          {id === "peach" ? (
+          {id === "spice" ? (
             <g>
               <path
                 d="M-2 207Q49 181 38 139M40 166L69 137"
@@ -150,9 +150,11 @@ export default function Cover({ book }) {
   const [bad, setBad] = useState(false);
   const image = book.cover >= 0 && !bad;
   const theme =
-    book.kind === "comic" || book.kind === "classic"
+    book.kind === "comic"
       ? book.id
-      : ["sea", "spice", "moss", "dusk"][parseInt(book.id[0], 16) % 4];
+      : ["sea", "spice", "moss", "dusk", "mint"][
+          parseInt(book.id.slice(0, 2), 16) % 5
+        ];
   return (
     <span className={"bk-cover bk-" + theme} aria-hidden="true">
       {image ? (
@@ -166,11 +168,7 @@ export default function Cover({ book }) {
         <>
           <JacketArt id={theme} />
           <span className="bk-imprint">
-            {book.kind === "comic"
-              ? "课间漫画屋"
-              : book.kind === "classic"
-                ? "栖站文库"
-                : book.kind.toUpperCase()}
+            {book.kind === "comic" ? "课间漫画屋" : book.kind.toUpperCase()}
           </span>
           <strong className={book.title.length > 6 ? "bk-long" : ""}>
             {book.title}
