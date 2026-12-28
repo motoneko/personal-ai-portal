@@ -14,6 +14,7 @@ import (
 )
 
 const booksSchema = `
+CREATE TABLE IF NOT EXISTS library_searches (id INTEGER PRIMARY KEY, term TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS library_account (id INTEGER PRIMARY KEY CHECK (id = 1), sealed BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS library_books (
  id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, author TEXT NOT NULL DEFAULT '', shelf TEXT NOT NULL,
@@ -85,29 +86,39 @@ func (a *app) importBook(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "请提供电子书文件")
 		return
 	}
-	a.storeBook(w, r.Body, r.ContentLength, b, r.Header.Get("X-Book-Series") == "ashuai")
+	stored, problem := a.saveBook(r.Body, r.ContentLength, b, r.Header.Get("X-Book-Series") == "ashuai")
+	respondBook(w, stored, problem)
 }
 
-func (a *app) storeBook(w http.ResponseWriter, body io.ReadCloser, length int64, b libraryBook, comic bool) {
+type bookFailure struct {
+	status  int
+	message string
+}
+
+func respondBook(w http.ResponseWriter, b libraryBook, problem *bookFailure) {
+	if problem != nil {
+		fail(w, problem.status, problem.message)
+		return
+	}
+	jsonOut(w, 201, b)
+}
+
+func (a *app) saveBook(body io.Reader, length int64, b libraryBook, comic bool) (libraryBook, *bookFailure) {
 	switch b.Kind {
 	case "epub", "pdf", "txt", "md", "cbz":
 	default:
-		fail(w, 400, "文件格式暂不支持")
-		return
+		return b, &bookFailure{400, "文件格式暂不支持"}
 	}
 	if length > maxBookSize {
-		fail(w, 413, "文件不能超过 80 MB")
-		return
+		return b, &bookFailure{413, "文件不能超过 80 MB"}
 	}
 	if os.MkdirAll(libraryDir(), 0700) != nil {
-		fail(w, 500, "无法创建书架目录")
-		return
+		return b, &bookFailure{500, "无法创建书架目录"}
 	}
 	file := filepath.Join(libraryDir(), b.ID)
 	out, e := os.OpenFile(file, os.O_EXCL|os.O_CREATE|os.O_WRONLY, 0600)
 	if e != nil {
-		fail(w, 500, "无法创建藏书")
-		return
+		return b, &bookFailure{500, "无法创建藏书"}
 	}
 	saved := false
 	defer func() {
@@ -115,17 +126,15 @@ func (a *app) storeBook(w http.ResponseWriter, body io.ReadCloser, length int64,
 			os.Remove(file)
 		}
 	}()
-	size, e := io.Copy(out, http.MaxBytesReader(w, body, maxBookSize))
-	if closeErr := out.Close(); closeErr != nil || e != nil || size == 0 {
-		fail(w, 400, "请检查文件是否完整，单本上限 80 MB")
-		return
+	size, e := io.Copy(out, io.LimitReader(body, maxBookSize+1))
+	if closeErr := out.Close(); closeErr != nil || e != nil || size == 0 || size > maxBookSize {
+		return b, &bookFailure{400, "请检查文件是否完整，单本上限 80 MB"}
 	}
 	var spine []int
 	if b.Kind == "epub" || b.Kind == "cbz" {
 		spine, e = inspectBookArchive(file, &b)
 		if e != nil || len(spine) == 0 {
-			fail(w, 400, "无法识别书籍目录，请使用未加密且内容完整的 EPUB 或 CBZ")
-			return
+			return b, &bookFailure{400, "无法识别书籍目录，请使用未加密且内容完整的 EPUB 或 CBZ"}
 		}
 		b.Total = len(spine)
 		if b.Kind == "cbz" {
@@ -134,14 +143,12 @@ func (a *app) storeBook(w http.ResponseWriter, body io.ReadCloser, length int64,
 	} else {
 		f, err := os.Open(file)
 		if err != nil {
-			fail(w, 500, "无法打开文件")
-			return
+			return b, &bookFailure{500, "无法打开文件"}
 		}
 		data, err := io.ReadAll(io.LimitReader(f, 4096))
 		f.Close()
 		if err != nil || b.Kind == "pdf" && !strings.HasPrefix(string(data), "%PDF-") || b.Kind != "pdf" && (size > 8<<20 || strings.Contains(string(data), "\x00")) {
-			fail(w, 400, "请检查文件格式，文本书支持 UTF-8 或 GBK，最大 8 MB")
-			return
+			return b, &bookFailure{400, "请检查文件格式，文本书支持 UTF-8 或 GBK，最大 8 MB"}
 		}
 	}
 	if strings.Contains(b.Title, "阿衰") || comic {
@@ -150,17 +157,24 @@ func (a *app) storeBook(w http.ResponseWriter, body io.ReadCloser, length int64,
 	encoded, _ := json.Marshal(spine)
 	_, e = a.db.Exec("INSERT INTO library_books(id,kind,title,author,shelf,added,total,cover,spine) VALUES(?,?,?,?,?,?,?,?,?)", b.ID, b.Kind, b.Title, b.Author, b.Shelf, b.Added, b.Total, b.Cover, string(encoded))
 	if e != nil {
-		fail(w, 500, "藏书保存失败")
-		return
+		return b, &bookFailure{500, "藏书保存失败"}
 	}
 	saved = true
-	jsonOut(w, 201, b)
+	return b, nil
 }
 
 func (a *app) booksAPI(w http.ResponseWriter, r *http.Request) {
 	route := strings.TrimPrefix(r.URL.Path, "/portal-api/books")
 	if route == "" && r.Method == http.MethodGet {
 		a.libraryList(w)
+		return
+	}
+	if route == "/queue" {
+		a.bookQueue(w, r)
+		return
+	}
+	if route == "/history" {
+		a.bookHistory(w, r)
 		return
 	}
 	if route == "/account" {

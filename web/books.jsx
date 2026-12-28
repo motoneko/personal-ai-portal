@@ -36,7 +36,7 @@ const percent = (b) =>
     : Math.min(100, Math.floor((100 * (b.page - 1 + b.fraction)) / b.total));
 const format = (b) => (b.kind === "comic" ? "连载漫画" : b.kind.toUpperCase());
 
-function Panel({ title, onClose, children }) {
+function Panel({ title, onClose, children, toolbar }) {
   const ref = useRef();
   useLayoutEffect(() => {
     const d = ref.current;
@@ -57,7 +57,7 @@ function Panel({ title, onClose, children }) {
   }, []);
   return (
     <dialog
-      className="bk-panel"
+      className={toolbar ? "bk-panel bf" : "bk-panel"}
       ref={ref}
       aria-label={title}
       onCancel={(e) => {
@@ -65,16 +65,18 @@ function Panel({ title, onClose, children }) {
         onClose();
       }}
       onClick={(e) => {
-        if (e.target === ref.current) onClose();
+        if (!toolbar && e.target === ref.current) onClose();
       }}
     >
       <section>
-        <header>
-          <h2>{title}</h2>
-          <button aria-label="关闭" onClick={onClose}>
-            <CloseIcon size={22} />
-          </button>
-        </header>
+        {toolbar || (
+          <header>
+            <h2>{title}</h2>
+            <button aria-label="关闭" onClick={onClose}>
+              <CloseIcon size={22} />
+            </button>
+          </header>
+        )}
         {children}
       </section>
     </dialog>
@@ -341,6 +343,23 @@ export default function Books({ api }) {
   const [query, search] = useState(""),
     [filter, setFilter] = useState("全部"),
     [shelf, setShelf] = useState("");
+  const [finder, setFinder] = useState(() => history.state?.finder ?? null);
+  const [jobCount, jobs] = useState(0);
+  const seed = useRef(null);
+  function navigate(screen, key) {
+    const next = { screen, key, level: (finder?.level || 0) + 1 };
+    history.pushState({ finder: next }, "", "#find");
+    setFinder(next);
+  }
+  function find(carry = false) {
+    seed.current = carry ? query.trim() : null;
+    navigate("find");
+  }
+  function readFound(id) {
+    history.pushState({ book: true }, "", "#read/" + id);
+    setFinder(null);
+    choose(id);
+  }
   const [reading, choose] = useState(selectedBook),
     [opening, open] = useState(null);
   const comic = reading === "ashuai";
@@ -358,6 +377,7 @@ export default function Books({ api }) {
   useEffect(() => {
     reload();
     function restore() {
+      setFinder(history.state?.finder ?? null);
       choose(selectedBook());
       open(null);
       reload();
@@ -477,9 +497,9 @@ export default function Books({ api }) {
               <h1>栖站书架</h1>
             </div>
             <div className="bk-buttons">
-              <button className="bk-online-btn" onClick={() => show("search")}>
+              <button className="bk-online-btn" onClick={() => find()}>
                 <SearchIcon size={18} />
-                找书
+                找书{jobCount > 0 ? " · " + jobCount + " 项添加中" : ""}
               </button>
               <Button
                 type="primary"
@@ -520,7 +540,7 @@ export default function Books({ api }) {
                       !e.nativeEvent.isComposing &&
                       query.trim()
                     )
-                      show("search");
+                      find(true);
                   }}
                 />
               </label>
@@ -590,7 +610,7 @@ export default function Books({ api }) {
                     : "这里没有符合条件的书"}
                 </p>
                 {query.trim() ? (
-                  <button onClick={() => show("search")}>在网上找这本书</button>
+                  <button onClick={() => find(true)}>在网上找这本书</button>
                 ) : (
                   <button onClick={reset}>查看全部藏书</button>
                 )}
@@ -598,24 +618,26 @@ export default function Books({ api }) {
             )}
           </div>
           <div className="bk-count">共 {visible.length} 本 · 轻点封面阅读</div>
-          {modal === "search" ? (
-            <Panel title="Z-Library 找书" onClose={close}>
-              <Search
-                api={api}
-                initial={query}
-                refresh={async () => {
-                  reset();
-                  await reload();
-                }}
-                upload={() => show("add")}
-                close={close}
-              />
-            </Panel>
-          ) : modal === "add" ? (
+          <Search
+            api={api}
+            books={books}
+            refresh={reload}
+            Panel={Panel}
+            view={finder}
+            navigate={navigate}
+            seed={seed}
+            read={readFound}
+            jobCount={jobs}
+          />
+          {modal === "add" || finder?.screen === "import" ? (
             <Import
               ashuai={specific}
               reload={reload}
               close={() => {
+                if (finder?.screen === "import") {
+                  history.back();
+                  return;
+                }
                 reset();
                 close();
               }}

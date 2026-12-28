@@ -786,20 +786,12 @@ body:has(.bk dialog[open]) {
   }
 }
 .bk-buttons,
-.bk .bk-online-btn,
-.bk-discover .bk-query,
-.bk-discover .bk-query button,
-.bk-discover .bk-back,
-.bk-online article,
-.bk-zlinks a {
+.bk .bk-online-btn {
   display: flex;
   align-items: center;
   gap: 7px;
 }
-.bk .bk-online-btn,
-.bk-discover .bk-query button,
-.bk-online button,
-.bk-discover .bk-back {
+.bk .bk-online-btn {
   border-radius: 22px;
   color: var(--bk-leaf);
   background: var(--bk-tint);
@@ -808,14 +800,7 @@ body:has(.bk dialog[open]) {
   min-height: 44px;
   padding: 0 15px;
   white-space: nowrap;
-}
-.bk .bk-online-btn {
   box-shadow: 0 3px var(--bk-edge);
-}
-.bk-source {
-  padding: 12px 16px;
-  border-radius: 20px;
-  background: var(--bk-tint);
 }
 .bk-source-row,
 .bk-hosts {
@@ -852,71 +837,6 @@ body:has(.bk dialog[open]) {
   background: #24775d;
   padding: 0 16px;
   border-radius: 22px;
-}
-.bk-discover .bk-query {
-  margin: 16px 0 8px;
-  gap: 8px;
-}
-.bk-discover .bk-query input {
-  min-width: 0;
-  flex: 1;
-}
-.bk-discover .bk-query button,
-.bk-online button:not(:disabled) {
-  color: #fff;
-  background: #24775d;
-}
-.bk-panel:has(.bk-discover) {
-  width: min(570px, 94vw);
-  overscroll-behavior: contain;
-}
-.bk-zlinks {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px 10px;
-}
-.bk-zlinks a,
-.bk-zlinks button {
-  font-weight: 750;
-  min-height: 44px;
-  border-radius: 16px;
-  background: var(--bk-tint);
-  color: var(--bk-leaf);
-  padding: 0 12px;
-  font-size: 14px;
-}
-.bk-discover .bk-back {
-  margin: 10px auto;
-  width: 100%;
-}
-.bk-online {
-  overflow: auto;
-  max-height: 42dvh;
-  overscroll-behavior: contain;
-  margin-top: 12px;
-}
-.bk-online article {
-  border-top: 1px dashed var(--bk-edge);
-  padding: 14px 0;
-  justify-content: space-between;
-  overflow-wrap: anywhere;
-}
-.bk-online article div {
-  min-width: 0;
-}
-.bk-online small {
-  display: block;
-  margin: 4px 0;
-  color: var(--bk-muted);
-  line-height: 1.45;
-}
-.bk-online a {
-  font-weight: 850;
-}
-.bk-online button {
-  font-size: 14px;
-  padding: 0 11px;
 }
 @media (max-width: 530px) {
   .bk-header {

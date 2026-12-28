@@ -1,3 +1,4 @@
+import { finderFlow } from "./book-finder.mjs";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { chromium, webkit, devices } from "playwright";
@@ -188,6 +189,7 @@ for (const engine of [chromium, webkit]) {
       assert.deepEqual(r.request().postDataJSON(), {
         source: "zlibrary",
         query: "红楼梦",
+        page: 1,
       });
       return r.fulfill({
         json: [
@@ -228,13 +230,15 @@ for (const engine of [chromium, webkit]) {
       ),
       origins[1] + "/s/红楼梦",
     );
+    await finderFlow(p, engine === webkit);
     await btn("管理账号").click();
     await btn("解除绑定").click();
     await btn("确认解除").click();
     await btn("绑定账号").waitFor();
     assert.ok(!bound && (await btn("搜索书目").isDisabled()));
     assert.equal(await panel.locator(".bk-online article").count(), 0);
-    await btn("关闭").click();
+    await btn("收起").click();
+    await panel.waitFor({ state: "hidden" });
     assert.ok(
       await p.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth + 1,
