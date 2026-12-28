@@ -160,38 +160,80 @@ for (const engine of [chromium, webkit]) {
     await p.locator(".ash-shelf-link a").first().click();
     await btn("打开《阿衰》").waitFor();
     assert.equal(await p.evaluate(() => window.shelfDocument), true);
-    await p.route("**/portal-api/books/search", async (r) => {
-      const args = r.request().postDataJSON();
-      if (args.source === "zlibrary")
-        return r.fulfill({
-          status: 409,
-          json: { error: "尚未配置 Z-Library 授权" },
+    let bound = false,
+      calls = 0,
+      searches = 0;
+    const origins = ["https://library.example", "https://alternate.example"];
+    await p.route("**/portal-api/books/account", async (r) => {
+      const req = r.request();
+      if (req.method() === "POST") {
+        calls++;
+        assert.deepEqual(req.postDataJSON(), {
+          email: "reader@example.org",
+          password: "fixture password",
+          origins,
         });
+        if (calls === 1)
+          return r.fulfill({ status: 409, json: { error: "请检查账号" } });
+        bound = true;
+      } else if (req.method() === "DELETE") bound = false;
       return r.fulfill({
-        json:
-          args.query === "红楼梦"
-            ? [
-                {
-                  title: "紅樓夢",
-                  author: "曹雪芹",
-                  key: "demo",
-                  link: "https://www.gutenberg.org/ebooks/24264",
-                  format: "epub",
-                },
-              ]
-            : [],
+        json: bound
+          ? { mode: "auto", origin: origins[1], origins }
+          : { mode: "unbound", origins },
+      });
+    });
+    await p.route("**/portal-api/books/search", async (r) => {
+      searches++;
+      assert.deepEqual(r.request().postDataJSON(), {
+        source: "zlibrary",
+        query: "红楼梦",
+      });
+      return r.fulfill({
+        json: [
+          {
+            title: "紅樓夢",
+            author: "曹雪芹",
+            key: "demo",
+            link: origins[1] + "/book/42/abc123",
+            format: "epub",
+          },
+        ],
       });
     });
     await btn("找书").click();
-    await btn("红楼梦").click();
-    await btn("加入书架").waitFor();
-    await btn("Z-Library").click();
+    await btn("绑定账号").click();
+    assert.equal(await panel.getByText("古登堡计划").count(), 0);
+    assert.equal(await panel.locator(".bk-hosts code").count(), 2);
+    const password = panel.getByLabel("Z-Library 密码");
+    assert.equal(await password.getAttribute("type"), "password");
+    await panel.getByLabel("Z-Library 邮箱").fill("reader@example.org");
+    await password.fill("fixture password");
+    await btn("登录并保存").click();
     await panel.getByRole("alert").waitFor();
-    assert.ok(
+    assert.equal(await password.inputValue(), "");
+    await password.fill("fixture password");
+    await btn("登录并保存").click();
+    await btn("管理账号").waitFor();
+    assert.equal(calls, 2);
+    assert.ok(!(await panel.innerText()).includes("fixture password"));
+    await panel.getByLabel("搜索在线书目").fill("红楼梦");
+    assert.equal(searches, 0);
+    await btn("搜索书目").click();
+    await btn("加入书架").waitFor();
+    assert.equal(searches, 1);
+    assert.equal(
       decodeURIComponent(
-        await panel.locator("a").first().getAttribute("href"),
-      ).endsWith("/s/红楼梦"),
+        await panel.locator(".bk-zlinks a").getAttribute("href"),
+      ),
+      origins[1] + "/s/红楼梦",
     );
+    await btn("管理账号").click();
+    await btn("解除绑定").click();
+    await btn("确认解除").click();
+    await btn("绑定账号").waitFor();
+    assert.ok(!bound && (await btn("搜索书目").isDisabled()));
+    assert.equal(await panel.locator(".bk-online article").count(), 0);
     await btn("关闭").click();
     assert.ok(
       await p.evaluate(

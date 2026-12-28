@@ -599,7 +599,7 @@ export default function Books({ api }) {
           </div>
           <div className="bk-count">共 {visible.length} 本 · 轻点封面阅读</div>
           {modal === "search" ? (
-            <Panel title="在线找书" onClose={close}>
+            <Panel title="Z-Library 找书" onClose={close}>
               <Search
                 api={api}
                 initial={query}

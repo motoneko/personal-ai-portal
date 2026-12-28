@@ -14,6 +14,7 @@ import (
 )
 
 const booksSchema = `
+CREATE TABLE IF NOT EXISTS library_account (id INTEGER PRIMARY KEY CHECK (id = 1), sealed BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS library_books (
  id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, author TEXT NOT NULL DEFAULT '', shelf TEXT NOT NULL,
  archived INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL DEFAULT 0, opened INTEGER NOT NULL DEFAULT 0,
@@ -160,6 +161,10 @@ func (a *app) booksAPI(w http.ResponseWriter, r *http.Request) {
 	route := strings.TrimPrefix(r.URL.Path, "/portal-api/books")
 	if route == "" && r.Method == http.MethodGet {
 		a.libraryList(w)
+		return
+	}
+	if route == "/account" {
+		a.bookAccount(w, r)
 		return
 	}
 	if route == "/import" && r.Method == http.MethodPost {
