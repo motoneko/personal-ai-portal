@@ -1,9 +1,6 @@
 package main
 
 import (
-	"archive/zip"
-	"bytes"
-	"compress/gzip"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -37,38 +34,8 @@ func TestBookDiscovery(t *testing.T) {
 	t.Setenv("PORTAL_DB", filepath.Join(t.TempDir(), "db"))
 	a := testApp(t)
 	c := loginCookie(t, a)
-	var gz, epub bytes.Buffer
-	cw := gzip.NewWriter(&gz)
-	io.WriteString(cw, "Text#,Type,Issued,Title,Language,Authors\n2,Text,2000,補紅樓夢,zh,Author\n123,Text,2002,紅樓夢,zh,Author\n")
-	cw.Close()
-	z := zip.NewWriter(&epub)
-	for file, content := range map[string]string{
-		"META-INF/container.xml": "<container><rootfiles><rootfile full-path='book.opf'/></rootfiles></container>",
-		"book.opf":               "<package><manifest><item id='i' href='body.xhtml'/></manifest><spine><itemref idref='i'/></spine></package>",
-		"body.xhtml":             "<p>正文</p>",
-	} {
-		f, e := z.Create(file)
-		if e != nil {
-			t.Fatal(e)
-		}
-		io.WriteString(f, content)
-	}
-	z.Close()
-	feed, books := 0, 0
-	a.sources.transport = sourceTransport(func(r *http.Request) (*http.Response, error) {
-		if r.Header.Get("Remix-Userkey") != "" || r.Header.Get("Cookie") != "" {
-			t.Fatal("unexpected credentials")
-		}
-		switch r.URL.String() {
-		case catalogURL:
-			feed++
-			return bookResponse(gz.String()), nil
-		case ebookMirror + "123/pg123-images-3.epub":
-			books++
-			return bookResponse(epub.String()), nil
-		default:
-			t.Fatal("unexpected origin")
-		}
+	a.sources.transport = sourceTransport(func(*http.Request) (*http.Response, error) {
+		t.Fatal("unexpected outbound request")
 		return nil, io.EOF
 	})
 	post := func(route, body string, code int) string {
@@ -80,24 +47,9 @@ func TestBookDiscovery(t *testing.T) {
 		return w.Body.String()
 	}
 	post("acquire", `{"key":"https://example.org/invalid.epub"}`, 404)
-	post("search", `{"source":"gutenberg","query":"  "}`, 400)
+	post("search", `{"source":"gutenberg","query":"test"}`, 400)
+	post("search", `{"source":"zlibrary","query":" "}`, 400)
 	post("search", `{"source":"unknown","query":"test"}`, 400)
-	for i := 0; i < 2; i++ {
-		var entries []discovery
-		data := post("search", `{"source":"gutenberg","query":"红楼梦"}`, 200)
-		if json.Unmarshal([]byte(data), &entries) != nil || len(entries) != 2 || entries[0].Title != "紅樓夢" || entries[0].Added != (i == 1) {
-			t.Fatal(data)
-		}
-		key := `{"key":"` + entries[0].Key + `"}`
-		if i == 0 {
-			post("acquire", key, 201)
-		} else {
-			post("acquire", key, 409)
-		}
-	}
-	if feed != 1 || books != 1 {
-		t.Fatal("unexpected number of remote requests", feed, books)
-	}
 }
 func TestBooksAuthorizedSource(t *testing.T) {
 	t.Setenv("PORTAL_DB", filepath.Join(t.TempDir(), "db"))
@@ -115,6 +67,7 @@ func TestBooksAuthorizedSource(t *testing.T) {
 	}
 	t.Setenv("PORTAL_ZLIBRARY_ORIGIN", "https://library.example")
 	allowed := false
+	downloads := 0
 	a.sources.transport = sourceTransport(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Host != "library.example" || r.Header.Get("Remix-Userkey") != "fixture-only" {
 			t.Fatal("wrong origin or no authorization")
@@ -131,6 +84,7 @@ func TestBooksAuthorizedSource(t *testing.T) {
 			}
 			return bookResponse(`{"file":{"downloadLink":"/example.txt"}}`), nil
 		case "/example.txt":
+			downloads++
 			return bookResponse("Text book"), nil
 		default:
 			t.Fatal("unknown request")
@@ -145,11 +99,20 @@ func TestBooksAuthorizedSource(t *testing.T) {
 	get := func() int {
 		return request(a, "POST", "/portal-api/books/acquire", `{"key":"`+entries[0].Key+`"}`, c, a.origin).Code
 	}
+	t.Setenv("PORTAL_ZLIBRARY_ORIGIN", "https://changed.example")
+	if code := get(); code != 409 {
+		t.Fatal(code)
+	}
+	t.Setenv("PORTAL_ZLIBRARY_ORIGIN", "https://library.example")
 	if code := get(); code != 502 {
 		t.Fatal(code)
 	}
 	allowed = true
 	if code := get(); code != 201 {
 		t.Fatal(code)
+	}
+	res, code = search()
+	if code != 200 || json.Unmarshal([]byte(res), &entries) != nil || len(entries) != 1 || !entries[0].Added || get() != 409 || downloads != 1 {
+		t.Fatal("duplicate book")
 	}
 }

@@ -787,8 +787,8 @@ body:has(.bk dialog[open]) {
 }
 .bk-buttons,
 .bk .bk-online-btn,
-.bk-discover form,
-.bk-discover form button,
+.bk-discover .bk-query,
+.bk-discover .bk-query button,
 .bk-discover .bk-back,
 .bk-online article,
 .bk-zlinks a {
@@ -797,7 +797,7 @@ body:has(.bk dialog[open]) {
   gap: 7px;
 }
 .bk .bk-online-btn,
-.bk-discover form button,
+.bk-discover .bk-query button,
 .bk-online button,
 .bk-discover .bk-back {
   border-radius: 22px;
@@ -812,22 +812,56 @@ body:has(.bk dialog[open]) {
 .bk .bk-online-btn {
   box-shadow: 0 3px var(--bk-edge);
 }
-.bk-discover .bk-tabs {
+.bk-source {
+  padding: 12px 16px;
+  border-radius: 20px;
+  background: var(--bk-tint);
+}
+.bk-source-row,
+.bk-hosts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+}
+.bk-hosts {
   justify-content: flex-start;
-  gap: 0;
+  margin-bottom: 14px;
 }
-.bk-discover .bk-tabs button {
-  flex: 1;
+.bk-hosts code {
+  background: var(--bk-paper);
+  color: var(--bk-ink);
+  padding: 5px 9px;
+  overflow-wrap: anywhere;
+  border-radius: 9px;
 }
-.bk-discover form {
+.bk-source small {
+  font-size: 14px;
+  color: var(--bk-muted);
+}
+.bk-source-row button {
+  font-size: 15px;
+  color: var(--bk-leaf);
+  min-height: 44px;
+  font-weight: 800;
+  padding: 0 10px;
+}
+.bk-source-row .bk-bind {
+  color: white;
+  background: #24775d;
+  padding: 0 16px;
+  border-radius: 22px;
+}
+.bk-discover .bk-query {
   margin: 16px 0 8px;
   gap: 8px;
 }
-.bk-discover form input {
+.bk-discover .bk-query input {
   min-width: 0;
   flex: 1;
 }
-.bk-discover form button,
+.bk-discover .bk-query button,
 .bk-online button:not(:disabled) {
   color: #fff;
   background: #24775d;
@@ -836,14 +870,12 @@ body:has(.bk dialog[open]) {
   width: min(570px, 94vw);
   overscroll-behavior: contain;
 }
-.bk-chips,
 .bk-zlinks {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 5px 10px;
 }
-.bk-chips button,
 .bk-zlinks a,
 .bk-zlinks button {
   font-weight: 750;

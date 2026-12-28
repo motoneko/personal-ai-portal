@@ -1,227 +1,65 @@
 package main
 
 import (
-	"bufio"
-	"compress/gzip"
 	"context"
-	"encoding/csv"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
-const catalogURL = "https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz"
-const ebookMirror = "https://gutenberg.pglaf.org/cache/epub/"
-
 type bookSources struct {
-	index     sync.Mutex
+	auth      sync.Mutex
+	bindAfter time.Time
 	adding    sync.Mutex
 	mu        sync.Mutex
 	results   map[string]discovery
 	transport http.RoundTripper
 }
 type discovery struct {
-	Key      string `json:"key"`
-	Title    string `json:"title"`
-	Author   string `json:"author"`
-	Language string `json:"language"`
-	Format   string `json:"format"`
-	Link     string `json:"link"`
-	Added    bool   `json:"added"`
-	id, hash string
-	expires  time.Time
+	Key             string `json:"key"`
+	Title           string `json:"title"`
+	Author          string `json:"author"`
+	Language        string `json:"language"`
+	Format          string `json:"format"`
+	Link            string `json:"link"`
+	Added           bool   `json:"added"`
+	id, hash, owner string
+	expires         time.Time
 }
 
-func (s *bookSources) fetch(req *http.Request) (*http.Response, error) {
-	client := http.Client{Transport: s.transport, Timeout: 58 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	req.Header.Set("User-Agent", "QizhanBooks/1.0")
-	res, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	if res.StatusCode != 200 {
-		res.Body.Close()
-		return nil, errors.New("catalog unavailable")
-	}
-	return res, nil
-}
-
-// Build a bounded, tab-separated search index. Neither personal queries nor
-// reading history are sent to the public catalog provider.
-func (s *bookSources) updateCatalog(ctx context.Context, file string) error {
-	req, _ := http.NewRequestWithContext(ctx, "GET", catalogURL, nil)
-	resp, err := s.fetch(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	gz, err := gzip.NewReader(io.LimitReader(resp.Body, 16<<20))
-	if err != nil {
-		return err
-	}
-	defer gz.Close()
-	input := io.LimitedReader{R: gz, N: 96 << 20}
-	rd := csv.NewReader(&input)
-	rd.ReuseRecord = true
-	fields, err := rd.Read()
-	if err != nil || len(fields) < 6 || fields[1] != "Type" || fields[3] != "Title" {
-		return errors.New("unknown catalog")
-	}
-	dest, err := os.CreateTemp(filepath.Dir(file), "catalog-*.tmp")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(dest.Name())
-	defer dest.Close()
-	out := bufio.NewWriter(dest)
-	count := 0
-	for {
-		row, err := rd.Read()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		if row[1] != "Text" || row[3] == "" || !bookNumber(row[0]) {
-			continue
-		}
-		fmt.Fprintf(out, "%s\t%s\t%s\t%s\n", row[0], bookText(row[3], 180), bookText(row[5], 100), bookText(row[4], 24))
-		count++
-	}
-	if count == 0 || input.N <= 0 || out.Flush() != nil || dest.Close() != nil {
-		return errors.New("incomplete index")
-	}
-	return os.Rename(dest.Name(), file)
-}
 func bookNumber(id string) bool {
 	n, e := strconv.ParseUint(id, 10, 52)
 	return e == nil && n > 0 && id == strconv.FormatUint(n, 10)
 }
 
-var foldedBooks = sync.OnceValue(func() map[rune]rune {
-	data, _ := files.ReadFile("web/dist/book-opencc-characters.txt")
-	substitutions := make(map[rune]rune)
-	for _, row := range strings.Split(string(data), "|") {
-		if r := []rune(row); len(r) == 3 && r[1] == ' ' {
-			substitutions[r[0]] = r[2]
-		}
-	}
-	return substitutions
-})
-
-func foldBook(text string) string {
-	table := foldedBooks()
-	return strings.Map(func(r rune) rune {
-		if r >= 0x3400 {
-			if c, ok := table[r]; ok {
-				return c
-			}
-		}
-		return r
-	}, strings.ToLower(text))
-}
-
-func (s *bookSources) publicSearch(ctx context.Context, q string) ([]discovery, error) {
-	file := filepath.Join(libraryDir(), ".catalog.tsv")
-	if err := os.MkdirAll(libraryDir(), 0700); err != nil {
-		return nil, err
-	}
-	s.index.Lock()
-	stat, e := os.Stat(file)
-	if e != nil || time.Since(stat.ModTime()) > 7*24*time.Hour {
-		if err := s.updateCatalog(ctx, file); err != nil && stat == nil {
-			s.index.Unlock()
-			return nil, err
-		}
-	}
-	s.index.Unlock()
-	f, e := os.Open(file)
-	if e != nil {
-		return nil, e
-	}
-	defer f.Close()
-	scan := bufio.NewScanner(f)
-	exact, other := []discovery{}, []discovery{}
-	q = foldBook(q)
-	for scan.Scan() {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		row := scan.Text()
-		if !strings.Contains(foldBook(row), q) {
-			continue
-		}
-		r := strings.Split(row, "\t")
-		if len(r) != 4 || !bookNumber(r[0]) {
-			continue
-		}
-		b := discovery{id: r[0], Title: r[1], Author: r[2], Language: r[3], Format: "epub", Link: "https://www.gutenberg.org/ebooks/" + r[0]}
-		if foldBook(r[1]) == q || r[0] == q {
-			exact = append(exact, b)
-			if len(exact) == 25 {
-				break
-			}
-		} else if len(other) < 25 {
-			other = append(other, b)
-		}
-	}
-	return append(exact, other[:min(len(other), 25-len(exact))]...), scan.Err()
-}
-
-// Send account credentials only to the operator-selected HTTPS origin. The
-// browser cannot select a host, pass credentials or provide a download URL.
-func zOrigin() string {
-	host := strings.TrimRight(os.Getenv("PORTAL_ZLIBRARY_ORIGIN"), "/")
-	u, e := url.Parse(host)
-	if e != nil || u.Scheme != "https" || u.User != nil || u.Hostname() == "" || u.Port() != "" || u.String() != "https://"+u.Host || os.Getenv("PORTAL_ZLIBRARY_USER_ID") == "" || os.Getenv("PORTAL_ZLIBRARY_USER_KEY") == "" {
-		return ""
-	}
-	return host
-}
-func (s *bookSources) zRequest(ctx context.Context, origin, path string, body url.Values) (*http.Response, error) {
-	method := "GET"
-	var reader io.Reader
-	if body != nil {
-		method = "POST"
-		reader = strings.NewReader(body.Encode())
-	}
-	req, err := http.NewRequestWithContext(ctx, method, origin+path, reader)
-	if err != nil {
-		return nil, err
-	}
-	if origin == "" || req.URL.Scheme != "https" || "https://"+req.URL.Host != origin || req.URL.User != nil {
-		return nil, errors.New("unexpected origin")
-	}
-	req.Header.Set("Remix-Userid", os.Getenv("PORTAL_ZLIBRARY_USER_ID"))
-	req.Header.Set("Remix-Userkey", os.Getenv("PORTAL_ZLIBRARY_USER_KEY"))
-	if body != nil {
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	}
-	return s.fetch(req)
-}
-func (s *bookSources) zSearch(ctx context.Context, origin, q string) ([]discovery, error) {
-	res, err := s.zRequest(ctx, origin, "/eapi/book/search", url.Values{"message": {q}, "limit": {"25"}, "page": {"1"}, "extensions[]": {"epub", "pdf", "txt", "cbz", "md"}})
+func (s *bookSources) zSearch(ctx context.Context, session zSession, q string) ([]discovery, error) {
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	res, err := s.zRequest(ctx, session, "/eapi/book/search", url.Values{"message": {q}, "limit": {"25"}, "page": {"1"}, "extensions[]": {"epub", "pdf", "txt", "cbz", "md"}})
 	if err != nil {
 		return nil, err
 	}
 	defer res.Body.Close()
 	var result struct {
+		zEnvelope
 		Books []struct {
 			ID                                       json.Number
 			Hash, Title, Author, Language, Extension string
 		}
 	}
-	if json.NewDecoder(io.LimitReader(res.Body, 2<<20)).Decode(&result) != nil || result.Books == nil {
+	if json.NewDecoder(io.LimitReader(res.Body, 2<<20)).Decode(&result) != nil {
+		return nil, errors.New("invalid catalog response")
+	}
+	if result.expired() {
+		return nil, errZExpired
+	}
+	if result.Books == nil || result.failed() {
 		return nil, errors.New("invalid response")
 	}
 	books := []discovery{}
@@ -236,33 +74,46 @@ func (s *bookSources) zSearch(ctx context.Context, origin, q string) ([]discover
 		default:
 			continue
 		}
-		books = append(books, discovery{id: id, hash: b.Hash, Title: bookText(b.Title, 120), Author: bookText(b.Author, 60), Language: bookText(b.Language, 24), Format: ext, Link: origin + "/book/" + id + "/" + b.Hash})
+		books = append(books, discovery{id: id, hash: b.Hash, Title: bookText(b.Title, 120), Author: bookText(b.Author, 60), Language: bookText(b.Language, 24), Format: ext, owner: session.owner(), Link: session.Origin + "/book/" + id + "/" + b.Hash})
 		if len(books) == 25 {
 			break
 		}
 	}
 	return books, nil
 }
-func (s *bookSources) download(ctx context.Context, b discovery) (*http.Response, error) {
-	if b.hash == "" {
-		req, _ := http.NewRequestWithContext(ctx, "GET", ebookMirror+b.id+"/pg"+b.id+"-images-3.epub", nil)
-		return s.fetch(req)
+func (s *bookSources) download(ctx context.Context, session zSession, b discovery) (*http.Response, error) {
+	if b.hash == "" || b.owner != session.owner() {
+		return nil, errors.New("stale book")
 	}
-	origin := zOrigin()
-	res, err := s.zRequest(ctx, origin, "/eapi/book/"+b.id+"/"+b.hash+"/file", nil)
+	origin := session.Origin
+	res, err := s.zRequest(ctx, session, "/eapi/book/"+b.id+"/"+b.hash+"/file", nil)
 	if err != nil {
 		return nil, err
 	}
 	defer res.Body.Close()
-	var data struct{ File struct{ DownloadLink string } }
-	if json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(&data) != nil || data.File.DownloadLink == "" {
+	var data struct {
+		zEnvelope
+		File struct{ DownloadLink string }
+	}
+	if json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(&data) != nil {
+		return nil, errors.New("invalid download")
+	}
+	if data.expired() {
+		return nil, errZExpired
+	}
+	if data.failed() || data.File.DownloadLink == "" {
 		return nil, errors.New("no download")
 	}
 	u, err := url.Parse(data.File.DownloadLink)
 	if err != nil || u.User != nil || !strings.HasPrefix(u.Path, "/") || u.Host != "" && (u.Scheme != "https" || "https://"+u.Host != origin) {
 		return nil, errors.New("external download")
 	}
-	return s.zRequest(ctx, origin, u.RequestURI(), nil)
+	// A file request can consume quota. Never replay it automatically.
+	file, e := s.zRequest(ctx, session, u.RequestURI(), nil)
+	if e != nil {
+		return nil, errors.New("file unavailable")
+	}
+	return file, nil
 }
 
 func (a *app) discoverBooks(w http.ResponseWriter, r *http.Request, acquire bool) {
@@ -291,7 +142,29 @@ func (a *app) discoverBooks(w http.ResponseWriter, r *http.Request, acquire bool
 			fail(w, 409, "此书已在书架或归档中")
 			return
 		}
-		res, e := s.download(ctx, b)
+		session, err := a.activeBookSession()
+		if err != nil {
+			bookAccountError(w, err)
+			return
+		}
+		if session.owner() != b.owner {
+			fail(w, 409, "书源已切换，请重新搜索")
+			return
+		}
+		res, e := s.download(ctx, session, b)
+		if errors.Is(e, errZExpired) || errors.Is(e, errZUnavailable) {
+			_, err = a.renewBookSession(ctx, session, e)
+			if err != nil {
+				bookAccountError(w, err)
+				return
+			}
+			if errors.Is(e, errZUnavailable) {
+				fail(w, 409, "已切换书源入口，请重新搜索后确认添加")
+				return
+			}
+			fail(w, 409, "已重新登录，请再次确认添加")
+			return
+		}
 		if e != nil {
 			fail(w, 502, "来源没有提供可直接添加的文件，可打开书目后手动导入")
 			return
@@ -305,21 +178,23 @@ func (a *app) discoverBooks(w http.ResponseWriter, r *http.Request, acquire bool
 		fail(w, 400, "请输入书名或作者")
 		return
 	}
-	var entries []discovery
-	var err error
-	switch arg.Source {
-	case "gutenberg":
-		entries, err = s.publicSearch(ctx, q)
-	case "zlibrary":
-		origin := zOrigin()
-		if origin == "" {
-			fail(w, 409, "尚未配置 Z-Library 授权，可在来源站搜索后导入已有文件")
-			return
-		}
-		entries, err = s.zSearch(ctx, origin, q)
-	default:
+	if arg.Source != "zlibrary" {
 		fail(w, 400, "书目来源未知")
 		return
+	}
+	session, err := a.activeBookSession()
+	if err != nil {
+		bookAccountError(w, err)
+		return
+	}
+	entries, err := s.zSearch(ctx, session, q)
+	if errors.Is(err, errZExpired) || errors.Is(err, errZUnavailable) {
+		session, err = a.renewBookSession(ctx, session, err)
+		if err != nil {
+			bookAccountError(w, err)
+			return
+		}
+		entries, err = s.zSearch(ctx, session, q)
 	}
 	if err != nil {
 		fail(w, 502, "暂时无法取得书目，请稍后重试或打开来源站")
