@@ -12,11 +12,15 @@ import (
 )
 
 var (
-	errZUnavailable = errors.New("book source unreachable")
-	errZExpired     = errors.New("book session expired")
-	errZLogin       = errors.New("book account needs attention")
-	errZDisabled    = errors.New("book account unavailable")
-	errZUnbound     = errors.New("book account not bound")
+	errZUnavailable  = errors.New("book source unreachable")
+	errZExpired      = errors.New("book session expired")
+	errZLogin        = errors.New("book account needs attention")
+	errZVerify       = errors.New("book login returned an interactive page or redirect")
+	errZLoginNetwork = errors.New("book login request interrupted")
+	errZProfile      = errors.New("book login succeeded but profile was not verified")
+	errZIdentity     = errors.New("book account identity mismatch")
+	errZDisabled     = errors.New("book account unavailable")
+	errZUnbound      = errors.New("book account not bound")
 )
 
 type zSession struct{ Origin, ID, Key string }
@@ -61,6 +65,15 @@ func (s *bookSources) zRequest(ctx context.Context, session zSession, path strin
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	if session.ID != "" {
+		// The profile endpoint can reject header-only authentication. Send
+		// just this session pair, never a cookie jar from a different origin.
+		id := &http.Cookie{Name: "remix_userid", Value: session.ID}
+		key := &http.Cookie{Name: "remix_userkey", Value: session.Key}
+		if session.Key == "" || id.Valid() != nil || key.Valid() != nil {
+			return nil, errZExpired
+		}
+		req.AddCookie(id)
+		req.AddCookie(key)
 		req.Header.Set("Remix-Userid", session.ID)
 		req.Header.Set("Remix-Userkey", session.Key)
 	}
@@ -73,6 +86,10 @@ func (s *bookSources) zRequest(ctx context.Context, session zSession, path strin
 		return resp, nil
 	}
 	defer resp.Body.Close()
+	if path == "/eapi/user/login" && (resp.StatusCode >= 300 && resp.StatusCode < 400 ||
+		strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html")) {
+		return nil, errZVerify
+	}
 	switch resp.StatusCode {
 	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden:
 		var e zEnvelope
@@ -127,12 +144,26 @@ func (s *bookSources) zUser(ctx context.Context, session zSession, path string, 
 	var result zUserReply
 	resp, err := s.zRequest(ctx, session, path, form)
 	if err != nil {
+		if err == errZVerify {
+			return result, err
+		}
+		if err == errZUnavailable {
+			return result, errZLoginNetwork
+		}
 		return result, errZLogin
 	}
 	defer resp.Body.Close()
-	if json.NewDecoder(io.LimitReader(resp.Body, 128<<10)).Decode(&result) != nil || result.Success != 1 || !bookNumber(result.User.ID.String()) ||
-		(result.User.Email != "" && !strings.EqualFold(result.User.Email, email)) {
+	if json.NewDecoder(io.LimitReader(resp.Body, 128<<10)).Decode(&result) != nil {
+		if strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+			return result, errZVerify
+		}
 		return result, errZLogin
+	}
+	if result.Success != 1 || !bookNumber(result.User.ID.String()) {
+		return result, errZLogin
+	}
+	if result.User.Email != "" && !strings.EqualFold(result.User.Email, email) {
+		return result, errZIdentity
 	}
 	return result, nil
 }
@@ -154,12 +185,18 @@ func (s *bookSources) zLogin(ctx context.Context, account zAccount, exclude stri
 		if session.Key == "" {
 			session.Key = login.User.LegacyKey
 		}
-		if session.Key == "" || len(session.Key) > 2048 || strings.ContainsAny(session.Key, "\r\n") || account.Session.ID != "" && session.ID != account.Session.ID {
+		if session.Key == "" || len(session.Key) > 2048 || strings.ContainsAny(session.Key, "\r\n") {
 			return zSession{}, errZLogin
 		}
+		if account.Session.ID != "" && session.ID != account.Session.ID {
+			return zSession{}, errZIdentity
+		}
 		profile, err := s.zUser(ctx, session, "/eapi/user/profile", nil, account.Email)
-		if err != nil || profile.User.ID.String() != session.ID {
-			return zSession{}, errZLogin
+		if err == errZIdentity || err == nil && profile.User.ID.String() != session.ID {
+			return zSession{}, errZIdentity
+		}
+		if err != nil {
+			return zSession{}, errZProfile
 		}
 		return session, nil
 	}

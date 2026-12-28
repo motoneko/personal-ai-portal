@@ -69,6 +69,7 @@ func TestBooksAuthorizedSource(t *testing.T) {
 	allowed := false
 	downloads := 0
 	a.sources.transport = sourceTransport(func(r *http.Request) (*http.Response, error) {
+		checkBookCookies(t, r)
 		if r.URL.Host != "library.example" || r.Header.Get("Remix-Userkey") != "fixture-only" {
 			t.Fatal("wrong origin or no authorization")
 		}

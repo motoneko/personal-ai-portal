@@ -33,6 +33,22 @@ func checkPrivate(t *testing.T, data string) {
 	}
 }
 
+func checkBookCookies(t *testing.T, r *http.Request) {
+	t.Helper()
+	if r.URL.Path == "/eapi/info/domains" || r.URL.Path == "/eapi/user/login" {
+		if r.Header.Get("Cookie") != "" || r.Header.Get("Remix-Userid") != "" || r.Header.Get("Remix-Userkey") != "" {
+			t.Error("session forwarded during discovery or login")
+		}
+		return
+	}
+	id, idErr := r.Cookie("remix_userid")
+	key, keyErr := r.Cookie("remix_userkey")
+	if len(r.Cookies()) != 2 || idErr != nil || keyErr != nil || id.Value == "" || key.Value == "" ||
+		id.Value != r.Header.Get("Remix-Userid") || key.Value != r.Header.Get("Remix-Userkey") {
+		t.Error("expected only the matching session cookie pair")
+	}
+}
+
 func TestBookAccount(t *testing.T) {
 	a, c := accountApp(t)
 	a.sources.transport = sourceTransport(func(*http.Request) (*http.Response, error) {
@@ -57,7 +73,8 @@ func TestBookAccount(t *testing.T) {
 	var logins atomic.Int32
 	a.sources.transport = sourceTransport(func(r *http.Request) (*http.Response, error) {
 		key := r.Header.Get("Remix-Userkey")
-		if r.URL.Host != "library.example" || r.Header.Get("Cookie") != "" || r.URL.RawQuery != "" {
+		checkBookCookies(t, r)
+		if r.URL.Host != "library.example" || r.URL.RawQuery != "" {
 			t.Error("unexpected credentials or origin")
 			return nil, io.EOF
 		}
@@ -144,7 +161,7 @@ func TestBookAccount(t *testing.T) {
 }
 
 func TestBookAccountFailover(t *testing.T) {
-	for _, mode := range []string{"offline", "reject", "mismatch", "challenge", "redirect", "unlisted", "rate-limit"} {
+	for _, mode := range []string{"offline", "reject", "mismatch", "challenge", "redirect", "unlisted", "rate-limit", "profile", "interrupted"} {
 		t.Run(mode, func(t *testing.T) {
 			a, c := accountApp(t)
 			_, config := a.readBookAccount()
@@ -154,6 +171,7 @@ func TestBookAccountFailover(t *testing.T) {
 			}
 			logins := 0
 			a.sources.transport = sourceTransport(func(r *http.Request) (*http.Response, error) {
+				checkBookCookies(t, r)
 				key := r.Header.Get("Remix-Userkey")
 				if r.URL.Host == "library.example" && r.URL.Path == "/eapi/book/search" && key == "old" {
 					if mode == "rate-limit" {
@@ -181,7 +199,11 @@ func TestBookAccountFailover(t *testing.T) {
 					case "reject":
 						return bookResponse(`{"success":0,"error":"upstream-error"}`), nil
 					case "challenge":
-						return bookResponse("<html>verify</html>"), nil
+						res := bookResponse("<html>verify</html>")
+						res.Header.Set("Content-Type", "text/html; charset=utf-8")
+						return res, nil
+					case "interrupted":
+						return nil, io.ErrUnexpectedEOF
 					case "redirect":
 						resp := bookResponse("")
 						resp.StatusCode = 307
@@ -190,6 +212,11 @@ func TestBookAccountFailover(t *testing.T) {
 					}
 					return bookResponse(`{"success":1,"user":{"id":"123","remix_user_key":"fixture-key"}}`), nil
 				case "/eapi/user/profile":
+					if mode == "profile" {
+						res := bookResponse(`{"success":0,"error":"Please login"}`)
+						res.StatusCode = 400
+						return res, nil
+					}
 					if mode == "mismatch" {
 						return bookResponse(`{"success":1,"user":{"id":234}}`), nil
 					}
@@ -203,9 +230,15 @@ func TestBookAccountFailover(t *testing.T) {
 				t.Fatal("unexpected request")
 				return nil, io.EOF
 			})
+			first := true
 			search := func() int {
 				r := request(a, "POST", "/portal-api/books/search", sampleSearch, c, a.origin)
 				checkPrivate(t, r.Body.String())
+				want := map[string]string{"profile": "登录成功", "challenge": "网页或重定向", "redirect": "网页或重定向", "mismatch": "不一致", "interrupted": "登录请求中断", "reject": "未签发有效会话"}[mode]
+				if first && want != "" && !strings.Contains(r.Body.String(), want) {
+					t.Error("wrong login failure stage")
+				}
+				first = false
 				return r.Code
 			}
 			code := search()
