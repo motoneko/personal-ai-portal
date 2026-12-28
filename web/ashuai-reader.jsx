@@ -85,7 +85,13 @@ export default function Reader({
   const marked = marks.some((m) => m.page === page);
   const source = (
     <a
-      href={"https://www.guazimanhua.com/chapter.php?id=" + chapter.id}
+      href={
+        chapter.id.startsWith("n")
+          ? "https://www.yiningguanggao.com/99comic/art133657/cha" +
+            chapter.id.slice(1) +
+            ".html"
+          : "https://www.guazimanhua.com/chapter.php?id=" + chapter.id
+      }
       target="_blank"
       rel="noopener noreferrer"
     >
@@ -120,14 +126,20 @@ export default function Reader({
   useEffect(() => {
     const controller = new AbortController();
     api("ashuai/" + book + "/" + chapter.id, { signal: controller.signal })
-      .then(({ count }) => {
+      .then(({ count, images }) => {
         if (!controller.signal.aborted)
           setPages(
-            Array.from(
-              { length: count },
-              (_, i) =>
-                "/portal-api/ashuai/" + book + "/" + chapter.id + "/" + (i + 1),
-            ),
+            images ??
+              Array.from(
+                { length: count },
+                (_, i) =>
+                  "/portal-api/ashuai/" +
+                  book +
+                  "/" +
+                  chapter.id +
+                  "/" +
+                  (i + 1),
+              ),
           );
       })
       .catch(() => {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"golang.org/x/net/html"
+	"golang.org/x/net/html/charset"
 )
 
 // The owner has one shared bookshelf. Slot 0 is a reading position and
@@ -70,8 +72,8 @@ func (lib *ashuaiLibrary) get(ctx context.Context, target string) (*http.Respons
 	return client.Do(req)
 }
 
-func (lib *ashuaiLibrary) document(ctx context.Context, path string) (*html.Node, error) {
-	res, err := lib.get(ctx, ashuaiOrigin+path)
+func (lib *ashuaiLibrary) document(ctx context.Context, target string) (*html.Node, error) {
+	res, err := lib.get(ctx, target)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +85,15 @@ func (lib *ashuaiLibrary) document(ctx context.Context, path string) (*html.Node
 	if err != nil || len(data) > 1<<20 {
 		return nil, errors.New("invalid comic page")
 	}
-	return html.Parse(strings.NewReader(string(data)))
+	if strings.HasPrefix(target, extraOrigin) {
+		// The additional index uses GBK, declared in a meta element.
+		reader, err := charset.NewReader(bytes.NewReader(data), res.Header.Get("Content-Type"))
+		if err != nil {
+			return nil, err
+		}
+		return html.Parse(reader)
+	}
+	return html.Parse(bytes.NewReader(data))
 }
 
 func comicAttr(n *html.Node, key string) string {
@@ -140,9 +150,13 @@ func (lib *ashuaiLibrary) catalog(ctx context.Context, book string) []comicChapt
 	if time.Now().Before(c.refresh) {
 		return c.chapters
 	}
-	doc, err := lib.document(ctx, "/comic.php?id="+ashuaiBooks[book])
+	target, parse := ashuaiOrigin+"/comic.php?id="+ashuaiBooks[book], comicIndex
+	if book == "more" {
+		target, parse = extraOrigin, extraIndex
+	}
+	doc, err := lib.document(ctx, target)
 	if err == nil {
-		if list := comicIndex(doc); len(list) > 0 {
+		if list := parse(doc); len(list) > 0 {
 			c.chapters = list
 			c.refresh = time.Now().Add(6 * time.Hour)
 			return list
@@ -174,8 +188,7 @@ func comicPages(doc *html.Node, title string) []string {
 	return urls
 }
 
-// Only keep chapter metadata. Every page goes through an authenticated,
-// numbered route. The browser cannot submit a URL or forward cookies.
+// Keep chapter metadata only. Neither source accepts a browser-provided URL.
 func (lib *ashuaiLibrary) manifest(ctx context.Context, c comicChapter) []string {
 	lib.mu.Lock()
 	m := lib.manifests[c.ID]
@@ -183,11 +196,15 @@ func (lib *ashuaiLibrary) manifest(ctx context.Context, c comicChapter) []string
 	if time.Now().Before(m.refresh) {
 		return m.pages
 	}
-	doc, err := lib.document(ctx, "/chapter.php?id="+c.ID)
+	target, parse := ashuaiOrigin+"/chapter.php?id="+c.ID, comicPages
+	if id, extra := strings.CutPrefix(c.ID, "n"); extra {
+		target, parse = extraOrigin+"cha"+id+".html", extraPages
+	}
+	doc, err := lib.document(ctx, target)
 	if err != nil {
 		return nil
 	}
-	pages := comicPages(doc, c.Title)
+	pages := parse(doc, c.Title)
 	if len(pages) == 0 {
 		return nil
 	}
@@ -224,6 +241,15 @@ func (lib *ashuaiLibrary) image(w http.ResponseWriter, r *http.Request, src stri
 	fail(w, 502, "暂时无法加载这一页")
 }
 
+// Resolve both reads and progress writes against the correct catalog. Failure
+// of one provider must not block opening a chapter from the other.
+func (lib *ashuaiLibrary) edition(ctx context.Context, book, id string) []comicChapter {
+	if strings.HasPrefix(id, "n") {
+		return extraEditions(lib.catalog(ctx, "more"))[book]
+	}
+	return lib.catalog(ctx, book)
+}
+
 func (a *app) ashuaiAPI(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/portal-api/ashuai/")
 	if path == "state" {
@@ -237,28 +263,38 @@ func (a *app) ashuaiAPI(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	book, id, chapter := strings.Cut(path, "/")
-	if r.Method != http.MethodGet || ashuaiBooks[book] == "" {
+	if r.Method != http.MethodGet || (ashuaiBooks[book] == "" && path != "more") {
 		fail(w, 404, "未找到这套漫画")
 		return
 	}
-	list := a.ashuai.catalog(r.Context(), book)
+	id, number, image := strings.Cut(id, "/")
+	list := a.ashuai.edition(r.Context(), book, id)
 	if len(list) == 0 {
 		fail(w, 502, "暂时无法获取漫画目录")
+		return
+	}
+	if path == "more" {
+		jsonOut(w, 200, extraEditions(list))
 		return
 	}
 	if !chapter {
 		jsonOut(w, 200, list)
 		return
 	}
-	id, number, image := strings.Cut(id, "/")
 	index := slices.IndexFunc(list, func(c comicChapter) bool { return c.ID == id })
-	if index < 0 {
+	extra := strings.HasPrefix(id, "n")
+	if index < 0 || (extra && image) {
 		fail(w, 404, "目录中没有这一篇")
 		return
 	}
 	pages := a.ashuai.manifest(r.Context(), list[index])
 	if len(pages) == 0 {
 		fail(w, 502, "暂时无法加载这一篇，请重试或到来源页查看")
+		return
+	}
+	if extra {
+		// Let the browser load public images as the user scrolls.
+		jsonOut(w, 200, map[string]any{"count": len(pages), "images": pages})
 		return
 	}
 	if image {
@@ -313,7 +349,8 @@ func (a *app) ashuaiSave(w http.ResponseWriter, r *http.Request) {
 	if p.Remove {
 		_, err = a.db.Exec("DELETE FROM ashuai_positions WHERE edition=? AND chapter=? AND slot=?", p.Book, p.ID, slot)
 	} else {
-		if !slices.ContainsFunc(a.ashuai.catalog(r.Context(), p.Book), func(c comicChapter) bool { return c.ID == p.ID }) {
+		list := a.ashuai.edition(r.Context(), p.Book, p.ID)
+		if !slices.ContainsFunc(list, func(c comicChapter) bool { return c.ID == p.ID }) {
 			fail(w, 400, "无法确认章节")
 			return
 		}
