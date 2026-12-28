@@ -28,8 +28,19 @@ for (const engine of [chromium, webkit]) {
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
     let state = [],
+      moreAvailable = false,
+      originalAvailable = true,
       images = 0,
       fail = true;
+    const extraImages = ["1", "2"].map(
+      (n) => "https://img.testrainshine.top/prod/74/74291/88/" + n + "_abc.jpg",
+    );
+    await p.route("https://img.testrainshine.top/**", (r) =>
+      r.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="760"><rect width="400" height="760" fill="#9ddac5"/></svg>',
+      }),
+    );
     await p.route("**/portal-api/ashuai/**", async (r) => {
       const [book, id, n] = new URL(r.request().url()).pathname
         .split("/")
@@ -47,8 +58,30 @@ for (const engine of [chromium, webkit]) {
         if (!pos.remove) state.unshift(pos);
         return r.fulfill({ json: pos });
       }
+      if (book === "more") {
+        if (!moreAvailable)
+          return r.fulfill({ status: 502, json: { error: "offline" } });
+        return r.fulfill({
+          json: {
+            volumes: [
+              { id: "n31", title: "第31册" },
+              { id: "n44", title: "第44册" },
+            ],
+            issues: [
+              { id: "n168", title: "第168期" },
+              { id: "n249", title: "第249期" },
+              { id: "n250", title: "第249期（2）" },
+              { id: "n282", title: "第282话" },
+            ],
+          },
+        });
+      }
+      if (!id && !originalAvailable)
+        return r.fulfill({ status: 502, json: { error: "offline" } });
       if (!id)
         return r.fulfill({ json: book === "volumes" ? volumes : issues });
+      if (id.startsWith("n"))
+        return r.fulfill({ json: { count: 2, images: extraImages } });
       if (!n) return r.fulfill({ json: { count: 6 } });
       images++;
       if (id === "31" && n === "1" && fail) {
@@ -190,6 +223,48 @@ for (const engine of [chromium, webkit]) {
     await loaded(1);
     await button("返回书架").tap();
     await button("连载版").waitFor();
+    await p.getByText("后续目录暂时无法加载。", { exact: false }).waitFor();
+    moreAvailable = true;
+    await button("重试").tap();
+    await button("连载版").tap();
+    await p.locator(".ash-parts button").last().tap();
+    await p
+      .locator(".ash-start strong")
+      .getByText("第168期", { exact: false })
+      .waitFor();
+    await p.getByLabel("查找章节").fill("249");
+    assert.equal(await p.locator(".ash-entry").count(), 2);
+    await p.getByLabel("查找章节").fill("");
+    await p.locator(".ash-filter button").tap();
+    assert.equal(await p.locator(".ash-entry").first().innerText(), "第282话");
+    await button("第282话").tap();
+    await loaded(1);
+    assert.equal(
+      await p.locator(".ash-paper img").first().getAttribute("src"),
+      extraImages[0],
+    );
+    await button("下一页").tap();
+    await loaded(2);
+    await p.waitForURL("**/#issues/n282/2");
+    await button("添加书签").tap();
+    await button("移除书签").waitFor();
+    await button("返回书架").tap();
+    await button("书签 1").waitFor();
+    await button("单行本").tap();
+    await p.getByLabel("查找章节").fill("第31册");
+    await p.locator(".ash-entry").first().tap();
+    await loaded(1);
+    await p.locator(".ash-top").getByText("单行本 · 第31册").waitFor();
+    await button("返回书架").tap();
+    originalAvailable = false;
+    await p.reload();
+    await button("书签 1").tap();
+    await p.locator(".ash-marks button").first().tap();
+    await loaded(2);
+    await p.waitForURL("**/#issues/n282/2");
+    await p.reload();
+    await loaded(2);
+    await p.locator(".ash-top").getByText("连载版 · 第282话").waitFor();
     assert.deepEqual(errors, []);
     console.log(
       engine.name(),

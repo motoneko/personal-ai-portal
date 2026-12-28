@@ -212,6 +212,44 @@
   font-size: 15px;
   color: var(--ash-sub);
 }
+.ash-parts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.ash .ash-parts button {
+  color: var(--ash-sub);
+  border: 2px solid var(--ash-edge);
+  font-size: 15px;
+  padding: 9px 4px;
+  line-height: 1.35;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.ash .ash-parts button[aria-pressed="true"] {
+  color: var(--ash-main);
+  background: var(--ash-soft);
+  border-color: var(--ash-main);
+}
+.ash-parts small {
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.ash .ash-source-note {
+  font-size: 14px;
+  color: var(--ash-sub);
+  margin: 0 0 12px;
+  line-height: 1.55;
+}
+.ash .ash-source-note button {
+  color: var(--ash-main);
+}
+@media (max-width: 490px) {
+  .ash .ash-parts button {
+    flex-direction: column;
+  }
+}
 .ash-filter {
   gap: 10px;
 }

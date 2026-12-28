@@ -16,6 +16,7 @@ import Reader from "./ashuai-reader.jsx";
 import "./ashuai.css";
 
 const books = { volumes: "单行本", issues: "连载版" };
+const supplement = (item) => item?.id.startsWith("n");
 const source = (book) =>
   "https://www.guazimanhua.com/comic.php?id=" +
   (book === "volumes" ? "10755" : "15351");
@@ -24,7 +25,7 @@ const positionKey = (item) =>
   chapterKey(item) + "/" + (item.bookmark ? item.page : 0);
 const volume = (c) => Number(c.title.match(/\d+/)?.[0]);
 const route = () => {
-  const m = location.hash.match(/^#(volumes|issues)\/(\d{1,12})\/(\d{1,3})$/);
+  const m = location.hash.match(/^#(volumes|issues)\/(n?\d{1,12})\/(\d{1,3})$/);
   return m && { book: m[1], id: m[2], page: Math.max(1, Number(m[3])) };
 };
 
@@ -123,14 +124,51 @@ function Notebook() {
   );
 }
 
-function Shelf({ book, list, read, marks, onOpen, initial, compact = false }) {
-  const per = book === "volumes" ? 5 : 20;
+function issueRange(items) {
+  const numbers = items.map(volume).filter(Number.isFinite);
+  return numbers.length
+    ? [...new Set([numbers[0], numbers.at(-1)])].join("–")
+    : "番外";
+}
+
+function missingNumbers(items) {
+  const gaps = [];
+  for (let i = 1; i < items.length; i++) {
+    const prev = volume(items[i - 1]),
+      next = volume(items[i]);
+    if (next > prev + 1)
+      gaps.push(next === prev + 2 ? prev + 1 : prev + 1 + "–" + (next - 1));
+  }
+  return gaps.join("、");
+}
+
+function Shelf({
+  book,
+  list,
+  read,
+  marks,
+  onOpen,
+  initial,
+  range,
+  onRange,
+  compact = false,
+}) {
+  const volumes = book === "volumes";
+  const more = list.filter(supplement);
+  const original = list.filter((c) => !supplement(c));
+  const [drawerPart, setDrawerPart] = useState(null);
+  const part = compact ? drawerPart : range;
+  const extended =
+    !original.length || (more.length > 0 && (part ?? initial?.startsWith("n")));
+  const section = extended ? more : original;
+  const byVolume = volumes && !extended;
+  const per = byVolume ? 5 : 20;
   const bucket = (id) =>
-    Math.max(0, Math.floor(list.findIndex((c) => c.id === id) / per));
-  const [group, setGroup] = useState(() => bucket(initial));
+    Math.max(0, Math.floor(section.findIndex((c) => c.id === id) / per));
+  const [group, setGroup] = useState(null);
   const [query, setQuery] = useState("");
   const [reverse, setReverse] = useState(false);
-  const term = query.trim().replace(/^第|[卷期话]$/g, "");
+  const term = query.trim().replace(/^第|[卷册期话]$/g, "");
   const matches = list.filter(
     (c) =>
       !term ||
@@ -138,25 +176,66 @@ function Shelf({ book, list, read, marks, onOpen, initial, compact = false }) {
         ? volume(c) === Number(term)
         : c.title.includes(term)),
   );
-  const chunks = Math.ceil(list.length / per);
-  const selected = Math.min(group, chunks - 1);
+  const chunks = Math.ceil(section.length / per);
+  const selected = Math.min(group ?? bucket(initial), chunks - 1);
   const items = term
     ? matches
-    : list.slice(selected * per, selected * per + per);
+    : section.slice(selected * per, selected * per + per);
+  const gaps = missingNumbers(more);
   const rows = reverse ? items.slice().reverse() : items;
   const current = useRef();
   useEffect(() => {
     const node = current.current;
     if (node) node.parentNode.scrollLeft = node.offsetLeft - 12;
-  }, [selected, term, reverse]);
+  }, [selected, term, reverse, extended]);
   return (
     <>
+      {!!more.length && !!original.length && (
+        <div className="ash-parts" aria-label="选择阅读范围">
+          {[false, true].map((isMore) => (
+            <button
+              key={String(isMore)}
+              aria-pressed={!term && !!extended === isMore}
+              onClick={() => {
+                if (compact) setDrawerPart(isMore);
+                else onRange(isMore);
+                setGroup(null);
+                setQuery("");
+                setReverse(false);
+              }}
+            >
+              {isMore
+                ? volumes
+                  ? "后续节选"
+                  : "后续连载"
+                : volumes
+                  ? "分卷阅读"
+                  : "早期连载"}
+              <small>
+                {isMore
+                  ? volumes
+                    ? more.length + " 册"
+                    : issueRange(more)
+                  : volumes
+                    ? new Set(original.map(volume)).size + " 卷"
+                    : issueRange(original)}
+              </small>
+            </button>
+          ))}
+        </div>
+      )}
+      {extended && !term && (
+        <p className="ash-source-note">
+          {volumes ? "这些册只收录部分页面。" : "连载沿用来源期号。"}
+          {gaps && "第 " + gaps + (volumes ? " 册" : " 期") + "暂缺。"}
+        </p>
+      )}
       <div className="ash-filter">
         <label>
           <SearchIcon size={19} />
           <input
             type="search"
-            placeholder={book === "volumes" ? "输入卷号" : "输入期数或篇名"}
+            placeholder={volumes ? "搜索卷号或册号" : "搜索期数或篇名"}
             aria-label="查找章节"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -165,20 +244,23 @@ function Shelf({ book, list, read, marks, onOpen, initial, compact = false }) {
         <button
           type="button"
           aria-pressed={reverse}
-          onClick={() => setReverse((v) => !v)}
+          onClick={() => {
+            setGroup(reverse ? 0 : chunks - 1);
+            setReverse((v) => !v);
+          }}
         >
           <SortIcon size={18} />
           {reverse ? "倒序" : "正序"}
         </button>
       </div>
-      {!term && (
+      {!term && chunks > 1 && (
         <div className="ash-groups" aria-label="选择分组">
           {Array.from({ length: chunks }, (_, idx) => {
             const i = reverse ? chunks - 1 - idx : idx;
-            const label =
-              book === "volumes"
-                ? "第 " + volume(list[i * per]) + " 卷"
-                : i * per + 1 + "–" + Math.min((i + 1) * per, list.length);
+            const entries = section.slice(i * per, i * per + per);
+            const label = byVolume
+              ? "第 " + volume(entries[0]) + " 卷"
+              : issueRange(entries);
             return (
               <button
                 key={i}
@@ -207,6 +289,7 @@ function Shelf({ book, list, read, marks, onOpen, initial, compact = false }) {
               onClick={() => onOpen(c, r)}
             >
               <span>{c.title}</span>
+              {volumes && supplement(c) && <small>节选</small>}
               {marked && <BookmarkIcon size={15} />}
               {r && (
                 <small>
@@ -236,7 +319,7 @@ function Shelf({ book, list, read, marks, onOpen, initial, compact = false }) {
                 onClick={() => setGroup(to)}
               >
                 {step < 0 && <ChevronLeftIcon size={18} />}
-                {step < 0 ? "上" : "下"}一{book === "volumes" ? "卷" : "组"}
+                {step < 0 ? "上" : "下"}一{byVolume ? "卷" : "组"}
                 {step > 0 && <ChevronRightIcon size={18} />}
               </button>
             );
@@ -251,7 +334,8 @@ export default function Ashuai({ api }) {
   const [reading, setReading] = useState(route);
   const [book, setBook] = useState(() => reading?.book || "volumes");
   const [saved, setSaved] = useState([]);
-  const [library, setLibrary] = useState({});
+  const [catalogs, setCatalogs] = useState({});
+  const [range, setRange] = useState(null);
   const [version, setVersion] = useState(0);
   const [markedTab, setMarkedTab] = useState(false);
   const [syncError, setSyncError] = useState("");
@@ -284,6 +368,7 @@ export default function Ashuai({ api }) {
       });
     const back = () => {
       const p = route();
+      setRange(null);
       if (p) setBook(p.book);
       setReading(p);
     };
@@ -295,15 +380,15 @@ export default function Ashuai({ api }) {
   }, [api]);
   useEffect(() => {
     const controller = new AbortController();
-    for (const key of Object.keys(books)) {
+    for (const key of [...Object.keys(books), "more"]) {
       api("ashuai/" + key, { signal: controller.signal })
         .then((items) => {
           if (!controller.signal.aborted)
-            setLibrary((old) => ({ ...old, [key]: items }));
+            setCatalogs((old) => ({ ...old, [key]: items }));
         })
         .catch(() => {
           if (!controller.signal.aborted)
-            setLibrary((old) => ({ ...old, [key]: null }));
+            setCatalogs((old) => ({ ...old, [key]: null }));
         });
     }
     return () => controller.abort();
@@ -335,6 +420,7 @@ export default function Ashuai({ api }) {
     if (!reading) history.pushState({ ashuai: true }, "", hash);
     else history.replaceState(history.state, "", hash);
     setBook(edition);
+    setRange(supplement(c));
     setReading(item);
   }
   function close() {
@@ -344,13 +430,29 @@ export default function Ashuai({ api }) {
       setReading(null);
     }
   }
+  const library = {};
+  for (const key of Object.keys(books)) {
+    const original = catalogs[key];
+    const extras = catalogs.more?.[key] || [];
+    library[key] =
+      original?.length || extras.length
+        ? [...(original || []), ...extras]
+        : original === null && catalogs.more !== undefined
+          ? null
+          : undefined;
+  }
   const list = library[book];
+  const selected =
+    range == null ? list : list?.filter((c) => supplement(c) === range);
+  const choices = selected?.length ? selected : list;
+  const unavailable = catalogs[book] === null || catalogs.more === null;
   const latest = saved.find(
-    (m) => !m.bookmark && m.book === book && list?.some((c) => c.id === m.id),
+    (m) =>
+      !m.bookmark && m.book === book && choices?.some((c) => c.id === m.id),
   );
   const marks = saved.filter((m) => m.bookmark);
   const find = (m) => library[m.book]?.find((c) => c.id === m.id);
-  const start = latest ? find(latest) : list?.[0];
+  const start = latest ? find(latest) : choices?.[0];
   const read = (c) =>
     saved.find((m) => !m.bookmark && m.book === book && m.id === c.id);
   const chapter = reading && find(reading);
@@ -362,12 +464,14 @@ export default function Ashuai({ api }) {
       marks={marks.filter((m) => m.book === book)}
       read={read}
       initial={reading?.id || latest?.id}
+      range={range}
+      onRange={setRange}
       onOpen={onOpen}
       compact={compact}
     />
   );
   const retry = () => {
-    setLibrary({});
+    setCatalogs({});
     setVersion((v) => v + 1);
   };
   if (!ready)
@@ -408,9 +512,9 @@ export default function Ashuai({ api }) {
             </Button>
             <button
               className="ash-random"
-              disabled={!list}
+              disabled={!choices}
               onClick={() =>
-                open(list[Math.floor(Math.random() * list.length)])
+                open(choices[Math.floor(Math.random() * choices.length)])
               }
             >
               <ShuffleIcon size={18} />
@@ -428,6 +532,7 @@ export default function Ashuai({ api }) {
               aria-pressed={!markedTab && key === book}
               onClick={() => {
                 setMarkedTab(false);
+                if (key !== book) setRange(null);
                 setBook(key);
               }}
             >
@@ -471,12 +576,18 @@ export default function Ashuai({ api }) {
             <div className="ash-head">
               <h2>章节目录</h2>
               <span>
-                {book === "volumes"
+                {book === "volumes" && !catalogs.more?.volumes?.length
                   ? new Set(list.map(volume)).size + " 卷 · "
                   : ""}
                 {list.length} 篇
               </span>
             </div>
+            {unavailable && (
+              <p className="ash-source-note" role="status">
+                {catalogs[book] === null ? "原目录" : "后续目录"}暂时无法加载。
+                <button onClick={retry}>重试</button>
+              </p>
+            )}
             {shelf(false)}
           </>
         ) : list === null ? (
@@ -493,6 +604,14 @@ export default function Ashuai({ api }) {
         目录与图片来自{" "}
         <a href={source(book)} target="_blank" rel="noopener noreferrer">
           瓜子漫画 <ExternalLinkIcon size={15} />
+        </a>{" "}
+        和{" "}
+        <a
+          href="https://www.yiningguanggao.com/99comic/art133657/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          99 漫画 <ExternalLinkIcon size={15} />
         </a>{" "}
         · 两版部分内容可能重复
       </p>
@@ -514,7 +633,7 @@ export default function Ashuai({ api }) {
             syncError={syncError}
           />
         ) : (
-          list !== undefined && (
+          catalogs[supplement(reading) ? "more" : book] !== undefined && (
             <div className="ash-empty">
               这一篇暂不可用。<button onClick={close}>返回书架</button>
             </div>
