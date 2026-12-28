@@ -33,6 +33,7 @@ var files embed.FS
 
 type app struct {
 	ashuai                                          ashuaiLibrary
+	sources                                         bookSources
 	fmhyOnce                                        sync.Once
 	fmhy                                            *fmhyLibrary
 	network                                         *networkMonitor

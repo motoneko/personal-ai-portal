@@ -117,11 +117,6 @@
   max-width: 100%;
   height: auto;
 }
-.bk-scroll .bk-poem {
-  text-align: center;
-  padding-top: 10vh;
-  line-height: 2.35;
-}
 .bk-scroll > img:not([hidden]),
 .bk-scroll canvas {
   display: block;
@@ -146,5 +141,121 @@
   }
   .bk-bar strong {
     font-size: 15px;
+  }
+}
+.bk-reader[open] {
+  height: 100vh;
+  height: 100dvh;
+  animation: bk-reveal 0.24s ease-out both;
+}
+.bk-reader .bk-scroll {
+  min-height: 0;
+  -webkit-overflow-scrolling: touch;
+}
+.bk-reader .bk-listen {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--book-rule);
+  padding: 6px 17px;
+  min-height: 44px;
+  border-radius: 24px;
+  font-size: 15px;
+  font-weight: 800;
+  align-self: center;
+  color: var(--book-accent);
+  margin: 5px auto;
+}
+.bk-speech {
+  padding: 6px max(10px, env(safe-area-inset-left));
+  border-top: 1px solid var(--book-rule);
+  flex-shrink: 0;
+}
+.bk-speech > div,
+.bk-speech > p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 640px;
+  margin: 0 auto;
+}
+.bk-speech b,
+.bk-speech button {
+  font-weight: 800;
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  min-height: 44px;
+}
+.bk-speech button {
+  min-width: 44px;
+  color: var(--book-accent);
+}
+.bk-speech .bk-say {
+  background: var(--book-accent);
+  color: #fff;
+  border-radius: 28px;
+  padding: 4px 20px;
+}
+.bk-reader.night .bk-say {
+  color: #253a31;
+}
+.bk-speech select {
+  -webkit-appearance: none;
+  appearance: none;
+  color: inherit;
+  background:
+    linear-gradient(45deg, transparent 50%, currentColor 50%) calc(100% - 12px)
+      52% / 5px 5px no-repeat,
+    linear-gradient(135deg, currentColor 50%, transparent 50%) calc(100% - 7px)
+      52% / 5px 5px no-repeat;
+  border: 1px solid var(--book-rule);
+  height: 42px;
+  min-width: 0;
+  border-radius: 16px;
+  padding: 0 21px 0 7px;
+  font-size: 16px;
+}
+.bk-speech input[type="range"] {
+  accent-color: var(--book-accent);
+  width: min(100%, 640px);
+  display: block;
+  margin: 2px auto 4px;
+  min-height: 21px;
+}
+.bk-speech select:first-of-type {
+  flex: 1;
+}
+.bk-speech > p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  height: 3.2em;
+  line-height: 1.6;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.bk-speech .bk-transport {
+  justify-content: center;
+}
+.bk-speech output {
+  font-size: 13px;
+  color: var(--book-accent);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-height: 500px) {
+  .bk-speech > p {
+    display: none;
+  }
+  .bk-speech {
+    max-height: 35vh;
+    overflow: auto;
+  }
+  .bk-bar {
+    min-height: 44px;
+    padding-block: 0;
   }
 }
