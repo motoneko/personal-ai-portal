@@ -482,6 +482,13 @@ export default function Ashuai({ api }) {
     );
   return (
     <section className="ash">
+      <div className="ash-shelf-link">
+        <a href="/books/">
+          <ChevronLeftIcon size={19} />
+          栖站书架
+        </a>
+        <a href="/books/?import=ashuai">导入我的单行本</a>
+      </div>
       <div className="ash-hero">
         <div className="ash-intro">
           <div className="ash-kicker">
@@ -589,6 +596,19 @@ export default function Ashuai({ api }) {
               </p>
             )}
             {shelf(false)}
+            {book === "volumes" && (
+              <p className="ash-editions">
+                <a
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  href="https://www.megbook.com.hk/mall/detail.jsp?proID=4093532"
+                >
+                  第 70 册出版书目 <ExternalLinkIcon size={15} />
+                </a>{" "}
+                · 已出版至少 70
+                册。这里仅列出可读内容，可将自有文件导入「阿衰」分类。
+              </p>
+            )}
           </>
         ) : list === null ? (
           <div role="alert" className="ash-empty">

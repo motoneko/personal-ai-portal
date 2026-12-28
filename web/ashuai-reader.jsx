@@ -34,7 +34,8 @@ function Page({ src, number, loaded, priority, source, hidden }) {
           alt={"第 " + number + " 页"}
           decoding="async"
           referrerPolicy="no-referrer"
-          loading={priority ? "eager" : "lazy"}
+          loading={priority === "auto" ? "lazy" : "eager"}
+          fetchPriority={priority}
           onLoad={(e) => loaded(number, e.currentTarget)}
           onError={() => setError(true)}
         />
@@ -315,7 +316,13 @@ export default function Reader({
               hidden={single && page !== i + 1}
               src={src}
               number={i + 1}
-              priority={page === i + 1}
+              priority={
+                page === i + 1
+                  ? "high"
+                  : i >= page - 2 && i < page + 3
+                    ? "low"
+                    : "auto"
+              }
               loaded={loaded}
               source={source}
             />

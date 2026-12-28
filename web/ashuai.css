@@ -668,3 +668,30 @@ body:has(.ash-reader[open]) {
     padding-inline: 2px;
   }
 }
+.ash-shelf-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ash-main);
+}
+.ash-shelf-link a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 4px;
+}
+.ash-editions {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--ash-sub);
+  padding-top: 14px;
+  margin: 16px 0 0;
+  border-top: 1px dashed var(--ash-edge);
+}
+.ash-editions a {
+  color: var(--ash-main);
+  font-weight: 800;
+}

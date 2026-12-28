@@ -10,7 +10,7 @@ try {
   const context = await browser.newContext(),
     page = await context.newPage();
   const privateWords =
-    /阿衰|FMHY|agy|AI 翻译|Codex|Obsidian|量化|Drawnix|协作白板|额度|AI 聊天|服务状态|访问与安全|工具箱/;
+    /栖站书架|阿衰|FMHY|agy|AI 翻译|Codex|Obsidian|量化|Drawnix|协作白板|额度|AI 聊天|服务状态|访问与安全|工具箱/;
   for (const path of [
     "/",
     "/codex/",
@@ -19,6 +19,7 @@ try {
     "/notes/",
     "/fmhy/",
     "/ashuai/",
+    "/books/",
     "/tools/",
     "/draw/editor",
     "/draw/workspace",
@@ -46,6 +47,8 @@ try {
     "/portal-api/fmhy",
     "/portal-api/ashuai/state",
     "/portal-api/ashuai/volumes",
+    "/portal-api/books",
+    "/portal-assets/book-pdf.js",
     "/portal-api/status/network",
   ]) {
     const response = await context.request.get(base + path);

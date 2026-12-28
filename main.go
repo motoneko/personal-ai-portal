@@ -86,7 +86,7 @@ func openDB(path string) (*sql.DB, error) {
 	db.SetMaxOpenConns(1)
 	_, e = db.Exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS login_recovery (id TEXT PRIMARY KEY, ip TEXT NOT NULL, ban_expiry INTEGER NOT NULL, expires INTEGER NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS login_bans (ip TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, updated INTEGER NOT NULL);`)
 	if e == nil {
-		_, e = db.Exec(auditSchema + quotaSchema + boardSchema + networkSchema + fmhySchema + guardSchema + ashuaiSchema)
+		_, e = db.Exec(auditSchema + quotaSchema + boardSchema + networkSchema + fmhySchema + guardSchema + ashuaiSchema + booksSchema)
 		if e == nil {
 			_, e = db.Exec("INSERT OR IGNORE INTO audit_meta VALUES('enabledAt',?)", strconv.FormatInt(time.Now().Unix(), 10))
 		}
@@ -213,7 +213,8 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method != "GET" && r.Method != "HEAD" {
-		if r.Header.Get("Origin") != a.origin || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		isBookUpload := p == "/portal-api/books/import" && r.Method == http.MethodPost && r.Header.Get("Content-Type") == "application/octet-stream"
+		if r.Header.Get("Origin") != a.origin || (!isBookUpload && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json")) {
 			a.securityEvent("origin_rejected", a.clientIP(r))
 			fail(w, 403, "来源校验失败")
 			return
@@ -252,6 +253,8 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.claudeAPI(w, r)
 	case strings.HasPrefix(p, "/portal-api/boards/"):
 		a.boardAPI(w, r, strings.TrimPrefix(p, "/portal-api/boards/"), boardAccess{Owner: true, Role: "edit", Name: "岛主"})
+	case p == "/portal-api/books" || strings.HasPrefix(p, "/portal-api/books/"):
+		a.booksAPI(w, r)
 	case strings.HasPrefix(p, "/portal-api/ashuai/"):
 		a.ashuaiAPI(w, r)
 	case p == "/portal-api/fmhy" || strings.HasPrefix(p, "/portal-api/fmhy/"):
@@ -339,7 +342,7 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		w.Header().Set("Content-Security-Policy", strings.ReplaceAll(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'", "frame-ancestors 'self'"))
 		file = "web/drawing.html"
-	case "/claude/", "/fmhy/", "/ashuai/", "/portal-login/recover/", "/", "/draw/", "/chat/", "/translate/", "/tools/", "/notes/", "/status/", "/security/", "/quota/", "/ios/", "/portal-login/":
+	case "/claude/", "/fmhy/", "/books/", "/ashuai/", "/portal-login/recover/", "/", "/draw/", "/chat/", "/translate/", "/tools/", "/notes/", "/status/", "/security/", "/quota/", "/ios/", "/portal-login/":
 		file = "web/index.html"
 	case "/portal-assets/style.css":
 		file = "web/style.css"
@@ -350,6 +353,9 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 	default:
 		if strings.HasPrefix(p, "/portal-assets/") {
 			name := strings.TrimPrefix(p, "/portal-assets/")
+			if strings.HasPrefix(name, "book-cmaps/") || strings.HasPrefix(name, "book-standard_fonts/") {
+				name = strings.Replace(name, "/", "-", 1)
+			}
 			if strings.Contains(name, "/") || name == "" {
 				http.NotFound(w, r)
 				return
@@ -372,7 +378,7 @@ func (a *app) static(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		for _, v := range []string{"claude", "ashuai", "draw", "chat", "translate", "tools", "notes", "status", "security", "quota", "ios", "portal-login"} {
+		for _, v := range []string{"claude", "books", "ashuai", "draw", "chat", "translate", "tools", "notes", "status", "security", "quota", "ios", "portal-login"} {
 			if p == "/"+v {
 				http.Redirect(w, r, p+"/", 308)
 				return
