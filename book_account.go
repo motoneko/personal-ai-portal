@@ -131,7 +131,15 @@ func bookAccountError(w http.ResponseWriter, err error) {
 	case errZUnbound:
 		fail(w, 409, "请先绑定 Z-Library 账号，或从文件导入")
 	case errZLogin:
-		fail(w, 409, "Z-Library 未能确认登录。请检查账号密码或到来源站完成验证，再手动绑定。")
+		fail(w, 409, "Z-Library 未签发有效会话，请检查账号或在来源站确认登录后重新绑定。")
+	case errZVerify:
+		fail(w, 409, "Z-Library 登录时返回了网页或重定向。请在来源站确认是否需要验证，再手动绑定。")
+	case errZLoginNetwork:
+		fail(w, 409, "Z-Library 登录请求中断，未能确认结果，请稍后手动绑定。")
+	case errZProfile:
+		fail(w, 409, "Z-Library 登录成功，但未能通过账号资料校验。栖站没有保存这次登录，请稍后重试。")
+	case errZIdentity:
+		fail(w, 409, "Z-Library 返回的账号信息与绑定信息不一致，已停止绑定。")
 	case errZExpired:
 		fail(w, 409, "书源会话已失效，请更新授权")
 	case errZUnavailable:
