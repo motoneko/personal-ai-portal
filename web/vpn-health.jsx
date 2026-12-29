@@ -50,6 +50,19 @@ function stats(bins, k) {
   return { hit, n, ms };
 }
 const trouble = (b) => Object.values(b.checks).some(([h, n]) => h < n);
+const slowMs = 2000;
+const labels = { ...transports, ...nodes };
+function slowChecks(bin) {
+  return Object.entries(bin.checks).flatMap(([key, [hit, , total]]) => {
+    // Before peak tracking, single-success bins still have an exact duration.
+    const ms = bin.peaks?.[key] ?? (hit === 1 ? total : 0);
+    if (!hit || ms < slowMs) return [];
+    const [source, id] = key.split("_");
+    return [
+      (source === "host" ? "VPS " : "电脑 ") + labels[id] + " " + ms + " ms",
+    ];
+  });
+}
 const limits = [
   "pps",
   "rx",
@@ -76,21 +89,21 @@ function Rate({ bins, id }) {
 }
 function Details({ bin }) {
   const m = bin.metrics;
-  const failures = Object.entries({ ...transports, ...nodes }).flatMap(
-    ([key, name]) =>
-      ["client", "host"].flatMap((source) => {
-        const value = bin.checks[source + "_" + key];
-        return value && value[1] > value[0]
-          ? [
-              (source === "host" ? "VPS " : "电脑 ") +
-                name +
-                " " +
-                (value[1] - value[0]) +
-                "/" +
-                value[1],
-            ]
-          : [];
-      }),
+  const slow = slowChecks(bin);
+  const failures = Object.entries(labels).flatMap(([key, name]) =>
+    ["client", "host"].flatMap((source) => {
+      const value = bin.checks[source + "_" + key];
+      return value && value[1] > value[0]
+        ? [
+            (source === "host" ? "VPS " : "电脑 ") +
+              name +
+              " " +
+              (value[1] - value[0]) +
+              "/" +
+              value[1],
+          ]
+        : [];
+    }),
   );
   return (
     <div className="lh-point" aria-live="polite">
@@ -107,6 +120,9 @@ function Details({ bin }) {
         内存回收 {fmt(m.high)} · 套接字节流 {fmt(m.throttle)} · UDP 接收错误{" "}
         {fmt(m.rxError)} · 监听队列丢弃 {fmt(m.listenDrop)}
       </span>
+      {slow.length > 0 && (
+        <b className="lh-slow">慢响应峰值　{slow.join("，")}</b>
+      )}
       {failures.length > 0 ? (
         <b className="lh-warn">探测失败　{failures.join("，")}</b>
       ) : (
@@ -127,7 +143,9 @@ function LinkChart({ data, range }) {
   const latest = Math.floor(data.at / width) * width;
   const byTime = new Map(bins.map((b) => [b.at, b]));
   const selected = byTime.get(at) || bins.at(-1);
-  const anomalies = bins.filter((b) => warned(b) || trouble(b));
+  const anomalies = bins.filter(
+    (b) => warned(b) || trouble(b) || slowChecks(b).length,
+  );
   const options = Array.from({ length: len }, (_, i) =>
     byTime.get(latest - (len - 1 - i) * width),
   );
@@ -162,11 +180,13 @@ function LinkChart({ data, range }) {
             ? "gap"
             : trouble(b)
               ? "bad"
-              : warned(b)
-                ? "warn"
-                : Object.keys(b.checks).length
-                  ? "ok"
-                  : "sample";
+              : slowChecks(b).length
+                ? "slow"
+                : warned(b)
+                  ? "warn"
+                  : Object.keys(b.checks).length
+                    ? "ok"
+                    : "sample";
           if (!b) return <i className="gap" key={i} />;
           const label =
             clock(b.at, true) +
@@ -174,6 +194,7 @@ function LinkChart({ data, range }) {
             {
               ok: "探测正常",
               warn: "资源事件",
+              slow: "慢响应",
               bad: "探测失败",
               sample: "仅采集资源",
             }[state];
@@ -193,6 +214,7 @@ function LinkChart({ data, range }) {
       <div className="lh-key">
         {[
           ["ok", "正常"],
+          ["slow", "慢响应"],
           ["warn", "资源事件"],
           ["bad", "探测失败"],
           ["sample", "仅资源"],
@@ -358,8 +380,8 @@ export default function LinkHealth({ api, paused, revision }) {
             <p>
               顶部是整台服务器上一次采样间隔内的增量。PPS 和带宽超限是 AWS
               因包速率或带宽限制而排队或丢弃的包数，无法直接换算丢包率。套接字节流来自
-              sing-box
-              进程组。红色格优先显示探测失败，同时发生的资源事件可点格子查看。
+              sing-box 进程组。成功探测耗时达到 {slowMs / 1000}{" "}
+              秒记为慢响应。每格保留单次最高耗时，慢响应仍计入成功。红色格优先显示探测失败，点格子查看同时发生的慢响应和资源事件。
             </p>
             <p>
               时间按本机时区显示。空白和未采样表示没有数据，计数回退或采集中断会重新取基线。WSL

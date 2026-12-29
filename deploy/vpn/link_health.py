@@ -145,6 +145,9 @@ class History:
                     if ms >= 0:
                         a[0] += 1
                         a[2] += ms
+                        peaks = slot.setdefault("peaks", {})
+                        probe = source + "_" + key
+                        peaks[probe] = max(peaks.get(probe, 0), ms)
             self.db.execute(
                 "INSERT OR REPLACE INTO history VALUES (?,?,?)",
                 (width, at, json.dumps(slot)),

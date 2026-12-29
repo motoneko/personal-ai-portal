@@ -89,6 +89,16 @@ class LinkTest(unittest.TestCase):
             self.db.execute("select count(*) from history").fetchone()[0], 0
         )
 
+    def test_short_latency_spike_survives_long_rollups(self):
+        ts = self.now
+        for i, ms in enumerate([4121, 250, 252, -1]):
+            self.store.add(ts + i, "client", {"hysteria2": ms}, ts + i)
+        self.store.publish(self.root, ts + 3, {})
+        for span in RANGES:
+            b = json.loads((self.root / (span + ".json")).read_bytes())["bins"][0]
+            self.assertEqual(b["checks"]["client_hysteria2"], [3, 4, 4623])
+            self.assertEqual(b["peaks"], {"client_hysteria2": 4121})
+
     def test_fixed_destinations(self):
         ip, host = "192.0.2.7", "example.org"
         n = {

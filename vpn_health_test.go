@@ -33,6 +33,9 @@ func TestLinkReport(t *testing.T) {
 		code int
 	}{
 		{sample, 200},
+		{strings.Replace(sample, `"checks":`, `"peaks":{"client_tls443":350},"checks":`, 1), 200},
+		{strings.Replace(sample, `"checks":`, `"peaks":{"client_tls443":351},"checks":`, 1), 503},
+		{strings.Replace(sample, `"checks":`, `"peaks":{"token":37},"checks":`, 1), 503},
 		{strings.Replace(sample, "client_tls443", "password", 1), 503},
 		{strings.Replace(sample, "pps", "token", 1), 503},
 		{strings.Replace(sample, "[1,2,350]", "[3,2,350]", 1), 503},

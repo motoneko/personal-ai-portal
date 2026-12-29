@@ -11,6 +11,7 @@ import (
 )
 
 type linkBucket struct {
+	Peaks   map[string]int64   `json:"peaks,omitempty"`
 	At      int64              `json:"at"`
 	Metrics map[string]int64   `json:"metrics"`
 	Checks  map[string][]int64 `json:"checks"`
@@ -52,6 +53,12 @@ func (s *linkReport) valid(width, limit int) bool {
 		prev = b.At
 		for k, v := range b.Checks {
 			if !slices.Contains([]string{"host_tls443", "host_tls8443", "host_quic8443", "client_tls443", "client_tls8443", "client_quic8443", "client_ss", "client_vmess", "client_vless", "client_anytls", "client_hysteria2"}, k) || len(v) != 3 || v[0] < 0 || v[1] <= 0 || v[0] > v[1] || v[2] < 0 {
+				return false
+			}
+		}
+		for key, peak := range b.Peaks {
+			check, ok := b.Checks[key]
+			if !ok || check[0] == 0 || peak < 0 || peak > check[2] {
 				return false
 			}
 		}
