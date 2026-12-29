@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import socket
 import sqlite3
 import tempfile
 import unittest
@@ -88,6 +89,16 @@ class LinkTest(unittest.TestCase):
             self.db.execute("select count(*) from history").fetchone()[0], 0
         )
 
+    def test_short_latency_spike_survives_long_rollups(self):
+        ts = self.now
+        for i, ms in enumerate([4121, 250, 252, -1]):
+            self.store.add(ts + i, "client", {"hysteria2": ms}, ts + i)
+        self.store.publish(self.root, ts + 3, {})
+        for span in RANGES:
+            b = json.loads((self.root / (span + ".json")).read_bytes())["bins"][0]
+            self.assertEqual(b["checks"]["client_hysteria2"], [3, 4, 4623])
+            self.assertEqual(b["peaks"], {"client_hysteria2": 4121})
+
     def test_fixed_destinations(self):
         ip, host = "192.0.2.7", "example.org"
         n = {
@@ -106,6 +117,35 @@ class LinkTest(unittest.TestCase):
             self.assertIsNone(link_probe.outbound({**n, field: value}, ip, host))
         with self.assertRaises(ValueError):
             link_probe.check("invalid", host)
+
+    def test_reserve_distinct_loopback_ports_until_handoff(self):
+        profile = self.root / "fixture"
+        names = link_probe.NODES
+        profile.write_text(json.dumps({"proxies": [{"tag": n} for n in names]}))
+        config = self.root / "config"
+        saved = {}
+
+        def write(data):
+            listeners = json.loads(data)["inbounds"]
+            for entry in listeners:
+                self.assertEqual(entry["listen"], "127.0.0.1")
+                addr = entry["listen"], entry["listen_port"]
+                with socket.socket() as other, self.assertRaises(OSError):
+                    other.bind(addr)
+                saved[entry["tag"].removesuffix("-in")] = addr[1]
+
+        with (
+            patch.object(link_probe, "outbound", side_effect=lambda p, *_: p),
+            patch.object(Path, "write_text", side_effect=write),
+        ):
+            ports = link_probe.prepare_nodes(
+                profile, "192.0.2.1", "example.org", "fixture", config
+            )
+        self.assertEqual(len(set(ports.values())), len(names))
+        self.assertEqual(ports, saved)
+        for port in ports.values():
+            with socket.socket() as other:
+                other.bind(("127.0.0.1", port))
 
     def test_queue_survives_failure(self):
         with (

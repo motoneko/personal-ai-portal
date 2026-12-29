@@ -117,6 +117,12 @@
 .link-health :is(.lh-plot, .lh-key) .bad {
   background: #da665b;
 }
+.link-health :is(.lh-plot, .lh-key) .slow {
+  background: #9b7ccc;
+}
+.link-health .lh-slow {
+  color: color-mix(in srgb, currentColor 50%, #9b7ccc);
+}
 .link-health :is(.lh-plot, .lh-key) .warn {
   background: #eda83f;
 }

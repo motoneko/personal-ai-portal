@@ -119,15 +119,16 @@ for (const engine of [chromium, webkit]) {
           listenDrop: 0,
           rxError: 0,
         },
+        peaks: i === 5 ? { client_hysteria2: 4121 } : undefined,
         checks: {
           client_tls443: [2, 2, 192],
           host_tls443: [2, 2, 32],
           client_tls8443: [2, 2, 106],
           host_tls8443: [2, 2, 22],
           client_quic8443: i === 6 ? [1, 2, 188] : [2, 2, 360],
-          host_quic8443: [2, 2, 9],
           client_vless: [1, 1, 317],
-          client_hysteria2: [1, 1, 230],
+          client_hysteria2: i === 5 ? [4, 4, 5110] : [1, 1, 230],
+          host_quic8443: i === 4 ? [1, 1, 2000] : [2, 2, 9],
           client_vmess: [1, 1, 310],
           client_anytls: [1, 1, 204],
           client_ss: [1, 1, 285],
@@ -157,7 +158,7 @@ for (const engine of [chromium, webkit]) {
     const link = section.locator(".link-health");
     await link.getByText("直连质量", { exact: true }).waitFor();
     await link.getByText("95.0%", { exact: true }).waitFor();
-    await click("查看异常 (1)");
+    await click("查看异常 (3)");
     await link.getByText(/电脑 UDP 8443 1\/2/).waitFor();
     assert(
       (await link.locator(".lh-point").innerText()).includes("PPS 超限 21"),
@@ -165,6 +166,12 @@ for (const engine of [chromium, webkit]) {
     await link.screenshot({
       path: "test-results/direct-" + engine.name() + ".png",
     });
+    assert.equal(await link.locator(".lh-plot .slow").count(), 2);
+    await click("查看异常 (3)");
+    await link.getByText(/电脑 Hysteria2 4121 ms/).waitFor();
+    await link.getByText("已执行的探测均成功").waitFor();
+    await click("查看异常 (3)");
+    await link.getByText(/VPS UDP 8443 2000 ms/).waitFor();
     await click("回到最新");
     await click("30 天");
     await link.getByText(/采集已过期/).waitFor();
