@@ -21,7 +21,20 @@ import ClaudeFiles from "./claude-files.jsx";
 import { TerminalCopy } from "./claude-copy.jsx";
 import { useTerminalFullscreen } from "./claude-fullscreen.js";
 
-function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
+import ClaudeSharing from "./claude-sharing.jsx";
+
+export function TerminalView({
+  api,
+  terminal,
+  onFinished,
+  onError,
+  reconnectSignal,
+  guest = false,
+  readOnly = false,
+}) {
+  const endpoint = guest
+    ? location.pathname + "api"
+    : "/portal-api/claude/terminals/" + terminal.id;
   const container = useRef(),
     surface = useRef(),
     xterm = useRef(),
@@ -155,7 +168,8 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
       attributes: true,
       attributeFilter: ["data-portal-theme"],
     });
-    const send = (data) => transport?.send(data) || Promise.resolve(false);
+    const send = (data) =>
+      (!readOnly && transport?.send(data)) || Promise.resolve(false);
     sendRef.current = send;
     const input = term.onData(send);
     let lastCols = 0,
@@ -186,11 +200,11 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
     term.options.disableStdin = true;
     transport = transportRef.current = createClaudeTransport({
       url: (cursor) =>
-        `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/portal-api/claude/terminals/${terminal.id}/socket?cursor=${cursor}`,
+        `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${endpoint}/socket?cursor=${cursor}`,
       connected: (value) => {
         if (!disposed) {
           setConnected(value);
-          term.options.disableStdin = !value;
+          term.options.disableStdin = !value || readOnly;
           if (value) resize();
         }
       },
@@ -209,14 +223,11 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
       },
       expired: () => window.dispatchEvent(new Event("portal-session-expired")),
       check: async (cursor, signal) => {
-        const response = await fetch(
-          `/portal-api/claude/terminals/${terminal.id}/output?cursor=${cursor}`,
-          {
-            signal,
-            credentials: "same-origin",
-            headers: { Accept: "application/json" },
-          },
-        );
+        const response = await fetch(`${endpoint}/output?cursor=${cursor}`, {
+          signal,
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+        });
         try {
           return await readAPIResponse(response, () =>
             window.dispatchEvent(new Event("portal-session-expired")),
@@ -273,7 +284,7 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
       applyAppearance.current = null;
       resizeRef.current = null;
     };
-  }, [api, terminal.id]);
+  }, [api, terminal.id, endpoint, readOnly]);
   const key = (data) => {
     sendRef.current?.(data);
     xterm.current?.focus();
@@ -295,16 +306,16 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
             </div>
             <div className="claude-console-actions">
               <TerminalCopy
-                api={terminal.kind === "session" ? api : null}
+                api={!guest && terminal.kind === "session" ? api : null}
                 terminal={xterm}
                 shortcut={copyRef}
                 container={container}
-                connected={connected && !ended}
+                connected={connected && !ended && !readOnly}
                 fullscreen={full}
                 toggleFullscreen={() => toggle(full ? mode : "web")}
                 interrupt={() => key("\x03")}
               />
-              {full && (
+              {full && !readOnly && (
                 <Button
                   size="small"
                   aria-pressed={toolsOpen}
@@ -351,7 +362,9 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
             {ended
               ? "终端已结束 · 会话可重新打开"
               : connected
-                ? "已连接 · 输入将发送到服务器上的 Claude"
+                ? readOnly
+                  ? "已连接 · 仅查看"
+                  : "已连接 · 输入将发送到服务器上的 Claude"
                 : connectionStatus || "正在连接终端…"}
           </div>
           {inputNotice && (
@@ -377,74 +390,79 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
               <div className="claude-live-screen" ref={surface} />
             </ContextScroll>
           </div>
-          <div className="claude-input-tools">
-            <div className="claude-keybar" aria-label="终端快捷键">
-              {[
-                ["Enter", "\r"],
-                ["Esc", "\x1b"],
-                ["Tab", "\t"],
-                ["Shift Tab", "\x1b[Z"],
-                ["↑", "\x1b[A"],
-                ["↓", "\x1b[B"],
-                ["←", "\x1b[D"],
-                ["→", "\x1b[C"],
-                ["中断", "\x03"],
-              ].map(([label, data]) => (
-                <Button
-                  key={label}
-                  size="small"
-                  disabled={ended || !connected}
-                  onClick={() => key(data)}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-            <form
-              className="claude-compose"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!draft.trim()) return;
-                const ok = await sendRef.current?.(
-                  xterm.current?.modes.bracketedPasteMode
-                    ? "\x1b[200~" + draft.replace(/\r?\n/g, "\r") + "\x1b[201~"
-                    : draft.replace(/[\r\n]/g, ""),
-                );
-                if (ok) {
-                  setDraft("");
-                  xterm.current?.focus();
-                }
-              }}
-            >
-              <label className="sr-only" htmlFor="claude-draft">
-                终端输入
-              </label>
-              <textarea
-                id="claude-draft"
-                rows="2"
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                placeholder={
-                  terminal.kind === "login"
-                    ? "可在这里粘贴官方登录页提供的授权码"
-                    : "输入问题或 /model 等命令；填入后按 Enter 提交"
-                }
-                disabled={ended || !connected}
-                autoComplete="off"
-                autoCapitalize="off"
-                spellCheck={false}
-              />
-              <Button
-                htmlType="submit"
-                disabled={ended || !connected || !draft.trim()}
+          {!readOnly && (
+            <div className="claude-input-tools">
+              <div className="claude-keybar" aria-label="终端快捷键">
+                {[
+                  ["Enter", "\r"],
+                  ["Esc", "\x1b"],
+                  ["Tab", "\t"],
+                  ["Shift Tab", "\x1b[Z"],
+                  ["↑", "\x1b[A"],
+                  ["↓", "\x1b[B"],
+                  ["←", "\x1b[D"],
+                  ["→", "\x1b[C"],
+                  ["中断", "\x03"],
+                ].map(([label, data]) => (
+                  <Button
+                    key={label}
+                    size="small"
+                    disabled={ended || !connected}
+                    onClick={() => key(data)}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+              <form
+                className="claude-compose"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!draft.trim()) return;
+                  const ok = await sendRef.current?.(
+                    xterm.current?.modes.bracketedPasteMode
+                      ? "\x1b[200~" +
+                          draft.replace(/\r?\n/g, "\r") +
+                          "\x1b[201~"
+                      : draft.replace(/[\r\n]/g, ""),
+                  );
+                  if (ok) {
+                    setDraft("");
+                    xterm.current?.focus();
+                  }
+                }}
               >
-                填入终端
-              </Button>
-            </form>
-            <small className="muted">
-              填入后用 Enter 确认；方向键选择，Esc 返回。也可直接点击终端输入。
-            </small>
-          </div>
+                <label className="sr-only" htmlFor="claude-draft">
+                  终端输入
+                </label>
+                <textarea
+                  id="claude-draft"
+                  rows="2"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder={
+                    terminal.kind === "login"
+                      ? "可在这里粘贴官方登录页提供的授权码"
+                      : "输入问题或 /model 等命令；填入后按 Enter 提交"
+                  }
+                  disabled={ended || !connected}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                />
+                <Button
+                  htmlType="submit"
+                  disabled={ended || !connected || !draft.trim()}
+                >
+                  填入终端
+                </Button>
+              </form>
+              <small className="muted">
+                填入后用 Enter 确认；方向键选择，Esc
+                返回。也可直接点击终端输入。
+              </small>
+            </div>
+          )}
         </div>,
         host,
       )}
@@ -452,6 +470,7 @@ function TerminalView({ api, terminal, onFinished, onError, reconnectSignal }) {
   );
 }
 export default function Claude({ api }) {
+  const [sharing, setSharing] = useState(null);
   const [fileProject, setFileProject] = useState(null);
   const [status, setStatus] = useState(null),
     [projects, setProjects] = useState([]),
@@ -469,14 +488,25 @@ export default function Claude({ api }) {
     [full, setFull] = useState(false),
     [showProjects, setShowProjects] = useState(true),
     [selected, setSelected] = useState(null);
+  const finishedRef = useRef(false);
   const terminalRef = useRef(terminal);
   terminalRef.current = terminal;
   const post = (path, body = {}) =>
     api("claude/" + path, { method: "POST", body });
+  // A guest can resume a stopped session, even with the same terminal ID.
+  // Reopen the transport once, keeping the last screen until there is a new PTY.
+  function followActive(active) {
+    if (!active || (terminalRef.current && !finishedRef.current)) return;
+    if (finishedRef.current) setTerminalEpoch((n) => n + 1);
+    finishedRef.current = false;
+    terminalRef.current = active;
+    setTerminal(active);
+    setSelected((s) => (s?.id === active.id ? s : null));
+  }
   const loadStatus = async () => {
     const s = await api("claude/status");
     setStatus(s);
-    if (s.active && !terminalRef.current) setTerminal(s.active);
+    followActive(s.active);
     return s;
   };
   const loadProjects = async () =>
@@ -512,7 +542,7 @@ export default function Claude({ api }) {
         const s = await api("claude/status");
         if (disposed) return;
         setStatus(s);
-        if (s.active && !terminalRef.current) setTerminal(s.active);
+        followActive(s.active);
       } catch (e) {
         if (!disposed) setError(e.message);
       }
@@ -563,6 +593,8 @@ export default function Claude({ api }) {
   async function open(s) {
     await action(async () => {
       const t = await post(`sessions/${s.id}/start`);
+      finishedRef.current = false;
+      terminalRef.current = t;
       setTerminal(t);
       setTerminalEpoch((n) => n + 1);
       setSelected(s);
@@ -580,6 +612,9 @@ export default function Claude({ api }) {
         </div>
         <div className="claude-actions">
           <Tag color="app-orange">VPS 执行</Tag>
+          <Button size="small" onClick={() => setSharing({})}>
+            分享管理
+          </Button>
           <Button
             size="small"
             disabled={!projects.length}
@@ -622,6 +657,13 @@ export default function Claude({ api }) {
           </Button>
         </div>
       )}
+      {sharing && (
+        <ClaudeSharing
+          api={api}
+          target={sharing}
+          close={() => setSharing(null)}
+        />
+      )}
       {fileProject !== null && (
         <ClaudeFiles
           key={fileProject}
@@ -645,7 +687,10 @@ export default function Claude({ api }) {
             disabled={busy || !!status?.active}
             onClick={() =>
               action(async () => {
-                setTerminal(await post("auth/login"));
+                const login = await post("auth/login");
+                finishedRef.current = false;
+                terminalRef.current = login;
+                setTerminal(login);
                 setSelected(null);
                 await loadStatus();
               })
@@ -780,7 +825,7 @@ export default function Claude({ api }) {
                         </Button>
                       </form>
                     )}
-                    {sessions.map((s) => (
+                    {sessions.map((s, index) => (
                       <div
                         className={
                           "claude-session" +
@@ -799,6 +844,21 @@ export default function Claude({ api }) {
                           </small>
                         </button>
                         <div className="claude-session-actions">
+                          {!archive && (
+                            <Button
+                              size="small"
+                              disabled={busy}
+                              onClick={() =>
+                                setSharing({
+                                  ...s,
+                                  project: p.id,
+                                  offset: index,
+                                })
+                              }
+                            >
+                              分享
+                            </Button>
+                          )}
                           <Button
                             size="small"
                             disabled={busy}
@@ -862,6 +922,29 @@ export default function Claude({ api }) {
                 ? "官方账号登录"
                 : selected?.name || "Claude 工作区"}
             </h2>
+            {terminal?.kind === "session" && (
+              <Button
+                size="small"
+                disabled={busy}
+                onClick={() =>
+                  setSharing({
+                    id: terminal.id,
+                    name:
+                      selected?.id === terminal.id ? selected.name : "当前会话",
+                    project:
+                      selected?.id === terminal.id
+                        ? selected.project
+                        : undefined,
+                    offset: Math.max(
+                      0,
+                      sessions.findIndex((s) => s.id === terminal.id),
+                    ),
+                  })
+                }
+              >
+                分享会话
+              </Button>
+            )}
             {terminal && (
               <Button
                 size="small"
@@ -896,6 +979,7 @@ export default function Claude({ api }) {
               terminal={terminal}
               onError={setError}
               onFinished={() => {
+                finishedRef.current = true;
                 loadStatus().catch((e) => setError(e.message));
                 loadSessions().catch((e) => setError(e.message));
               }}

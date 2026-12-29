@@ -42,7 +42,7 @@ func claudeAllowed(method, path string) bool {
 func (a *app) claudeAPI(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/portal-api/claude")
 	if isClaudeSocket(r) {
-		a.claudeSocket(w, r, path)
+		a.claudeSocket(w, r, path, nil)
 		return
 	}
 	if !claudeAllowed(r.Method, path) {
@@ -84,13 +84,7 @@ func (a *app) claudeAPI(w http.ResponseWriter, r *http.Request) {
 		fail(w, 502, "Claude 执行环境不可用")
 		return
 	}
-	stamp, nonce := fmt.Sprint(time.Now().UnixMilli()), token()
-	mac := hmac.New(sha256.New, []byte(key))
-	fmt.Fprintf(mac, "%s\n%s\n%s\n%s\n%s", stamp, nonce, r.Method, target.RequestURI(), digest(string(body)))
-	upstream.Header.Set("Content-Type", "application/json")
-	upstream.Header.Set("X-Claude-Time", stamp)
-	upstream.Header.Set("X-Claude-Nonce", nonce)
-	upstream.Header.Set("X-Claude-Signature", hex.EncodeToString(mac.Sum(nil)))
+	signClaudeRequest(upstream, key, body)
 	// Never forward browser cookies, Authorization, custom hosts or redirects.
 	client := &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	response, err := client.Do(upstream)
@@ -129,4 +123,14 @@ func (a *app) claudeAPI(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(response.StatusCode)
 	w.Write(data)
+}
+
+func signClaudeRequest(upstream *http.Request, key string, body []byte) {
+	stamp, nonce := fmt.Sprint(time.Now().UnixMilli()), token()
+	mac := hmac.New(sha256.New, []byte(key))
+	fmt.Fprintf(mac, "%s\n%s\n%s\n%s\n%s", stamp, nonce, upstream.Method, upstream.URL.RequestURI(), digest(string(body)))
+	upstream.Header.Set("Content-Type", "application/json")
+	upstream.Header.Set("X-Claude-Time", stamp)
+	upstream.Header.Set("X-Claude-Nonce", nonce)
+	upstream.Header.Set("X-Claude-Signature", hex.EncodeToString(mac.Sum(nil)))
 }

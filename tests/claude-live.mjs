@@ -148,3 +148,7 @@ for (const [name, engine] of [
     await browser.close();
   }
 }
+
+if (process.env.CLAUDE_TEST_REDRAW !== "true") {
+  await import("./claude-share.mjs");
+}

@@ -1,0 +1,198 @@
+.claude-session-actions {
+  flex-wrap: wrap;
+}
+.claude-stage-heading h2 {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.cshare,
+.cs-guest {
+  color: var(--animal-text-color, #485943);
+  font: 500 16px/1.6 var(--animal-font-family, system-ui);
+  overflow-wrap: anywhere;
+}
+.cshare {
+  box-sizing: border-box;
+  width: min(500px, calc(100% - 24px));
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 22px 24px 24px;
+  border-radius: 24px;
+  background: var(--animal-bg-color-secondary, #fffdf4);
+  border: 1px solid var(--animal-border-color);
+  box-shadow:
+    0 10px 0 #364d3d1a,
+    0 18px 64px #26332933;
+}
+.cshare::backdrop {
+  background: #172f2790;
+}
+.cshare header,
+.cs-guest > header,
+.cs-row,
+.cs-list article {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.cshare small,
+.cs-guest > header small {
+  color: var(--animal-text-color-secondary, #60795b);
+  display: block;
+  font-size: 13px;
+}
+.cshare h2,
+.cs-guest h1 {
+  font-size: 24px;
+  margin: 0;
+}
+.cs-name {
+  font-weight: 600;
+  margin: 10px 0;
+  background: var(--animal-primary-color-bg, #dceee0);
+  padding: 10px 14px;
+  border-radius: 14px;
+}
+.cshare form,
+.cs-result {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+}
+.cshare label,
+.cshare legend,
+.cshare h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.cshare p {
+  font-size: 14px;
+  margin: 6px 0;
+  line-height: 1.65;
+}
+.cshare fieldset {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+.cshare input:not([type="checkbox"]),
+.cshare select,
+.cs-roles button {
+  color: inherit;
+  min-width: 0;
+  width: 100%;
+  min-height: 42px;
+  background: var(--animal-bg-color, #f6f2e3);
+  border: 1px solid var(--animal-border-color, #dad7bd);
+  border-radius: 13px;
+  padding: 8px 10px;
+  font-size: 16px;
+  box-sizing: border-box;
+}
+.cs-row,
+.cshare select,
+.cs-roles {
+  margin-top: 6px;
+}
+.cs-roles {
+  display: flex;
+  gap: 8px;
+}
+.cs-roles button {
+  cursor: pointer;
+  font: inherit;
+}
+.cs-roles button[aria-pressed="true"] {
+  background: #347866;
+  color: #fff;
+  border-color: #347866;
+}
+.cs-alert,
+.cs-result {
+  background: var(--animal-warning-color-bg, #fff1ca);
+  border-radius: 16px;
+  padding: 14px;
+}
+.cs-alert label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.cs-alert input {
+  width: 18px;
+  height: 18px;
+  accent-color: #347866;
+}
+.cs-result {
+  gap: 6px;
+  background: var(--animal-primary-color-bg, #dceee0);
+}
+.cs-list {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--animal-border-color);
+}
+.cs-list h3 {
+  margin: 0 0 8px;
+}
+.cs-list article {
+  padding: 8px 0;
+}
+.cs-list article + article {
+  border-top: 1px solid var(--animal-border-color);
+}
+.cs-error,
+.cs-guest [role="alert"] {
+  color: var(--animal-error-color, #ad322b);
+}
+body:has(.cs-guest) {
+  margin: 0;
+  background: var(--animal-bg-color, #f7f3df);
+}
+.cs-guest {
+  box-sizing: border-box;
+  max-width: 1440px;
+  margin: auto;
+  padding: clamp(12px, 3vw, 32px);
+}
+.cs-guest .muted {
+  color: var(--animal-text-color-secondary, #60795b);
+  font-size: 14px;
+}
+.cs-guest .sr-only {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.cs-wait {
+  padding: 44px 12px;
+  text-align: center;
+}
+@media (max-width: 560px) {
+  .cshare {
+    padding: 18px;
+  }
+  .cs-guest h1 {
+    font-size: 20px;
+  }
+  .cs-guest > header > div {
+    min-width: 0;
+  }
+  .cs-guest > header button,
+  .cs-row button {
+    flex-shrink: 0;
+  }
+  .claude-stage-heading {
+    gap: 8px;
+  }
+  .claude-stage-heading h2 {
+    width: 100%;
+    margin-bottom: 0;
+  }
+}

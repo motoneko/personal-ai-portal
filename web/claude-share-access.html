@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>栖站 · 访客入口</title>
+    <link rel="stylesheet" href="/portal-assets/theme.css" />
+    <script src="/portal-assets/theme.js"></script>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+        font: 16px/1.6 system-ui;
+        color: var(--animal-text-color, #485943);
+        background:
+          radial-gradient(circle at 8px 8px, #9ca87d24 2px, transparent 2.5px) 0
+            0/26px 26px,
+          var(--animal-bg-color, #f7f3df);
+      }
+      main {
+        width: min(100%, 410px);
+        background: var(--animal-bg-color-secondary, #fffef6);
+        border: 1px solid var(--animal-border-color, #dfddc5);
+        border-radius: 28px;
+        padding: clamp(22px, 6vw, 34px);
+        box-shadow: 0 7px 0 #82926925;
+      }
+      small {
+        font-weight: 700;
+        letter-spacing: 0.13em;
+        color: var(--animal-primary-color, #32806c);
+      }
+      h1 {
+        font-size: 26px;
+        margin: 10px 0;
+      }
+      p {
+        color: var(--animal-text-color-secondary, #68705c);
+        margin: 0 0 22px;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+      }
+      input,
+      button {
+        font: inherit;
+        width: 100%;
+        height: 48px;
+        border-radius: 16px;
+        padding: 0 14px;
+      }
+      input {
+        color: inherit;
+        background: var(--animal-bg-color, #f7f3e5);
+        border: 1px solid var(--animal-border-color, #ded6b7);
+        margin: 8px 0 16px;
+      }
+      input:focus {
+        outline: 3px solid #73b39780;
+      }
+      button {
+        background: #317661;
+        color: white;
+        border: none;
+        box-shadow: 0 4px 0 #215846;
+        cursor: pointer;
+        font-weight: bold;
+      }
+      button:disabled {
+        opacity: 0.65;
+      }
+      #message {
+        color: var(--animal-error-color, #b3483b);
+        margin: 14px 0 0;
+        font-size: 14px;
+      }
+      #message:empty {
+        display: none;
+      }
+    </style>
+    <script src="access.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <small>栖站 · 访客邀请</small>
+      <h1>打开分享会话</h1>
+      <p>请输入分享者单独发给你的密码。无需登录栖站。</p>
+      <form>
+        <label
+          >分享密码<input
+            id="pass"
+            type="password"
+            autocomplete="off"
+            maxlength="128"
+            required
+            placeholder="请输入分享密码" /></label
+        ><button>进入会话</button>
+      </form>
+      <p id="message" role="alert"></p>
+    </main>
+  </body>
+</html>
