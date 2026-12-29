@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Card, Title, Tag } from "animal-island-ui";
 import "./vpn.css";
+import LinkHealth from "./vpn-health.jsx";
 
 const routes = {
   direct: "直连",
@@ -327,6 +328,7 @@ function Quality({ flow }) {
 }
 
 export default function VPN({ api }) {
+  const [revision, bump] = useState(0);
   const [data, setData] = useState(null),
     [error, setError] = useState(""),
     [paused, pause] = useState(false);
@@ -461,11 +463,18 @@ export default function VPN({ api }) {
             <Button size="small" onClick={() => pause(!paused)}>
               {paused ? "继续更新" : "暂停更新"}
             </Button>
-            <Button size="small" onClick={() => refresh.current()}>
+            <Button
+              size="small"
+              onClick={() => {
+                refresh.current();
+                bump((n) => n + 1);
+              }}
+            >
               刷新连接
             </Button>
           </div>
         </div>
+        <LinkHealth api={api} paused={paused} revision={revision} />
         <DomainCheck api={api} />
         {data?.limited && (
           <p className="muted">

@@ -1,0 +1,34 @@
+[Unit]
+Description=Qizhan direct transport checks and host network counters
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+Group=10001
+RuntimeDirectory=qizhan-link
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+StateDirectory=qizhan-link
+StateDirectoryMode=0700
+EnvironmentFile=/etc/qizhan-link.env
+Environment=PYTHONPATH=/usr/local/lib/qizhan-link/deps
+ExecStart=/usr/bin/python3 -Bs /usr/local/lib/qizhan-link/link_health.py
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+MemoryMax=96M
+TasksMax=24
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

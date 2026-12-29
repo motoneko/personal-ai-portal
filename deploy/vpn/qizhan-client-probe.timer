@@ -1,0 +1,10 @@
+[Unit]
+Description=Measure direct connectivity while this workstation is online
+
+[Timer]
+OnStartupSec=30s
+OnUnitActiveSec=2min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

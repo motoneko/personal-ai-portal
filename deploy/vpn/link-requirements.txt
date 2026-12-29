@@ -1,0 +1,2 @@
+# Install into a private directory with Python 3.12, not the system environment.
+aioquic==1.10.0

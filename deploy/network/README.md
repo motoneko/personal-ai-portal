@@ -170,3 +170,8 @@ it does not recreate application containers or change any persistent volumes.
 Clients need protocol support: use a current Shadowrocket or Mihomo-based
 client (such as FlClash), then refresh the existing subscription. An old
 client may reject AnyTLS even when the server is healthy.
+
+The shared sing-box unit sets MemoryHigh to 256 MiB and MemoryMax to 384 MiB.
+Check both effective cgroup values and host MemAvailable after a systemd daemon
+reload. The [link monitor](../vpn/README.md) records high and sock_throttled
+increments separately from the network interface's packet and bandwidth limits.
