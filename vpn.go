@@ -31,6 +31,9 @@ func (a *app) vpnStatus(w http.ResponseWriter, r *http.Request) {
 	path, method := "/connections", "GET"
 	targetFrame := r.Method == "GET" && r.URL.Path == base+"/target"
 	switch {
+	case r.Method == "GET" && r.URL.Path == base+"/health":
+		vpnHealth(w, r)
+		return
 	case targetFrame:
 		if !vpnID.MatchString(r.URL.Query().Get("id")) {
 			fail(w, 400, "连接标识无效")

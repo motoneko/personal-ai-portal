@@ -1,0 +1,13 @@
+[Unit]
+Description=Test configured direct nodes and forward only timings
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/qizhan-link.env
+Environment=PYTHONPATH=%h/.local/lib/qizhan-link/deps
+StateDirectory=qizhan-client-probe
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+TimeoutStartSec=70s
+ExecStart=/usr/bin/python3 -Bs %h/.local/lib/qizhan-link/link_probe.py

@@ -22,8 +22,8 @@ ProtectControlGroups=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 CapabilityBoundingSet=
 LimitNOFILE=65536
-MemoryHigh=128M
-MemoryMax=256M
+MemoryHigh=256M
+MemoryMax=384M
 TasksMax=128
 
 [Install]

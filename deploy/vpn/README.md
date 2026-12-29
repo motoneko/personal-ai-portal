@@ -23,3 +23,19 @@
 ## 验证
 
 运行 `go test -race ./...` 和 `python3 -m unittest discover -s deploy/vpn`。CI 使用 `node tests/vpn.mjs` 在 Chromium 与 WebKit 验证桌面和手机布局、登录保护、授权范围、断开确认、筛选与离线提示。
+
+## 直连质量历史
+
+独立的 `qizhan-link.service` 只读取主机计数器，并对配置的本机 IPv4 入口做低频 TLS 和 QUIC 握手。它不依赖连接观察器是否接管流量，不转发用户连接。可在备用模式下运行。开启后访问已登录的 `/status/#vpn`。
+
+- 每 10 秒读 ENA 带宽、每秒包数、连接跟踪超限、TCP 段和重传、监听队列丢弃、UDP 接收错误以及 sing-box 的内存和节流计数。首样本、计数器回退或采集中断不计算跨间隔增量。AWS 的超限计数包含排队和丢弃的包。详见 [ENA 指标](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/monitoring-network-performance-ena.html)和 [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html)。
+- 每约 2 分钟握手一次。TCP 443 和 8443 校验证书，UDP 8443 执行 QUIC 握手和 Ping 回包。客户端可选，使用独立的 sing-box 进程按现有 FlClash 配置对五种直连节点各做一次 HTTPS 204 校验。该测试涉及外部 gstatic 站点的可用性。失败时先对照同一时间的握手结果和服务器自测。
+- 历史存在采集器私有 SQLite 文件。1 小时、24 小时、7 天、30 天依次保留 60 个 1 分钟、96 个 15 分钟、84 个 2 小时、120 个 6 小时时间格，含当前未结束的一格。时间格内超限和节流记录增量合计，CPU 与进程内存记峰值，主机可用内存记最小值。探测保存成功数、总次数和成功耗时之和，不保存访问地址、用户 IP 或凭据。
+- 只有数字摘要目录以只读方式挂入 portal。数据过期时隐藏实时读数。未部署采集器时原连接面板可独立使用。
+
+### 可选部署
+
+1. 两端均需 Linux、Python 3.12 和 systemd。将本目录的 link_health.py、link_probe.py 安装到主机 /usr/local/lib/qizhan-link，使用 link-requirements.txt 把依赖安装到其 deps 子目录。确认 /usr/sbin/ethtool 可用。创建 /etc/qizhan-link.env，设置 LINK_NIC、LINK_IP、LINK_HOST，分别为主网卡名、HAProxy 在该机的监听 IPv4 和证书域名。服务使用非特权动态用户和 portal 组 10001。安装并启动同名服务单元后再启动 portal。若之前由 Docker 创建了空的绑定目录，先检查并处理该空目录，避免影响已有挂载。
+2. 需要独立外部测点时，在目标电脑的 WSL 将 link_probe.py 和相同依赖安装到 ~/.local/lib/qizhan-link 和其 deps 目录。将 qizhan-client-probe.service 和同名 timer 安装到 ~/.config/systemd/user。在权限 0600 的 ~/.config/qizhan-link.env 配置 LINK_IP 为公网 IPv4，LINK_HOST 为证书域名，LINK_PROFILE 为本地 FlClash config.json 路径，LINK_CORE 为受信的 sing-box 可执行文件绝对路径，LINK_SSH 为已验证主机指纹的 SSH 别名。实际节点密码仅由本地兼容内核读取，临时配置使用私有 tmpfs 目录。不会切换桌面客户端的节点或路由。
+3. 服务器 /var/lib/qizhan-link-inbox 需归 SSH 上传用户所有，组 10001，权限 2750。建议为常驻上传使用专用低权限用户。客户端经 SSH 批量模式原子发送时间戳和数字测量，不传订阅或密钥。启动用户计时器后，连接中断时最多留存 720 轮，恢复后按时间去重并补传 24 小时内的记录。WSL 关机时没有采样。该外部测点仅代表它所在的网络。
+4. 停止采集可分别停用用户计时器与主机采集服务。停止探测不会更改节点配置。卸载时需单独处理采集器的历史数据库和工作站待传记录。部署前可运行 `python3 -m unittest discover -s deploy/vpn`、Go 测试和 `node tests/vpn.mjs`。

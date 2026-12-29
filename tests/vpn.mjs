@@ -88,6 +88,63 @@ for (const engine of [chromium, webkit]) {
       rows.shift();
       return r.fulfill({ json: { ok: true } });
     });
+    assert.equal(
+      (
+        await context.request.get(
+          base + "/portal-api/status/vpn/health?range=1h",
+        )
+      ).status(),
+      401,
+    );
+    const requests = [];
+    await p.route("**/portal-api/status/vpn/health?*", (route) => {
+      const span = new URL(route.request().url()).searchParams.get("range");
+      requests.push(span);
+      const width = { "1h": 60, "24h": 900, "7d": 7200, "30d": 21600 }[span];
+      const at = 1800000000;
+      const point = (i) => ({
+        at: at - (9 - i) * width,
+        metrics: {
+          pps: i === 6 ? 21 : 0,
+          cpu: 17,
+          memory: 63,
+          available: 882,
+          high: 0,
+          throttle: 0,
+          ct: 0,
+          rx: 0,
+          tx: 0,
+          segments: 901,
+          retrans: 95,
+          listenDrop: 0,
+          rxError: 0,
+        },
+        checks: {
+          client_tls443: [2, 2, 192],
+          host_tls443: [2, 2, 32],
+          client_tls8443: [2, 2, 106],
+          host_tls8443: [2, 2, 22],
+          client_quic8443: i === 6 ? [1, 2, 188] : [2, 2, 360],
+          host_quic8443: [2, 2, 9],
+          client_vless: [1, 1, 317],
+          client_hysteria2: [1, 1, 230],
+          client_vmess: [1, 1, 310],
+          client_anytls: [1, 1, 204],
+          client_ss: [1, 1, 285],
+        },
+      });
+      return route.fulfill({
+        json: {
+          width,
+          at,
+          clientAt: at,
+          hostAt: at,
+          live: { pps: 4, rx: 0, tx: 0, retrans: 8, throttle: 0 },
+          bins: Array.from({ length: 10 }, (_, i) => point(i)),
+          stale: span === "30d",
+        },
+      });
+    });
     await p.goto(base + "/status/#vpn");
     await p
       .locator("#password")
@@ -97,6 +154,28 @@ for (const engine of [chromium, webkit]) {
     const click = (name) =>
       section.getByRole("button", { name, exact: true }).click();
     await section.getByText("docs.example", { exact: true }).waitFor();
+    const link = section.locator(".link-health");
+    await link.getByText("直连质量", { exact: true }).waitFor();
+    await link.getByText("95.0%", { exact: true }).waitFor();
+    await click("查看异常 (1)");
+    await link.getByText(/电脑 UDP 8443 1\/2/).waitFor();
+    assert(
+      (await link.locator(".lh-point").innerText()).includes("PPS 超限 21"),
+    );
+    await link.screenshot({
+      path: "test-results/direct-" + engine.name() + ".png",
+    });
+    await click("回到最新");
+    await click("30 天");
+    await link.getByText(/采集已过期/).waitFor();
+    assert.equal(
+      await link.locator(".lh-counters strong").first().textContent(),
+      "—",
+    );
+    await click("24 小时");
+    await link.getByText(/每格 15 分钟/).waitFor();
+    assert(requests.includes("30d"));
+    assert(requests.includes("24h"));
     const text = await section.innerText();
     for (const token of [
       "tunnel.example",
@@ -177,6 +256,11 @@ for (const engine of [chromium, webkit]) {
     await click("取消");
     assert.deepEqual(deleted, []);
     await p.setViewportSize({ width: 390, height: 844 });
+    await click("7 天");
+    await link.getByText(/每格 2 小时/).waitFor();
+    await link.screenshot({
+      path: "test-results/direct-phone-" + engine.name() + ".png",
+    });
     await section.getByLabel("搜索连接").fill("");
     assert(
       await p.evaluate(
