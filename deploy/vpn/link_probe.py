@@ -2,6 +2,7 @@
 
 import asyncio
 import concurrent.futures
+from contextlib import ExitStack
 import ipaddress
 import json
 import os
@@ -149,7 +150,7 @@ def request(port, password):
         raise ConnectionError()
 
 
-def verify_nodes(profile, binary, ip, host):
+def prepare_nodes(profile, ip, host, password, path):
     if not re.fullmatch(r"[a-z0-9.-]+", host):
         raise ValueError()
     config = {
@@ -158,35 +159,44 @@ def verify_nodes(profile, binary, ip, host):
         "outbounds": [],
         "route": {"rules": []},
     }
-    password = secrets.token_hex(24)
-    ports = {}
+    selected = {}
     for proxy in json.loads(Path(profile).read_bytes())["proxies"]:
         ob = outbound(proxy, ip, host)
-        if not ob or ob["tag"] in ports:
-            continue
-        name = ob["tag"]
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
-        ports[name] = port
-        config["outbounds"].append(ob)
-        config["inbounds"].append(
-            dict(
-                type="socks",
-                tag=name + "-in",
-                listen="127.0.0.1",
-                listen_port=port,
-                users=[dict(username="probe", password=password)],
-            )
-        )
-        config["route"]["rules"].append(
-            dict(inbound=[name + "-in"], action="route", outbound=name)
-        )
-    if len(ports) != len(NODES) or len(set(ports.values())) != len(NODES):
+        if ob:
+            selected.setdefault(ob["tag"], ob)
+    if set(selected) != set(NODES):
         raise ValueError()
+    # Releasing a port after each bind lets the OS reissue it in the same batch.
+    # Reserve all listeners until the configuration is ready for handoff.
+    ports = {}
+    with ExitStack() as reserved:
+        for name, ob in selected.items():
+            sock = reserved.enter_context(socket.socket())
+            sock.bind(("127.0.0.1", 0))
+            ports[name] = sock.getsockname()[1]
+            config["outbounds"].append(ob)
+            config["inbounds"].append(
+                dict(
+                    type="socks",
+                    tag=name + "-in",
+                    listen="127.0.0.1",
+                    listen_port=ports[name],
+                    users=[dict(username="probe", password=password)],
+                )
+            )
+            config["route"]["rules"].append(
+                dict(inbound=[name + "-in"], action="route", outbound=name)
+            )
+        path.write_text(json.dumps(config))
+    return ports
+
+
+def verify_nodes(profile, binary, ip, host):
+    password = secrets.token_hex(24)
     with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:
         path = Path(tmp) / "probe.json"
-        path.write_text(json.dumps(config))
+        ports = prepare_nodes(profile, ip, host, password, path)
+        ready_port = next(reversed(ports.values()))
         with subprocess.Popen(
             [binary, "run", "-c", str(path)],
             cwd=tmp,
@@ -197,14 +207,14 @@ def verify_nodes(profile, binary, ip, host):
             try:
                 for _ in range(40):
                     if proc.poll() is not None:
-                        raise RuntimeError()
+                        raise RuntimeError("Local probe exited before startup.")
                     try:
-                        with socket.create_connection(("127.0.0.1", port), 0.1):
+                        with socket.create_connection(("127.0.0.1", ready_port), 0.1):
                             break
                     except OSError:
                         time.sleep(0.05)
                 else:
-                    raise RuntimeError()
+                    raise RuntimeError("Local probe startup timed out.")
                 path.unlink()
                 with concurrent.futures.ThreadPoolExecutor(3) as pool:
                     futures = {
@@ -212,7 +222,9 @@ def verify_nodes(profile, binary, ip, host):
                         for k, v in ports.items()
                     }
                     results = {k: f.result() for k, f in futures.items()}
-                    return results if proc.poll() is None else {}
+                    if proc.poll() is not None:
+                        raise RuntimeError("Local probe exited during checks.")
+                    return results
             finally:
                 proc.terminate()
                 try:
@@ -258,9 +270,14 @@ def workstation():
         row.update(
             verify_nodes(os.environ["LINK_PROFILE"], os.environ["LINK_CORE"], ip, host)
         )
-    except (OSError, KeyError, ValueError, TypeError, RuntimeError):
+    except (OSError, KeyError, ValueError, TypeError, RuntimeError) as exc:
+        # Profile paths, credentials and subprocess output stay out of the journal.
+        detail = type(exc).__name__
+        if isinstance(exc, OSError):
+            detail += f" errno={exc.errno}"
         print(
-            "Client profile unavailable. Reporting transport checks only.", flush=True
+            f"Node probe unavailable ({detail}). Reporting transport checks only.",
+            flush=True,
         )
     pending = pending[-719:] + [row]
     tmp = path.with_suffix(".tmp")
