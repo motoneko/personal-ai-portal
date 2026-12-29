@@ -36,10 +36,31 @@ func (a *app) closeClaudeSession(session string) {
 	})
 }
 
-func (a *app) claudeSocket(w http.ResponseWriter, r *http.Request, path string) {
+func (a *app) claudeSocket(w http.ResponseWriter, r *http.Request, path string, guest *claudeGuest) {
 	if r.Header.Get("Origin") != a.origin {
 		fail(w, 403, "来源校验失败")
 		return
+	}
+	var owner string
+	valid := func() bool { return a.authenticated(r) }
+	if guest != nil {
+		// Leave room for the owner on the runtime's four-listener terminal.
+		select {
+		case guestSockets <- struct{}{}:
+			defer func() { <-guestSockets }()
+		default:
+			fail(w, 429, "访客连接数已满，请稍后再试")
+			return
+		}
+		owner = "share:" + guest.Share
+		valid = func() bool { return a.validClaudeGuest(*guest) }
+	} else {
+		cookie, err := r.Cookie("portal_session")
+		if err != nil {
+			fail(w, 401, "请先登录")
+			return
+		}
+		owner = digest(cookie.Value)
 	}
 	target, err := url.Parse(os.Getenv("CLAUDE_RUNTIME_URL"))
 	key := os.Getenv("CLAUDE_GATEWAY_KEY")
@@ -67,7 +88,7 @@ func (a *app) claudeSocket(w http.ResponseWriter, r *http.Request, path string) 
 	}
 	defer worker.Close()
 	// The session may expire while opening the private upstream connection.
-	if !a.authenticated(r) {
+	if !valid() {
 		fail(w, 401, "请先登录个人空间")
 		return
 	}
@@ -77,8 +98,7 @@ func (a *app) claudeSocket(w http.ResponseWriter, r *http.Request, path string) 
 		return
 	}
 	defer browser.Close()
-	cookie, _ := r.Cookie("portal_session")
-	claudeSockets.Store(browser, claudeSocketOwner{a, digest(cookie.Value)})
+	claudeSockets.Store(browser, claudeSocketOwner{a, owner})
 	defer claudeSockets.Delete(browser)
 	browser.SetReadLimit(65536)
 	worker.SetReadLimit(4 << 20)
@@ -94,8 +114,15 @@ func (a *app) claudeSocket(w http.ResponseWriter, r *http.Request, path string) 
 			if e != nil {
 				return
 			}
-			if kind != websocket.TextMessage || !a.authenticated(r) {
+			if kind != websocket.TextMessage || !valid() {
 				return
+			}
+			if guest != nil && from == browser && !guest.Control {
+				data = viewerFrame(data)
+				if data == nil {
+					browser.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(1008, "view only"), time.Now().Add(time.Second))
+					return
+				}
 			}
 			to.SetWriteDeadline(time.Now().Add(10 * time.Second))
 			if to.WriteMessage(kind, data) != nil {
@@ -115,7 +142,7 @@ func (a *app) claudeSocket(w http.ResponseWriter, r *http.Request, path string) 
 		case <-r.Context().Done():
 			return
 		case <-tick.C:
-			if !a.authenticated(r) {
+			if !valid() {
 				browser.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4003, "access expired"), time.Now().Add(time.Second))
 				return
 			}
