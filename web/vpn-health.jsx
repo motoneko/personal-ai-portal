@@ -231,6 +231,88 @@ function LinkChart({ data, range }) {
   );
 }
 
+const originRate = (bytes) => {
+  if (bytes == null) return "—";
+  const bits = bytes * 8;
+  if (bits >= 1e6) return (bits / 1e6).toFixed(2) + " Mbps";
+  if (bits >= 1e3) return (bits / 1e3).toFixed(1) + " Kbps";
+  return bits + " bps";
+};
+const originRtt = (us) =>
+  us == null ? "—" : fmt(Math.round(us / 10) / 100) + " ms";
+
+function OriginPanel({ origin }) {
+  return (
+    <section className="lh-origin" aria-label="Cloudflare 回源">
+      <div className="lh-head">
+        <b>Cloudflare 回源</b>
+        <small>VPS 端 · 最近一次采样</small>
+      </div>
+      <div className="lh-paths">
+        {["cdn", "tunnel"].map((key) => {
+          const p = origin[key],
+            tunnel = key === "tunnel";
+          return (
+            <div className="lh-path" key={key}>
+              <div className="lh-head">
+                <b>{tunnel ? "Backbone · QUIC" : "普通橙云 · TCP"}</b>
+                <small>{p ? p.count + " 条连接" : "暂未采集"}</small>
+              </div>
+              {p &&
+                (p.count ? (
+                  <>
+                    <strong>{originRtt(p.medianUs)}</strong>
+                    <small>RTT 中位数 · 最高 {originRtt(p.peakUs)}</small>
+                    <dl>
+                      <div>
+                        <dt>VPS 发出</dt>
+                        <dd>{originRate(p.tx)}</dd>
+                      </div>
+                      <div>
+                        <dt>VPS 收到</dt>
+                        <dd>{originRate(p.rx)}</dd>
+                      </div>
+                      <div>
+                        <dt>{tunnel ? "QUIC 判丢" : "TCP 重传"}</dt>
+                        <dd className={p.events > 0 ? "lh-warn" : ""}>
+                          {fmt(p.events)}
+                          {p.events != null && (tunnel ? " 包" : " 段")}
+                        </dd>
+                      </div>
+                    </dl>
+                    {tunnel && <small>{p.sites?.join(" · ")}</small>}
+                    {(p.sampled ?? 0) < p.count && (
+                      <small>
+                        {p.sampled
+                          ? "增量覆盖 " + p.sampled + " 条持续连接"
+                          : "等待下一次采样计算增量"}
+                      </small>
+                    )}
+                  </>
+                ) : (
+                  <small className={tunnel ? "lh-warn" : ""}>
+                    {tunnel ? "没有已连接的隧道" : "目前没有活跃的回源连接"}
+                  </small>
+                ))}
+            </div>
+          );
+        })}
+      </div>
+      <details className="vpn-notes">
+        <summary>这段延迟和丢包代表什么？</summary>
+        <p>
+          普通橙云统计来自 Cloudflare 地址段、连接 VPS 443 端口的 TCP
+          连接，包含网站和代理。速率及重传仅计入连续两次采样都在的连接，可能漏掉短连接。无法据此确定接入机房。
+        </p>
+        <p>
+          Backbone 统计 VPS 到所列 Tunnel 机房的 QUIC
+          连接。乱序和超时都可能触发判丢。两种计数只反映上一个采样间隔，不能换算成手机端到端丢包率。这里也不包含客户端到橙云的延迟。
+        </p>
+      </details>
+    </section>
+  );
+}
+
 export default function LinkHealth({ api, paused, revision }) {
   const [range, select] = useState("1h"),
     [state, update] = useState(null),
@@ -330,6 +412,7 @@ export default function LinkHealth({ api, paused, revision }) {
               </div>
             ))}
           </div>
+          {!d.stale && !error && d.origin && <OriginPanel origin={d.origin} />}
           <LinkChart key={range} range={range} data={d} />
           <div className="lh-matrix">
             <b>握手成功率</b>

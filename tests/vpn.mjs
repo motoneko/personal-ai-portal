@@ -138,6 +138,27 @@ for (const engine of [chromium, webkit]) {
         json: {
           width,
           at,
+          origin: {
+            cdn: {
+              count: 2,
+              sampled: 1,
+              medianUs: 178200,
+              peakUs: 179000,
+              events: 3,
+              rx: 2000,
+              tx: 250000,
+            },
+            tunnel: {
+              count: 2,
+              sampled: 2,
+              medianUs: 2000,
+              peakUs: 3000,
+              events: 0,
+              rx: 100,
+              tx: 0,
+              sites: ["SIN13", "SIN19"],
+            },
+          },
           clientAt: at,
           hostAt: at,
           live: { pps: 4, rx: 0, tx: 0, retrans: 8, throttle: 0 },
@@ -157,6 +178,17 @@ for (const engine of [chromium, webkit]) {
     await section.getByText("docs.example", { exact: true }).waitFor();
     const link = section.locator(".link-health");
     await link.getByText("直连质量", { exact: true }).waitFor();
+    const origin = link.getByRole("region", { name: "Cloudflare 回源" });
+    for (const value of [
+      "SIN13 · SIN19",
+      "178.2 ms",
+      "2.00 Mbps",
+      "3 段",
+      "0 包",
+      "增量覆盖 1 条持续连接",
+    ]) {
+      await origin.getByText(value, { exact: true }).waitFor();
+    }
     await link.getByText("95.0%", { exact: true }).waitFor();
     await click("查看异常 (3)");
     await link.getByText(/电脑 UDP 8443 1\/2/).waitFor();
@@ -175,6 +207,7 @@ for (const engine of [chromium, webkit]) {
     await click("回到最新");
     await click("30 天");
     await link.getByText(/采集已过期/).waitFor();
+    assert.equal(await origin.count(), 0);
     assert.equal(
       await link.locator(".lh-counters strong").first().textContent(),
       "—",
@@ -265,6 +298,7 @@ for (const engine of [chromium, webkit]) {
     await p.setViewportSize({ width: 390, height: 844 });
     await click("7 天");
     await link.getByText(/每格 2 小时/).waitFor();
+    await origin.getByText("SIN13 · SIN19").waitFor();
     await link.screenshot({
       path: "test-results/direct-phone-" + engine.name() + ".png",
     });

@@ -9,6 +9,7 @@ import sqlite3
 import subprocess
 import time
 
+from origin_metrics import OriginMonitor
 from link_probe import HANDSHAKES, NODES, check
 
 RANGES = {"1h": (60, 60), "24h": (900, 96), "7d": (7200, 84), "30d": (21600, 120)}
@@ -154,7 +155,7 @@ class History:
             )
         self.db.execute("INSERT OR REPLACE INTO latest VALUES (?,?)", (source, ts))
 
-    def publish(self, root, now, live):
+    def publish(self, root, now, live, origin=None):
         for name, (width, count) in RANGES.items():
             first = (now // width - count + 1) * width
             self.db.execute(
@@ -168,6 +169,7 @@ class History:
                 "at": now,
                 "width": width,
                 "live": live,
+                "origin": origin,
                 "clientAt": self.last("client"),
                 "hostAt": self.last("host"),
             }
@@ -188,6 +190,7 @@ def main():
     db = sqlite3.connect(Path(os.environ["STATE_DIRECTORY"]) / "history.db")
     out = Path(os.environ["RUNTIME_DIRECTORY"])
     history = History(db)
+    origins = OriginMonitor()
     before, last_tick, future, started = None, 0, None, 0
     pool = concurrent.futures.ThreadPoolExecutor(1)
     while True:
@@ -202,12 +205,13 @@ def main():
             future = pool.submit(check, os.environ["LINK_IP"], os.environ["LINK_HOST"])
         current = metrics(os.environ["LINK_NIC"])
         live = delta(before if 5 <= tick - last_tick <= 20 else None, current)
+        origin = origins.sample()
         before, last_tick = current, tick
         with db:
             history.add(now, "metrics", live, now)
             for ts, checks in client_rows(INBOX, history.last("client"), now):
                 history.add(ts, "client", checks, now)
-            history.publish(out, now, live)
+            history.publish(out, now, live, origin)
         time.sleep(max(0.5, 10 - (time.monotonic() - tick)))
 
 
