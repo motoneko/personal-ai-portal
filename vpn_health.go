@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"time"
 )
@@ -17,7 +18,46 @@ type linkBucket struct {
 	Checks  map[string][]int64 `json:"checks"`
 }
 
+// Keep this optional so a collector upgrade cannot hide direct-path history.
+type originSnapshot struct {
+	CDN    *originPath `json:"cdn,omitempty"`
+	Tunnel *originPath `json:"tunnel,omitempty"`
+}
+type originPath struct {
+	Count    int      `json:"count"`
+	Sampled  int      `json:"sampled"`
+	MedianUs *uint64  `json:"medianUs,omitempty"`
+	PeakUs   *uint64  `json:"peakUs,omitempty"`
+	Rx       *uint64  `json:"rx,omitempty"`
+	Tx       *uint64  `json:"tx,omitempty"`
+	Events   *uint64  `json:"events,omitempty"`
+	Sites    []string `json:"sites,omitempty"`
+}
+
+var originSite = regexp.MustCompile(`^[A-Z]{3}[0-9]{1,3}$`)
+
+func (p *originPath) valid(tunnel bool) bool {
+	if p == nil {
+		return true
+	}
+	if p.Count < 0 || p.Sampled < 0 || p.Sampled > p.Count ||
+		(p.Sampled > 0) != (p.Rx != nil) || (p.Rx == nil) != (p.Tx == nil) || (p.Rx == nil) != (p.Events == nil) ||
+		(p.MedianUs == nil) != (p.PeakUs == nil) || (p.MedianUs != nil && (*p.MedianUs > *p.PeakUs || p.Count == 0)) {
+		return false
+	}
+	if (!tunnel && len(p.Sites) > 0) || (tunnel && (len(p.Sites) != p.Count || p.Count > 64)) {
+		return false
+	}
+	for _, s := range p.Sites {
+		if !originSite.MatchString(s) {
+			return false
+		}
+	}
+	return true
+}
+
 type linkReport struct {
+	Origin      *originSnapshot  `json:"origin,omitempty"`
 	At          int64            `json:"at"`
 	HostAt      int64            `json:"hostAt"`
 	ClientAt    int64            `json:"clientAt"`
@@ -96,6 +136,9 @@ func vpnHealth(w http.ResponseWriter, r *http.Request) {
 	if err != nil || !s.valid(size[0], size[1]) {
 		fail(w, 503, "直连历史暂时无法读取")
 		return
+	}
+	if s.Origin != nil && (!s.Origin.CDN.valid(false) || !s.Origin.Tunnel.valid(true)) {
+		s.Origin = nil
 	}
 	now := time.Now().Unix()
 	s.Stale = now-s.At > 35 || now < s.At-15

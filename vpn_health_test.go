@@ -52,3 +52,20 @@ func TestLinkReport(t *testing.T) {
 		}
 	}
 }
+
+func TestOriginFields(t *testing.T) {
+	a := testApp(t)
+	root := t.TempDir()
+	t.Setenv("PORTAL_LINK_DIR", root)
+	c := loginCookie(t, a)
+	for _, site := range []string{"SIN19", "private.example", "SIN123456"} {
+		body := `{"at":180,"width":60,"live":{},"bins":[{"at":120,"metrics":{},"checks":{}}],"origin":{"tunnel":{"count":1,"sampled":1,"sites":["` + site + `"],"events":0,"rx":10,"tx":0,"extra":"excluded"}}}`
+		if err := os.WriteFile(filepath.Join(root, "1h.json"), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		r := request(a, "GET", "/portal-api/status/vpn/health", "", c, "")
+		if r.Code != 200 || strings.Contains(r.Body.String(), "excluded") || strings.Contains(r.Body.String(), site) != (site == "SIN19") {
+			t.Fatal(r.Body.String())
+		}
+	}
+}
