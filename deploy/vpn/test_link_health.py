@@ -170,6 +170,22 @@ class LinkTest(unittest.TestCase):
         for ib in data["inbounds"]:
             self.assertEqual(ib["listen"], "127.0.0.1")
 
+    def test_timer_passes_the_same_device_to_handshakes_and_nodes(self):
+        with (
+            patch.dict(os.environ, dict(STATE_DIRECTORY=str(self.root), LINK_IP="192.0.2.1",
+                                        LINK_HOST="example.org", LINK_PROFILE="nodes",
+                                        LINK_CORE="core")),
+            patch.object(link_probe, "workstation_device", return_value="eth4"),
+            patch.object(link_probe, "check", return_value={"tls443": 10}) as handshake,
+            patch.object(link_probe, "verify_nodes", return_value={"vless": 30}) as nodes,
+            patch.object(link_probe, "send") as send,
+        ):
+            link_probe.workstation()
+        handshake.assert_called_once_with("192.0.2.1", "example.org", "eth4")
+        nodes.assert_called_once_with("nodes", "core", "192.0.2.1", "example.org", "eth4")
+        row = send.call_args.args[0][-1]
+        self.assertEqual((row["tls443"], row["vless"]), (10, 30))
+
     def test_queue_survives_failure(self):
         with (
             patch.dict(

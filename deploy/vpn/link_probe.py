@@ -323,7 +323,9 @@ def workstation():
     row = {"at": int(time.time()), **check(ip, host, device)}
     try:
         row.update(
-            verify_nodes(os.environ["LINK_PROFILE"], os.environ["LINK_CORE"], ip, host)
+            verify_nodes(
+                os.environ["LINK_PROFILE"], os.environ["LINK_CORE"], ip, host, device
+            )
         )
     except (OSError, KeyError, ValueError, TypeError, RuntimeError) as exc:
         # Profile paths, credentials and subprocess output stay out of the journal.
