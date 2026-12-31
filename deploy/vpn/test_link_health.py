@@ -147,6 +147,29 @@ class LinkTest(unittest.TestCase):
             with socket.socket() as other:
                 other.bind(("127.0.0.1", port))
 
+    def test_workstation_route_is_explicit_and_avoids_tun(self):
+        routes = [
+            dict(dev="eth1", gateway="198.18.0.2"),
+            dict(dev="eth2", gateway="192.0.2.1", flags=["linkdown"]),
+            dict(dev="tun0", gateway="10.0.0.1"),
+            dict(dev="eth4", gateway="100.70.45.1", metric=50),
+        ]
+        self.assertEqual(link_probe.physical_device(routes), "eth4")
+        with self.assertRaises(OSError):
+            link_probe.physical_device(routes[:3])
+        with patch.dict(os.environ, {"LINK_PHYSICAL_ROUTE": "0"}):
+            self.assertIsNone(link_probe.workstation_device())
+        profile = self.root / "nodes"
+        config = self.root / "cfg"
+        profile.write_text(json.dumps({"proxies": [{"tag": n} for n in link_probe.NODES]}))
+        with patch.object(link_probe, "outbound", side_effect=lambda p, *_: p):
+            link_probe.prepare_nodes(profile, "192.0.2.1", "example.org", "fixture", config, "eth4")
+        data = json.loads(config.read_text())
+        for ob in data["outbounds"]:
+            self.assertEqual(ob["bind_interface"], "eth4")
+        for ib in data["inbounds"]:
+            self.assertEqual(ib["listen"], "127.0.0.1")
+
     def test_queue_survives_failure(self):
         with (
             patch.dict(
