@@ -48,7 +48,7 @@ Clash's group layout is:
 | FALLBACK | Ordered failover among direct IPv4 nodes only |
 | IPv4 · 直连 | Manual direct IPv4 selection (up to five protocols) |
 | IPv4 · CDN / Backbone | Manual CDN and Tunnel IPv4 selection |
-| IPv6 | Manual selection of the three direct IPv6 nodes |
+| IPv6 | Direct nodes, plus a separate relay group on dual-stack deployments |
 
 AUTO and FALLBACK retain their names so an existing `GLOBAL → AUTO` selection
 continues to work. IPv6 is never mixed into the IPv4 groups. AUTO tests for HTTP 204 every
@@ -65,6 +65,44 @@ connectivity on the client network. Existing clients may retain manual selection
 previous IPv6 entries were renamed to identify their address family explicitly.
 The universal URI list cannot encode Clash groups; clients such as Shadowrocket
 receive the same clearly labeled, ordered nodes but control their own grouping UI.
+
+## Optional dual-stack failover
+
+When the existing IPv6 listeners have been tested, the operator can enable
+`VPN_DUAL_STACK=1` in the exporter service and install `qizhan-auto.conf` as
+`/etc/qizhan/qizhan-auto.conf` (root-owned, mode 0644). Restart only the
+subscription service. Disable the option to restore the previous export.
+`?ipv6=0` always produces the original IPv4-only subscription.
+
+With all extra protocols enabled the original 14 entries retain their names and
+order. Three additional IPv6 direct entries reuse the verified VMess, AnyTLS
+and Hysteria2 listeners. Six IPv6 relay entries use the two original proxied
+hostnames for SNI and WebSocket Host. They dial IPv6 literals so the universal
+URI list can request a specific family too. The exporter periodically reads
+AAAA records from the system resolver, accepts only addresses in the configured
+Cloudflare prefix and distributes the two hosts across different answers where
+available. The last successful answers expire after one hour without a refresh.
+Missing or expired answers omit the affected new relay entries. Refresh the
+subscription to pick up address changes. A client needs working IPv6 connectivity
+to use IPv6 nodes.
+
+- **FlClash** — refresh the original subscription. In rule mode choose
+  `PROXY → 双栈容灾`. In global mode select that group in GLOBAL. The existing
+  `AUTO` and `FALLBACK` still use direct IPv4 nodes only.
+- **Shadowrocket** — refresh the original node subscription and optionally import
+  the separate policy from `/clash/qizhan-auto.conf` in the configuration tab.
+  Enable it and select configuration routing. It applies a new rule set for
+  non-local traffic. Keep a copy of any custom rules or integrate just the
+  proxy group into an existing configuration. This public policy contains no
+  server addresses or credentials, and matches the original node labels.
+- Both policies limit automatic choices to UDP-capable nodes, preferring direct
+  IPv4, direct IPv6 and then IPv6 relays in subscription order. The impaired
+  IPv4 relays remain manually selectable. Neither policy adds an unproxied
+  fallback for internet traffic. A short availability check cannot measure
+  sustained throughput, and switching applies to new connections. Verify the
+  full response body from the client network before relying on a route.
+
+## Tunnel routing
 
 `configure_tunnel.py` repairs the conflict between cloudflared's plain HTTP and
 the internal mux's required PROXY v2 preamble. It moves only the existing PROXY

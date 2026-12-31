@@ -39,3 +39,7 @@
 2. 需要独立外部测点时，在目标电脑的 WSL 将 link_probe.py 和相同依赖安装到 ~/.local/lib/qizhan-link 和其 deps 目录。将 qizhan-client-probe.service 和同名 timer 安装到 ~/.config/systemd/user。在权限 0600 的 ~/.config/qizhan-link.env 配置 LINK_IP 为公网 IPv4，LINK_HOST 为证书域名，LINK_PROFILE 为本地 FlClash config.json 路径，LINK_CORE 为受信的 sing-box 可执行文件绝对路径，LINK_SSH 为已验证主机指纹的 SSH 别名。实际节点密码仅由本地兼容内核读取，临时配置使用私有 tmpfs 目录。不会切换桌面客户端的节点或路由。
 3. 服务器 /var/lib/qizhan-link-inbox 需归 SSH 上传用户所有，组 10001，权限 2750。建议为常驻上传使用专用低权限用户。客户端经 SSH 批量模式原子发送时间戳和数字测量，不传订阅或密钥。启动用户计时器后，连接中断时最多留存 720 轮，恢复后按时间去重并补传 24 小时内的记录。WSL 关机时没有采样。该外部测点仅代表它所在的网络。
 4. 停止采集可分别停用用户计时器与主机采集服务。停止探测不会更改节点配置。卸载时需单独处理采集器的历史数据库和工作站待传记录。部署前可运行 `python3 -m unittest discover -s deploy/vpn`、Go 测试和 `node tests/vpn.mjs`。
+
+### WSL 与 FlClash 共存
+
+若 WSL 镜像了 FlClash 的 TUN 默认路由，可在工作站探针的服务环境中设置 `LINK_PHYSICAL_ROUTE=1`。每次采集从 Linux 的 IPv4 默认路由选择网卡，排除使用 198.18.0.0/15 网关的测试网段与已断开的接口。TLS、QUIC 和临时 sing-box 出站都绑定该网卡。缺少匹配路由时跳过本轮并报告探针不可用，不改动系统路由、FlClash 或定时上报的 SSH 路径。此选项仅适用于已确认网关和路由布局的工作站，默认关闭。该测点无法代替手机蜂窝网络实测。

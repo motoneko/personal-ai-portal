@@ -6,6 +6,9 @@ import os
 import json
 import pathlib
 import re
+import socket
+import threading
+import time
 import urllib.parse
 import uuid
 
@@ -15,6 +18,60 @@ PUBLIC_IPV4 = '47.129.201.132'
 DEPLOYMENT = pathlib.Path('/etc/x-ui/vpn-deployment.json')
 SS_CONFIG = pathlib.Path('/etc/shadowsocks-libev/config.json')
 ACME_ROOT = pathlib.Path('/var/www/acme/.well-known/acme-challenge')
+
+
+# Only enable on deployments whose v6 listeners have been verified.
+AUTO_CONFIG = pathlib.Path('/etc/qizhan/qizhan-auto.conf')
+RELAY_HOSTS = ('sg.996cjz.com', 'tunnel.996cjz.com')
+CF_V6 = ipaddress.IPv6Network('2606:4700::/32')
+# The refresher replaces the entire snapshot, so requests never block on DNS.
+relay_snapshot = {}
+
+
+def resolve_relays(previous, now):
+    result = {}
+    used = set()
+    for host in RELAY_HOSTS:
+        try:
+            records = socket.getaddrinfo(host, 443, socket.AF_INET6, socket.SOCK_STREAM)
+            answers = sorted({ipaddress.IPv6Address(row[4][0]) for row in records})
+        except (OSError, ValueError):
+            answers = []
+        valid = [str(addr) for addr in answers if addr in CF_V6]
+        if valid:
+            # Both hosts can have identical DNS answers. Spread the ingress
+            # connections while keeping the original TLS name and WS Host.
+            choice = next((addr for addr in valid if addr not in used), valid[0])
+            result[host] = (choice, now)
+        elif host in previous and now - previous[host][1] < 3600:
+            result[host] = previous[host]
+        if host in result:
+            used.add(result[host][0])
+    return result
+
+
+def refresh_relays():
+    global relay_snapshot
+    while True:
+        relay_snapshot = resolve_relays(relay_snapshot, time.monotonic())
+        time.sleep(300 if len(relay_snapshot) == len(RELAY_HOSTS) else 30)
+
+
+def additional_ipv6(direct, relays, public_ipv6):
+    extra = []
+    for p in direct:
+        if p['type'] in ('vmess', 'anytls', 'hysteria2'):
+            extra.append(dict(p, server=public_ipv6, name=p['name'].removesuffix('IPv4') + 'IPv6',
+                              **{'ip-version': 'ipv6'}))
+    now = time.monotonic()
+    snapshot = relay_snapshot
+    via_cf = []
+    for p in relays:
+        entry = snapshot.get(p['server'])
+        if entry and now - entry[1] < 3600:
+            via_cf.append(dict(p, server=entry[0], name=p['name'].removesuffix('IPv4') + 'IPv6',
+                               **{'ip-version': 'ipv6'}))
+    return extra, via_cf
 
 
 def extra_proxies(deployment, public_ipv4):
@@ -133,6 +190,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         raise ValueError(f"unsupported proxy type: {proxy['type']}")
 
     def load_profile(self):
+        request = urllib.parse.urlsplit(self.path)
+        dual = os.environ.get('VPN_DUAL_STACK') == '1'
+        # This optional policy contains no servers, subscription URLs or credentials.
+        if dual and request.path == '/clash/qizhan-auto.conf':
+            return AUTO_CONFIG.read_bytes(), 'text/plain; charset=utf-8'
         deployment = json.loads(DEPLOYMENT.read_text(encoding='utf-8'))
         shadowsocks = json.loads(SS_CONFIG.read_text(encoding='utf-8'))
         public_ipv4 = str(ipaddress.IPv4Address(os.environ.get('VPN_PUBLIC_IPV4', PUBLIC_IPV4)))
@@ -142,7 +204,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise ValueError('VPN_IPV6_PORT must be between 1 and 65535')
         clash_path = '/clash/' + deployment['subscription_id']
         universal_path = '/sub/' + deployment['subscription_id']
-        request = urllib.parse.urlsplit(self.path)
         request_path = request.path
         include_ipv6 = urllib.parse.parse_qs(request.query).get('ipv6', ['1']) == ['1']
         if request_path not in (clash_path, universal_path):
@@ -279,9 +340,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         direct_proxies = [p for p in proxies if p['server'] == public_ipv4]
         relay_proxies = [p for p in proxies if p['server'] not in (public_ipv4, public_ipv6)]
         ipv6_proxies = [p for p in proxies if p['server'] == public_ipv6]
-        proxies = direct_proxies + relay_proxies + ipv6_proxies
+        dual = dual and include_ipv6
+        relay_v6 = []
+        if dual:
+            extra_v6, relay_v6 = additional_ipv6(direct_proxies, relay_proxies, public_ipv6)
+            ipv6_proxies += extra_v6
+        proxies = direct_proxies + relay_proxies + ipv6_proxies + relay_v6
         # Tiny health checks cannot detect poor sustained CDN throughput. Keep
-        # automatic routing on the origin IPv4; all other paths stay selectable.
+        # legacy AUTO and FALLBACK on the origin IPv4 only.
         direct_names = [p['name'] for p in direct_proxies]
         relay_names = [p['name'] for p in relay_proxies]
         ipv6_names = [p['name'] for p in ipv6_proxies]
@@ -338,6 +404,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 'MATCH,PROXY',
             ],
         }
+        if dual:
+            groups = config['proxy-groups']
+            manual = next(g for g in groups if g['name'] == 'PROXY')
+            manual['proxies'].insert(1, '双栈容灾')
+            if relay_v6:
+                groups[-1]['proxies'] = ['IPv6 · 直连', 'IPv6 · CDN / Backbone']
+                groups.extend([
+                    {'name': 'IPv6 · 直连', 'type': 'select', 'proxies': ipv6_names},
+                    {'name': 'IPv6 · CDN / Backbone', 'type': 'select',
+                     'proxies': [p['name'] for p in relay_v6]},
+                ])
+            # Avoid the impaired relay v4 route. Never fall back to unproxied
+            # internet traffic or a transport that cannot carry UDP.
+            candidates = [p['name'] for p in direct_proxies + ipv6_proxies + relay_v6 if p['udp']]
+            groups.append({
+                'name': '双栈容灾', 'type': 'fallback', 'proxies': candidates,
+                'url': 'https://www.gstatic.com/generate_204', 'expected-status': 204,
+                'interval': 60, 'timeout': 4000, 'lazy': True,
+            })
         # Emit flags as UTF-8: JSON surrogate-pair escapes are invalid in YAML.
         return json.dumps(config, ensure_ascii=False, separators=(',', ':')).encode('utf-8'), 'application/yaml; charset=utf-8'
 
@@ -366,7 +451,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header('Content-Type', content_type)
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
-        self.send_header('Profile-Update-Interval', '12')
+        if request_path == '/clash/qizhan-auto.conf':
+            self.send_header('Content-Disposition', 'attachment; filename="qizhan-auto.conf"')
+        else:
+            self.send_header('Profile-Update-Interval', '12')
         self.end_headers()
         if include_body:
             self.wfile.write(body)
@@ -382,4 +470,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
+    if os.environ.get('VPN_DUAL_STACK') == '1':
+        threading.Thread(target=refresh_relays, daemon=True).start()
     http.server.ThreadingHTTPServer(('127.0.0.1', 2097), Handler).serve_forever()

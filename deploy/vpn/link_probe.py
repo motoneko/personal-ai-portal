@@ -32,33 +32,85 @@ def elapsed(action):
     return max(1, round(1000 * (time.monotonic() - start)))
 
 
-def tls(ip, host, port):
+def physical_device(routes):
+    # WSL mirrors the desktop TUN as a regular ethN default route. Do not
+    # send a direct measurement through a proxy that may itself use this VPS.
+    choices = []
+    for route in routes:
+        dev = route.get("dev", "")
+        if not re.fullmatch(r"(eth|en|wl)[a-z0-9_.-]{1,13}", dev):
+            continue
+        if not route.get("gateway") or "linkdown" in route.get("flags", []):
+            continue
+        if ipaddress.IPv4Address(route["gateway"]) in ipaddress.IPv4Network("198.18.0.0/15"):
+            continue
+        choices.append((route.get("metric", 0), dev))
+    if not choices:
+        raise OSError("No physical IPv4 gateway available.")
+    return min(choices)[1]
+
+
+def workstation_device():
+    if os.environ.get("LINK_PHYSICAL_ROUTE") != "1":
+        return None
+    routes = subprocess.check_output(
+        ["ip", "-j", "-4", "route", "show", "default"], timeout=3
+    )
+    return physical_device(json.loads(routes))
+
+
+def tls(ip, host, port, device=None):
     ctx = ssl.create_default_context()
-    with socket.create_connection((ip, port), LIMIT) as sock:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(LIMIT)
+        if device:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, device.encode())
+        sock.connect((ip, port))
         with ctx.wrap_socket(sock, server_hostname=host):
             pass
 
 
-async def quic(ip, host):
+async def quic(ip, host, device=None):
     from aioquic.asyncio import connect
     from aioquic.quic.configuration import QuicConfiguration
 
     config = QuicConfiguration(is_client=True, server_name=host, alpn_protocols=["h3"])
     start = time.monotonic()
     async with asyncio.timeout(LIMIT):
+        if device:
+            # aioquic.connect has no interface argument. Hand an already
+            # bound datagram socket to its public asyncio protocol instead.
+            from aioquic.asyncio.protocol import QuicConnectionProtocol
+            from aioquic.quic.connection import QuicConnection
+
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, device.encode())
+                sock.bind(("0.0.0.0", 0))
+                transport, conn = await asyncio.get_running_loop().create_datagram_endpoint(
+                    lambda: QuicConnectionProtocol(QuicConnection(configuration=config)),
+                    sock=sock,
+                )
+                try:
+                    conn.connect((ip, 8443))
+                    await conn.wait_connected()
+                    await conn.ping()
+                    return max(1, round(1000 * (time.monotonic() - start)))
+                finally:
+                    conn.close()
+                    transport.close()
         async with connect(ip, 8443, configuration=config) as conn:
             await conn.ping()
             return max(1, round(1000 * (time.monotonic() - start)))
 
 
-def check(ip, host):
+def check(ip, host, device=None):
     # Literal addresses keep both probes independent of DNS and the CDN.
     ip = str(ipaddress.IPv4Address(ip))
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         tasks = [
-            pool.submit(elapsed, lambda p=p: tls(ip, host, p)) for p in (443, 8443)
+            pool.submit(elapsed, lambda p=p: tls(ip, host, p, device)) for p in (443, 8443)
         ]
-        tasks.append(pool.submit(elapsed, lambda: asyncio.run(quic(ip, host))))
+        tasks.append(pool.submit(elapsed, lambda: asyncio.run(quic(ip, host, device))))
         return dict(zip(HANDSHAKES, (f.result() for f in tasks)))
 
 
@@ -150,7 +202,7 @@ def request(port, password):
         raise ConnectionError()
 
 
-def prepare_nodes(profile, ip, host, password, path):
+def prepare_nodes(profile, ip, host, password, path, device=None):
     if not re.fullmatch(r"[a-z0-9.-]+", host):
         raise ValueError()
     config = {
@@ -174,6 +226,8 @@ def prepare_nodes(profile, ip, host, password, path):
             sock = reserved.enter_context(socket.socket())
             sock.bind(("127.0.0.1", 0))
             ports[name] = sock.getsockname()[1]
+            if device:
+                ob["bind_interface"] = device
             config["outbounds"].append(ob)
             config["inbounds"].append(
                 dict(
@@ -191,11 +245,11 @@ def prepare_nodes(profile, ip, host, password, path):
     return ports
 
 
-def verify_nodes(profile, binary, ip, host):
+def verify_nodes(profile, binary, ip, host, device=None):
     password = secrets.token_hex(24)
     with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:
         path = Path(tmp) / "probe.json"
-        ports = prepare_nodes(profile, ip, host, password, path)
+        ports = prepare_nodes(profile, ip, host, password, path, device)
         ready_port = next(reversed(ports.values()))
         with subprocess.Popen(
             [binary, "run", "-c", str(path)],
@@ -265,10 +319,13 @@ def workstation():
     path = Path(os.environ["STATE_DIRECTORY"]) / "pending.json"
     pending = json.loads(path.read_bytes()) if path.exists() else []
     ip, host = os.environ["LINK_IP"], os.environ["LINK_HOST"]
-    row = {"at": int(time.time()), **check(ip, host)}
+    device = workstation_device()
+    row = {"at": int(time.time()), **check(ip, host, device)}
     try:
         row.update(
-            verify_nodes(os.environ["LINK_PROFILE"], os.environ["LINK_CORE"], ip, host)
+            verify_nodes(
+                os.environ["LINK_PROFILE"], os.environ["LINK_CORE"], ip, host, device
+            )
         )
     except (OSError, KeyError, ValueError, TypeError, RuntimeError) as exc:
         # Profile paths, credentials and subprocess output stay out of the journal.
